@@ -1,4 +1,3 @@
-import type Phaser from 'phaser';
 import { applyBattleResult } from '../battle/applyBattle';
 import { buildBattle } from '../battle/setup';
 import type { BattleResult } from '../battle/types';
@@ -10,7 +9,7 @@ import type { Dir, GameState, I18nTree } from './schemas';
 import { activeGroup, survivors } from './state';
 import type { AudioBus } from '../ui/audio';
 import type { InputAdapter } from '../ui/InputAdapter';
-import { DIRS, DIR_VEC } from './dirs';
+import { DIRS, DIR_VEC } from './dir';
 import { heldDir } from '../ui/InputAdapter';
 import { isConfirm } from '../ui/widgets';
 import { showEnding, showTitle } from '../scenes/flow';
@@ -35,6 +34,22 @@ export type PlayMode =
   | 'qte'
   | 'doc'
   | 'ending';
+
+/** Structural slice of the engine game object that Session needs; keeps core free of engine imports. */
+export interface SceneManagerLike {
+  isActive(key: string): boolean;
+  isPaused(key: string): boolean;
+  start(key: string): void;
+  stop(key: string): void;
+  pause(key: string): void;
+  resume(key: string): void;
+  bringToTop(key: string): void;
+}
+
+export interface GameLike {
+  scene: SceneManagerLike;
+  registry: { set(key: string, value: unknown): unknown };
+}
 
 export interface DocRequest {
   kind: 'note' | 'fresco';
@@ -84,7 +99,7 @@ export class Session {
   private timer = 0;
 
   constructor(
-    private game: Phaser.Game,
+    private game: GameLike,
     readonly content: ContentDB,
     readonly i18n: I18nTree,
     private audio: AudioBus,

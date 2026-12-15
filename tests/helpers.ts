@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ContentDB } from '../src/core/ContentLoader';
 import { loadContent } from '../src/core/ContentLoader';
-import { DIRS, DIR_VEC } from '../src/core/dirs';
+import { DIRS, DIR_VEC } from '../src/core/dir';
 import { Rng } from '../src/core/Rng';
 import type { Dir, GameState } from '../src/core/schemas';
 import { activeGroup } from '../src/core/state';

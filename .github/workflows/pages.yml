@@ -3,8 +3,6 @@ name: GitHub Pages
 # Builds and deploys a project-site bundle. This file is the deploy definition only:
 # nothing in this repository run publishes the site.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

@@ -1,5 +1,5 @@
 import { signatureOf, type ContentDB } from '../core/ContentLoader';
-import { DIR_VEC } from '../core/dirs';
+import { DIR_VEC } from '../core/dir';
 import { isTileBlocked, type RoomRuntime } from '../core/roomRuntime';
 import { Rng } from '../core/Rng';
 import type { Dir, ExitDef, GameState } from '../core/schemas';

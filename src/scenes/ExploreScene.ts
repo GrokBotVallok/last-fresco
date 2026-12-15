@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { MAP_OX, MAP_OY, TILE } from '../core/constants';
-import { DIR_FRAME } from '../core/dirs';
+import { DIR_FRAME } from '../core/dir';
 import type { RoomRuntime } from '../core/roomRuntime';
 import { activeGroup, heroById } from '../core/state';
 import { sessionOf } from '../ui/registry';

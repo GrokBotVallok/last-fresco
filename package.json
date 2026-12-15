@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "validate-content": "tsx tools/validate-content.ts",
+    "build:maps": "node tools/build-maps.mjs",
     "gen:assets": "node tools/gen-assets.mjs"
   },
   "dependencies": {

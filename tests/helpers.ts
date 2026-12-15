@@ -1,0 +1,60 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { ContentDB } from '../src/core/ContentLoader';
+import { loadContent } from '../src/core/ContentLoader';
+import { DIRS, DIR_VEC } from '../src/core/dirs';
+import { Rng } from '../src/core/Rng';
+import type { Dir, GameState } from '../src/core/schemas';
+import { activeGroup } from '../src/core/state';
+import { planMove, transitionTo } from '../src/systems/MovementSystem';
+
+const root = path.resolve('public');
+let cached: Promise<ContentDB> | null = null;
+
+export function content(): Promise<ContentDB> {
+  if (!cached) {
+    cached = loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
+  }
+  return cached;
+}
+
+export function walkTo(state: GameState, db: ContentDB, tx: number, ty: number): GameState {
+  const start = activeGroup(state);
+  if (!start) throw new Error('no group');
+  const room = start.roomId;
+  const queue: { x: number; y: number; state: GameState }[] = [{ x: start.x, y: start.y, state }];
+  const seen = new Set([`${start.x},${start.y}`]);
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (!cur) break;
+    if (cur.x === tx && cur.y === ty) return cur.state;
+    for (const dir of DIRS) {
+      const rng = Rng.fromState(cur.state.rngState);
+      const plan = planMove(cur.state, db, dir, rng, { encounters: false });
+      if (!plan.moved || plan.blocked) continue;
+      const vec = DIR_VEC[dir];
+      const nx = cur.x + vec.x;
+      const ny = cur.y + vec.y;
+      if (plan.exit) {
+        if (nx === tx && ny === ty) return transitionTo(plan.state, db, plan.exit.to, plan.exit.spawn);
+        continue;
+      }
+      const group = activeGroup(plan.state);
+      if (!group || group.roomId !== room) continue;
+      const key = `${group.x},${group.y}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queue.push({ x: group.x, y: group.y, state: plan.state });
+    }
+  }
+  throw new Error(`no path to ${tx},${ty} in ${room} from ${start.x},${start.y}`);
+}
+
+export function face(state: GameState, dir: Dir): GameState {
+  const group = activeGroup(state);
+  if (!group) return state;
+  return {
+    ...state,
+    groups: state.groups.map((entry) => (entry.id === group.id ? { ...entry, dir } : entry)),
+  };
+}

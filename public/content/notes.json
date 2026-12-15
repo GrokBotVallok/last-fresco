@@ -1,0 +1,38 @@
+[
+  {
+    "id": "note_vera",
+    "kind": "note",
+    "titleKey": "note.vera.title",
+    "bodyKey": "note.vera.body"
+  },
+  {
+    "id": "note_corridor",
+    "kind": "note",
+    "titleKey": "note.corridor.title",
+    "bodyKey": "note.corridor.body"
+  },
+  {
+    "id": "note_ledger",
+    "kind": "note",
+    "titleKey": "note.ledger.title",
+    "bodyKey": "note.ledger.body"
+  },
+  {
+    "id": "fresco_hall",
+    "kind": "fresco",
+    "titleKey": "fresco.hall.title",
+    "bodyKey": "fresco.hall.plain",
+    "revealedKey": "fresco.hall.reveal",
+    "image": "art/frescoes/hall.png",
+    "revealedImage": "art/frescoes/hall_revealed.png"
+  },
+  {
+    "id": "fresco_gallery",
+    "kind": "fresco",
+    "titleKey": "fresco.gallery.title",
+    "bodyKey": "fresco.gallery.plain",
+    "revealedKey": "fresco.gallery.reveal",
+    "image": "art/frescoes/gallery.png",
+    "revealedImage": "art/frescoes/gallery_revealed.png"
+  }
+]

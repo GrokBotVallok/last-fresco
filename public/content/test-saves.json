@@ -1,0 +1,26 @@
+[
+  {
+    "id": "ending_five",
+    "endingId": "ending_five",
+    "alive": ["lev", "nina", "gleb", "mira", "asya"],
+    "flags": ["boss_defeated", "fresco_truth_seen", "hall_door_open", "study_door_open"]
+  },
+  {
+    "id": "ending_some",
+    "endingId": "ending_some",
+    "alive": ["lev", "nina", "gleb"],
+    "flags": ["boss_defeated", "fresco_truth_seen"]
+  },
+  {
+    "id": "ending_one",
+    "endingId": "ending_one",
+    "alive": ["mira"],
+    "flags": ["boss_defeated", "fresco_truth_seen"]
+  },
+  {
+    "id": "ending_none",
+    "endingId": "ending_none",
+    "alive": [],
+    "flags": []
+  }
+]

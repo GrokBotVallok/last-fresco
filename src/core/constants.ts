@@ -1,0 +1,9 @@
+export const SCHEMA_VERSION = 1;
+export const TILE = 16;
+export const MAP_W = 24;
+export const MAP_H = 16;
+export const SCREEN_W = 480;
+export const SCREEN_H = 320;
+export const MAP_OX = 48;
+export const MAP_OY = 0;
+export const SAVE_KEY = 'poslednyaya-freska:v1';

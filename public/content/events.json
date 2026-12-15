@@ -1,0 +1,201 @@
+[
+  {
+    "id": "ev_intro",
+    "trigger": "enter",
+    "if": [{ "flagNot": "intro_seen" }],
+    "then": [
+      { "say": { "speaker": "narrator", "text": "intro.1" } },
+      { "say": { "speaker": "lev", "text": "intro.2" } },
+      { "say": { "speaker": "mira", "text": "intro.3" } },
+      { "setFlag": "intro_seen" }
+    ]
+  },
+  {
+    "id": "ev_fresco_hall",
+    "trigger": "interact",
+    "if": [{ "groupHasItem": "camera" }],
+    "then": [
+      { "openFresco": { "id": "fresco_hall", "revealed": true } },
+      { "setFlag": "hall_fresco_seen" }
+    ],
+    "else": [
+      { "openFresco": { "id": "fresco_hall", "revealed": false } }
+    ]
+  },
+  {
+    "id": "ev_glass",
+    "trigger": "interact",
+    "if": [{ "groupHasItem": "vacuum" }, { "flagNot": "hall_glass_cleared" }],
+    "then": [
+      { "say": { "speaker": "$active", "text": "glass.clear" } },
+      { "setFlag": "hall_glass_cleared" },
+      { "addNote": "note_vera" },
+      { "giveItem": { "item": "bandage" } },
+      { "openNote": "note_vera" }
+    ],
+    "elseIf": [
+      { "if": [{ "flag": "hall_glass_cleared" }], "then": [{ "say": { "speaker": "$active", "text": "glass.done" } }] }
+    ],
+    "else": [
+      { "say": { "speaker": "$active", "text": "glass.hint" } }
+    ]
+  },
+  {
+    "id": "ev_burnt_door",
+    "trigger": "interact",
+    "if": [{ "groupHasItem": "lighter" }, { "flagNot": "hall_door_open" }],
+    "then": [
+      { "say": { "speaker": "$active", "text": "door.burn" } },
+      {
+        "qte": {
+          "id": "falling_beam",
+          "keys": ["Space"],
+          "windowMs": 900,
+          "onFail": [{ "damage": { "target": "randomMember", "amount": 30 } }]
+        }
+      },
+      { "setFlag": "hall_door_open" },
+      { "say": { "speaker": "$active", "text": "door.burn_open" } }
+    ],
+    "elseIf": [
+      { "if": [{ "flag": "hall_door_open" }], "then": [{ "say": { "speaker": "$active", "text": "door.burn_open" } }] }
+    ],
+    "else": [
+      { "say": { "speaker": "$active", "text": "door.locked_hint" } }
+    ]
+  },
+  {
+    "id": "ev_save",
+    "trigger": "interact",
+    "then": [
+      { "say": { "speaker": "$active", "text": "save.point" } },
+      { "autosave": true }
+    ]
+  },
+  {
+    "id": "ev_ambush",
+    "trigger": "enter",
+    "if": [{ "flagNot": "ambush_done" }],
+    "then": [
+      { "setFlag": "ambush_done" },
+      { "say": { "speaker": "$active", "text": "ambush.see" } },
+      { "startBattle": { "monsters": ["soot"], "boss": false } }
+    ]
+  },
+  {
+    "id": "ev_note_corridor",
+    "trigger": "interact",
+    "if": [{ "flagNot": "note_corridor_read" }],
+    "then": [
+      { "addNote": "note_corridor" },
+      { "openNote": "note_corridor" },
+      { "setFlag": "note_corridor_read" }
+    ],
+    "else": [
+      { "openNote": "note_corridor" }
+    ]
+  },
+  {
+    "id": "ev_study_door",
+    "trigger": "interact",
+    "if": [{ "groupHasItem": "lockpick" }, { "flagNot": "study_door_open" }],
+    "then": [
+      { "say": { "speaker": "$active", "text": "door.study_open" } },
+      { "setFlag": "study_door_open" }
+    ],
+    "elseIf": [
+      { "if": [{ "flag": "study_door_open" }], "then": [{ "say": { "speaker": "$active", "text": "door.study_open" } }] }
+    ],
+    "else": [
+      { "say": { "speaker": "$active", "text": "door.study_hint" } }
+    ]
+  },
+  {
+    "id": "ev_fresco_gallery",
+    "trigger": "interact",
+    "if": [{ "groupHasItem": "camera" }, { "flagNot": "fresco_truth_seen" }],
+    "then": [
+      { "openFresco": { "id": "fresco_gallery", "revealed": true } },
+      { "setFlag": "fresco_truth_seen" }
+    ],
+    "elseIf": [
+      {
+        "if": [{ "flag": "fresco_truth_seen" }],
+        "then": [{ "openFresco": { "id": "fresco_gallery", "revealed": true } }]
+      }
+    ],
+    "else": [
+      { "openFresco": { "id": "fresco_gallery", "revealed": false } }
+    ]
+  },
+  {
+    "id": "ev_chandelier",
+    "trigger": "step",
+    "if": [{ "flagNot": "chandelier_done" }],
+    "then": [
+      { "say": { "speaker": "$active", "text": "qte.chandelier_warn" } },
+      {
+        "qte": {
+          "id": "chandelier",
+          "keys": ["ArrowUp"],
+          "windowMs": 1000,
+          "onFail": [{ "damage": { "target": "leader", "amount": 28 } }]
+        }
+      },
+      { "setFlag": "chandelier_done" }
+    ]
+  },
+  {
+    "id": "ev_ledger",
+    "trigger": "interact",
+    "if": [{ "flagNot": "ledger_read" }],
+    "then": [
+      { "addNote": "note_ledger" },
+      { "openNote": "note_ledger" },
+      { "setFlag": "ledger_read" }
+    ],
+    "else": [
+      { "openNote": "note_ledger" }
+    ]
+  },
+  {
+    "id": "ev_atelier_door",
+    "trigger": "interact",
+    "if": [{ "flag": "fresco_truth_seen" }],
+    "then": [
+      { "say": { "speaker": "$active", "text": "door.atelier_open" } }
+    ],
+    "else": [
+      { "say": { "speaker": "$active", "text": "door.atelier_hint" } }
+    ]
+  },
+  {
+    "id": "ev_boss",
+    "trigger": "interact",
+    "if": [{ "flagNot": "boss_defeated" }, { "flag": "fresco_truth_seen" }],
+    "then": [
+      { "say": { "speaker": "ghost", "text": "boss.intro" } },
+      { "startBattle": { "monsters": ["walled"], "boss": true } },
+      { "setFlag": "boss_defeated" },
+      { "say": { "speaker": "$active", "text": "boss.win" } }
+    ],
+    "elseIf": [
+      { "if": [{ "flag": "boss_defeated" }], "then": [{ "say": { "speaker": "$active", "text": "boss.already" } }] }
+    ],
+    "else": [
+      { "say": { "speaker": "$active", "text": "boss.need_truth" } }
+    ]
+  },
+  {
+    "id": "ev_ending",
+    "trigger": "interact",
+    "if": [{ "flag": "boss_defeated" }],
+    "then": [
+      { "say": { "speaker": "narrator", "text": "ending.stairs" } },
+      { "ending": true }
+    ],
+    "else": [
+      { "say": { "speaker": "$active", "text": "ending.blocked" } }
+    ]
+  }
+]

@@ -1,0 +1,39 @@
+[
+  {
+    "id": "soot",
+    "nameKey": "monster.soot.name",
+    "hp": 18,
+    "atk": 8,
+    "def": 2,
+    "spd": 7,
+    "ai": "basic"
+  },
+  {
+    "id": "shard",
+    "nameKey": "monster.shard.name",
+    "hp": 30,
+    "atk": 7,
+    "def": 6,
+    "spd": 4,
+    "ai": "basic"
+  },
+  {
+    "id": "draft",
+    "nameKey": "monster.draft.name",
+    "hp": 14,
+    "atk": 9,
+    "def": 1,
+    "spd": 13,
+    "ai": "basic"
+  },
+  {
+    "id": "walled",
+    "nameKey": "monster.walled.name",
+    "hp": 92,
+    "atk": 13,
+    "def": 4,
+    "spd": 8,
+    "boss": true,
+    "ai": "boss"
+  }
+]

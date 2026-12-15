@@ -1,0 +1,67 @@
+[
+  {
+    "id": "lev",
+    "nameKey": "hero.lev.name",
+    "roleKey": "hero.lev.role",
+    "blurbKey": "hero.lev.blurb",
+    "maxHp": 64,
+    "atk": 14,
+    "def": 6,
+    "spd": 8,
+    "prayer": 3,
+    "uniqueItem": "lighter",
+    "spriteRow": 0
+  },
+  {
+    "id": "asya",
+    "nameKey": "hero.asya.name",
+    "roleKey": "hero.asya.role",
+    "blurbKey": "hero.asya.blurb",
+    "maxHp": 60,
+    "atk": 10,
+    "def": 7,
+    "spd": 7,
+    "prayer": 2,
+    "uniqueItem": "vacuum",
+    "spriteRow": 1
+  },
+  {
+    "id": "nina",
+    "nameKey": "hero.nina.name",
+    "roleKey": "hero.nina.role",
+    "blurbKey": "hero.nina.blurb",
+    "maxHp": 58,
+    "atk": 8,
+    "def": 5,
+    "spd": 9,
+    "prayer": 5,
+    "uniqueItem": "medkit",
+    "spriteRow": 2
+  },
+  {
+    "id": "gleb",
+    "nameKey": "hero.gleb.name",
+    "roleKey": "hero.gleb.role",
+    "blurbKey": "hero.gleb.blurb",
+    "maxHp": 56,
+    "atk": 11,
+    "def": 4,
+    "spd": 11,
+    "prayer": 2,
+    "uniqueItem": "camera",
+    "spriteRow": 3
+  },
+  {
+    "id": "mira",
+    "nameKey": "hero.mira.name",
+    "roleKey": "hero.mira.role",
+    "blurbKey": "hero.mira.blurb",
+    "maxHp": 54,
+    "atk": 12,
+    "def": 4,
+    "spd": 12,
+    "prayer": 3,
+    "uniqueItem": "lockpick",
+    "spriteRow": 4
+  }
+]

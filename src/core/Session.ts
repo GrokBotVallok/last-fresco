@@ -1,0 +1,704 @@
+import type Phaser from 'phaser';
+import { applyBattleResult } from '../battle/applyBattle';
+import { buildBattle } from '../battle/setup';
+import type { BattleResult } from '../battle/types';
+import { signatureOf, type ContentDB } from './ContentLoader';
+import { EventBus } from './EventBus';
+import { t } from './i18n';
+import { Rng } from './Rng';
+import type { Dir, GameState, I18nTree } from './schemas';
+import { activeGroup, survivors } from './state';
+import type { AudioBus } from '../ui/audio';
+import type { InputAdapter } from '../ui/InputAdapter';
+import { DIRS, DIR_VEC } from './dirs';
+import { heldDir } from '../ui/InputAdapter';
+import { isConfirm } from '../ui/widgets';
+import { showEnding, showTitle } from '../scenes/flow';
+import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
+import { eventById, runEvent, type EventIO } from '../systems/EventRunner';
+import { setFlag } from '../systems/FlagSystem';
+import { createNewGame } from '../systems/GameFactory';
+import { dropItem, pickupAt, transferItem, useFieldItem } from '../systems/InventorySystem';
+import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
+import { killHero, leaderId, mergeGroups, splitGroup, switchGroup } from '../systems/PartySystem';
+import { autosave as writeAutosave, loadAutosave, loadSlot as readSlot, saveToSlot } from '../systems/SaveSystem';
+
+export type PlayMode =
+  | 'title'
+  | 'explore'
+  | 'dialog'
+  | 'menu'
+  | 'inventory'
+  | 'party'
+  | 'notes'
+  | 'battle'
+  | 'qte'
+  | 'doc'
+  | 'ending';
+
+export interface DocRequest {
+  kind: 'note' | 'fresco';
+  id: string;
+  revealed: boolean;
+}
+
+export interface QteSpec {
+  id: string;
+  keys: string[];
+  windowMs: number;
+}
+
+/**
+ * The only place scenes meet the rules. Scenes render `state` and forward keys.
+ * Autosave is a fourth blob beside the three manual slots, so a death cannot
+ * overwrite a slot the player chose.
+ */
+export class Session {
+  readonly bus = new EventBus();
+  state: GameState;
+  mode: PlayMode = 'explore';
+  god = false;
+  noEncounters = false;
+  /** Presses through dialogs, QTEs and battles. Used by the screenshot playthrough. */
+  autoplay = false;
+  line: { speaker: string; text: string } | null = null;
+  toastText = '';
+  toastUntil = 0;
+  endingId = '';
+  qteSpec: QteSpec | null = null;
+  doc: DocRequest | null = null;
+  battleConfig: ReturnType<typeof buildBattle> | null = null;
+  battleKey: ((code: string) => void) | null = null;
+  qteKey: ((code: string) => void) | null = null;
+  docKey: ((code: string) => void) | null = null;
+  menuKey: ((code: string) => void) | null = null;
+
+  private booted = false;
+  private ended = false;
+  private busyDepth = 0;
+  private cooldown = 0;
+  private sayResolve: (() => void) | null = null;
+  private qteResolve: ((ok: boolean) => void) | null = null;
+  private docResolve: (() => void) | null = null;
+  private battleResolve: ((result: BattleResult) => void) | null = null;
+  private timer = 0;
+
+  constructor(
+    private game: Phaser.Game,
+    readonly content: ContentDB,
+    readonly i18n: I18nTree,
+    private audio: AudioBus,
+    private input: InputAdapter,
+  ) {
+    this.state = createNewGame(content, 1);
+    this.timer = window.setInterval(() => {
+      if (this.ended || this.mode === 'title') return;
+      this.state = { ...this.state, playTimeSec: this.state.playTimeSec + 1 };
+    }, 1000);
+  }
+
+  destroy(): void {
+    window.clearInterval(this.timer);
+    this.bus.clear();
+  }
+
+  text(key: string, vars?: Record<string, string | number>): string {
+    return t(this.i18n, key, vars);
+  }
+
+  newGame(seed: number): void {
+    this.assume(createNewGame(this.content, seed >>> 0));
+  }
+
+  assume(state: GameState): void {
+    this.state = state;
+    this.booted = false;
+    this.ended = false;
+    this.mode = 'explore';
+    this.line = null;
+    this.god = false;
+    this.noEncounters = false;
+  }
+
+  /** Skip the opening lines. Used by screenshot hooks, not by a menu. */
+  markIntroSeen(): void {
+    this.state = setFlag(this.state, 'intro_seen', true);
+  }
+
+  async bootRoom(): Promise<void> {
+    if (this.booted || this.ended) return;
+    this.booted = true;
+    this.audio.unlock();
+    this.audio.loopPlay('explore');
+    await this.occupy(() => this.enterCurrent());
+  }
+
+  holdMove(dt: number): void {
+    if (this.mode !== 'explore' || this.busyDepth > 0 || this.ended) return;
+    this.cooldown -= dt;
+    const dir = heldDir(this.input.held, this.input.lastDir);
+    if (!dir) {
+      this.cooldown = 0;
+      return;
+    }
+    if (this.cooldown > 0) return;
+    this.cooldown = 170;
+    void this.tryMove(dir);
+  }
+
+  handleKey(code: string): void {
+    this.audio.unlock();
+    if (this.ended && this.mode !== 'ending') return;
+    if (code === 'TouchConfirm') {
+      this.touchConfirm();
+      return;
+    }
+    if (this.mode === 'battle') {
+      this.battleKey?.(code);
+      return;
+    }
+    if (this.mode === 'qte') {
+      this.qteKey?.(code);
+      return;
+    }
+    if (this.mode === 'doc') {
+      this.docKey?.(code);
+      return;
+    }
+    if (this.mode === 'dialog') {
+      if (isConfirm(code) || code === 'KeyE') this.advance();
+      return;
+    }
+    if (this.mode === 'menu' || this.mode === 'inventory' || this.mode === 'party' || this.mode === 'notes') {
+      this.menuKey?.(code);
+      return;
+    }
+    if (this.mode !== 'explore' || this.busyDepth > 0) return;
+    if (code === 'KeyI') this.openMode('inventory');
+    else if (code === 'KeyP') this.openMode('party');
+    else if (code === 'KeyN') this.openMode('notes');
+    else if (code === 'KeyQ' || code === 'Tab') this.cycleGroup();
+    else if (code === 'Escape') this.openMode('menu');
+    else if (isConfirm(code) || code === 'KeyE') void this.interact();
+  }
+
+  advance(): void {
+    const resolve = this.sayResolve;
+    if (!resolve) return;
+    this.sayResolve = null;
+    this.line = null;
+    if (this.mode === 'dialog') this.mode = 'explore';
+    resolve();
+    this.refresh();
+  }
+
+  async tryMove(dir: Dir): Promise<void> {
+    if (this.busyDepth > 0 || this.mode !== 'explore' || this.ended) return;
+    await this.occupy(async () => {
+      const rng = Rng.fromState(this.state.rngState);
+      const plan = planMove(this.state, this.content, dir, rng, { encounters: !this.noEncounters });
+      this.adopt(plan.state);
+      if (plan.blocked || !plan.moved || this.ended) return;
+      for (const id of plan.picked) this.toast(this.text('item.picked', { name: this.itemName(id) }));
+      if (plan.full) this.toast(this.text('item.full'));
+      if (plan.exit) {
+        this.adopt(transitionTo(this.state, this.content, plan.exit.to, plan.exit.spawn));
+        await this.enterCurrent();
+        return;
+      }
+      if (plan.encounter) {
+        const fought = await this.playBattle(this.state, plan.encounter, false);
+        this.adopt(fought.state);
+        if (this.ended || !activeGroup(this.state)) return;
+      }
+      if (plan.stepEvent && activeGroup(this.state)) await this.runEventId(plan.stepEvent);
+    });
+  }
+
+  async interact(): Promise<void> {
+    if (this.busyDepth > 0 || this.mode !== 'explore' || this.ended) return;
+    await this.occupy(async () => {
+      const found = findInteract(this.state, this.content);
+      if (!found) return;
+      if (found.exit) {
+        this.adopt(transitionTo(this.state, this.content, found.exit.to, found.exit.spawn));
+        await this.enterCurrent();
+        return;
+      }
+      if (found.eventId) await this.runEventId(found.eventId);
+    });
+  }
+
+  cycleGroup(): void {
+    const ids = this.state.groups.map((group) => group.id);
+    if (ids.length < 2) return;
+    const index = ids.indexOf(this.state.activeGroupId);
+    const next = ids[(index + 1) % ids.length];
+    if (next) this.switchTo(next);
+  }
+
+  switchTo(groupId: string): void {
+    const before = activeGroup(this.state)?.roomId;
+    const result = switchGroup(this.state, groupId);
+    if (!result.ok) {
+      this.toast(this.text(result.error));
+      return;
+    }
+    this.adopt(result.state);
+    const after = activeGroup(this.state)?.roomId;
+    if (after && after !== before) this.bus.emit('explore:room', { roomId: after });
+    this.mode = 'explore';
+  }
+
+  split(ids: string[]): void {
+    const group = activeGroup(this.state);
+    if (!group) return;
+    const result = splitGroup(this.state, group.id, ids);
+    if (!result.ok) {
+      this.toast(this.text(result.error));
+      return;
+    }
+    this.adopt(result.state);
+    this.toast(this.text('party.active', { id: this.groupLabel(result.state.groups.at(-1)?.id ?? '') }));
+  }
+
+  mergeInto(absorbId: string): void {
+    const result = mergeGroups(this.state, this.state.activeGroupId, absorbId);
+    if (!result.ok) {
+      this.toast(this.text(result.error));
+      return;
+    }
+    this.adopt(result.state);
+  }
+
+  useItem(heroId: string, itemId: string, targetId: string): void {
+    const result = useFieldItem(this.state, this.content, heroId, itemId, targetId);
+    this.adopt(result.state);
+    if (result.error) {
+      this.toast(this.text(result.error));
+      return;
+    }
+    if (result.textKey) {
+      this.audio.play('heal');
+      this.toast(this.text(result.textKey, { ...result.vars, name: this.heroName(targetId) }));
+    }
+  }
+
+  dropHeld(heroId: string, itemId: string): void {
+    const result = dropItem(this.state, heroId, itemId);
+    if (!result.ok) {
+      this.toast(this.text(result.error));
+      return;
+    }
+    this.adopt(result.state);
+  }
+
+  giveItem(fromId: string, toId: string, itemId: string): void {
+    const result = transferItem(this.state, fromId, toId, itemId, (id) => signatureOf(this.content, id));
+    if (!result.ok) {
+      this.toast(this.text(result.error));
+      return;
+    }
+    this.adopt(result.state);
+  }
+
+  takeFloor(roomId: string, x: number, y: number): void {
+    const group = activeGroup(this.state);
+    if (!group) return;
+    const result = pickupAt(this.state, group.id, roomId, x, y, (id) => signatureOf(this.content, id));
+    this.adopt(result.state);
+    for (const id of result.picked) this.toast(this.text('item.picked', { name: this.itemName(id) }));
+    if (result.left.length > 0) this.toast(this.text('item.full'));
+  }
+
+  saveTo(slot: 0 | 1 | 2): void {
+    try {
+      saveToSlot(localStorage, slot, this.state, this.label());
+      this.toast(this.text('save.saved', { n: slot + 1 }));
+    } catch {
+      this.toast(this.text('menu.empty'));
+    }
+  }
+
+  loadInto(slot: 0 | 1 | 2 | 'auto'): boolean {
+    const next = slot === 'auto' ? loadAutosave(localStorage) : readSlot(localStorage, slot);
+    if (!next) {
+      this.toast(this.text('menu.empty'));
+      return false;
+    }
+    this.state = next;
+    this.ended = false;
+    this.mode = 'explore';
+    this.line = null;
+    const roomId = activeGroup(next)?.roomId ?? this.content.manifest.startRoom;
+    this.bus.emit('state:changed', undefined);
+    this.bus.emit('explore:room', { roomId });
+    this.refresh();
+    return true;
+  }
+
+  toTitle(): void {
+    try {
+      writeAutosave(localStorage, this.state, this.label());
+    } catch {
+      /* ignore quota */
+    }
+    this.audio.stop();
+    this.destroy();
+    this.game.registry.set('session', null);
+    if (window.__FRESKA__) window.__FRESKA__.session = null;
+    showTitle(this.game);
+  }
+
+  healAll(): void {
+    this.adopt({
+      ...this.state,
+      heroes: this.state.heroes.map((hero) =>
+        hero.alive ? { ...hero, hp: hero.maxHp, prayer: hero.maxPrayer } : hero,
+      ),
+    });
+  }
+
+  killLeader(): void {
+    const id = leaderId(this.state);
+    if (!id) return;
+    this.adopt(killHero(this.state, id));
+  }
+
+  async warp(roomId: string): Promise<void> {
+    const spawns = this.content.spawns[roomId];
+    const name = spawns ? Object.keys(spawns)[0] : undefined;
+    if (!name || this.busyDepth > 0) return;
+    await this.occupy(async () => {
+      this.adopt(transitionTo(this.state, this.content, roomId, name));
+      await this.enterCurrent();
+    });
+  }
+
+  async debugBattle(): Promise<void> {
+    if (this.busyDepth > 0 || this.mode === 'battle' || this.ended) return;
+    await this.occupy(async () => {
+      const fought = await this.playBattle(this.state, ['soot'], false);
+      this.adopt(fought.state);
+    });
+  }
+
+  loadTest(id: string): void {
+    const spec = this.content.testSaves.find((entry) => entry.id === id);
+    if (!spec) return;
+    this.state = materializeTestSave(this.content, spec);
+    this.bus.emit('state:changed', undefined);
+    this.goEnding();
+  }
+
+  previewFresco(): Promise<void> {
+    return this.showDoc({ kind: 'fresco', id: 'fresco_gallery', revealed: true });
+  }
+
+  openNote(id: string): Promise<void> {
+    return this.showDoc({ kind: 'note', id, revealed: false });
+  }
+
+  resolveBattle(result: BattleResult): void {
+    const resolve = this.battleResolve;
+    if (!resolve) return;
+    this.battleResolve = null;
+    resolve(result);
+  }
+
+  /** A walk inside the current room. The last step may take a door if that tile is the target. */
+  planRoute(tx: number, ty: number): Dir[] | null {
+    const start = activeGroup(this.state);
+    if (!start) return null;
+    const queue: { x: number; y: number; path: Dir[] }[] = [{ x: start.x, y: start.y, path: [] }];
+    const seen = new Set([`${start.x},${start.y}`]);
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (!cur) break;
+      if (cur.x === tx && cur.y === ty) return cur.path;
+      for (const dir of DIRS) {
+        const scratch = {
+          ...this.state,
+          groups: this.state.groups.map((group) =>
+            group.id === start.id ? { ...group, x: cur.x, y: cur.y, dir } : group,
+          ),
+        };
+        const plan = planMove(scratch, this.content, dir, Rng.fromState(scratch.rngState), { encounters: false });
+        if (!plan.moved || plan.blocked) continue;
+        const nx = cur.x + DIR_VEC[dir].x;
+        const ny = cur.y + DIR_VEC[dir].y;
+        if (plan.exit && !(nx === tx && ny === ty)) continue;
+        const key = `${nx},${ny}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const path = [...cur.path, dir];
+        if (nx === tx && ny === ty) return path;
+        if (!plan.exit) queue.push({ x: nx, y: ny, path });
+      }
+    }
+    return null;
+  }
+
+  face(dir: Dir): void {
+    const group = activeGroup(this.state);
+    if (!group) return;
+    this.state = {
+      ...this.state,
+      groups: this.state.groups.map((entry) => (entry.id === group.id ? { ...entry, dir } : entry)),
+    };
+    this.bus.emit('state:changed', undefined);
+    this.refresh();
+  }
+
+  completeQte(ok: boolean): void {
+    const resolve = this.qteResolve;
+    if (!resolve) return;
+    this.qteResolve = null;
+    if (this.game.scene.isActive('QTE')) this.game.scene.stop('QTE');
+    this.qteSpec = null;
+    if (this.mode === 'qte') this.mode = 'explore';
+    resolve(ok);
+    this.refresh();
+  }
+
+  completeDoc(): void {
+    const resolve = this.docResolve;
+    if (!resolve) return;
+    this.docResolve = null;
+    if (this.game.scene.isActive('Document')) this.game.scene.stop('Document');
+    this.doc = null;
+    if (this.mode === 'doc') this.mode = 'explore';
+    resolve();
+    this.refresh();
+  }
+
+  heroName(id: string): string {
+    const hero = this.content.heroes.find((entry) => entry.id === id);
+    return hero ? t(this.i18n, hero.nameKey) : id;
+  }
+
+  itemName(id: string): string {
+    const item = this.content.items.find((entry) => entry.id === id);
+    return item ? t(this.i18n, item.nameKey) : id;
+  }
+
+  roomName(roomId: string | undefined): string {
+    const room = this.content.rooms.find((entry) => entry.id === roomId);
+    return room ? t(this.i18n, room.nameKey) : '';
+  }
+
+  groupLabel(id: string): string {
+    return id.startsWith('g') ? id.slice(1) : id;
+  }
+
+  label(): string {
+    return this.text('save.label', {
+      room: this.roomName(activeGroup(this.state)?.roomId),
+      n: survivors(this.state),
+      min: Math.floor(this.state.playTimeSec / 60),
+    });
+  }
+
+  toast(text: string): void {
+    this.toastText = text;
+    this.toastUntil = Date.now() + 2400;
+    this.refresh();
+  }
+
+  private openMode(mode: 'inventory' | 'party' | 'notes' | 'menu'): void {
+    this.mode = mode;
+    this.audio.play('ui');
+    this.refresh();
+  }
+
+  private touchConfirm(): void {
+    if (this.mode === 'dialog') {
+      this.advance();
+      return;
+    }
+    if (this.mode === 'qte') {
+      this.qteKey?.(this.qteSpec?.keys[0] ?? 'Space');
+      return;
+    }
+    if (this.mode === 'doc') {
+      this.docKey?.('Enter');
+      return;
+    }
+    if (this.mode === 'battle') {
+      this.battleKey?.('Enter');
+      return;
+    }
+    if (this.mode === 'explore') {
+      void this.interact();
+      return;
+    }
+    this.menuKey?.('Enter');
+  }
+
+  private async occupy(fn: () => Promise<void>): Promise<void> {
+    this.busyDepth += 1;
+    try {
+      await fn();
+    } finally {
+      this.busyDepth -= 1;
+    }
+  }
+
+  private async enterCurrent(): Promise<void> {
+    const group = activeGroup(this.state);
+    if (!group) return;
+    this.bus.emit('explore:room', { roomId: group.roomId });
+    const room = this.content.rooms.find((entry) => entry.id === group.roomId);
+    if (room?.onEnter) await this.runEventId(room.onEnter);
+  }
+
+  private async runEventId(id: string): Promise<void> {
+    const group = activeGroup(this.state);
+    if (!group || this.ended) return;
+    const next = await runEvent(this.state, eventById(this.content, id), {
+      groupId: group.id,
+      content: this.content,
+      rng: Rng.fromState(this.state.rngState),
+      god: this.god,
+      signatureOf: (heroId) => signatureOf(this.content, heroId),
+    }, this.io());
+    this.adopt(next);
+  }
+
+  private io(): EventIO {
+    return {
+      say: (speaker, textKey) => this.say(speaker, textKey),
+      qte: (spec) => this.qte(spec),
+      openNote: (id) => this.showDoc({ kind: 'note', id, revealed: false }),
+      openFresco: (id, revealed) => this.showDoc({ kind: 'fresco', id, revealed }),
+      startBattle: (state, monsters, boss) => this.playBattle(state, monsters, boss),
+      autosave: async (state) => {
+        this.adopt(state);
+        this.writeAuto(this.text('save.autosave'));
+      },
+      ending: async (state) => {
+        this.adopt(state);
+        this.goEnding();
+      },
+      sync: (state) => this.adopt(state),
+    };
+  }
+
+  private say(speaker: string, textKey: string): Promise<void> {
+    this.audio.play('ui');
+    this.line = { speaker: this.speakerName(speaker), text: this.text(textKey) };
+    this.mode = 'dialog';
+    this.refresh();
+    return new Promise((resolve) => {
+      this.sayResolve = resolve;
+      if (this.autoplay) window.setTimeout(() => this.advance(), 30);
+    });
+  }
+
+  private speakerName(speaker: string): string {
+    if (speaker === 'narrator') return '';
+    if (speaker === '$active') {
+      const id = leaderId(this.state);
+      return id ? this.heroName(id) : '';
+    }
+    if (speaker === 'ghost') return this.text('monster.walled.name');
+    return this.heroName(speaker);
+  }
+
+  private qte(spec: QteSpec): Promise<boolean> {
+    this.qteSpec = spec;
+    this.mode = 'qte';
+    this.audio.play('ui');
+    this.refresh();
+    if (this.game.scene.isActive('QTE')) this.game.scene.stop('QTE');
+    this.game.scene.start('QTE');
+    this.game.scene.bringToTop('QTE');
+    return new Promise((resolve) => {
+      this.qteResolve = resolve;
+      if (this.autoplay) window.setTimeout(() => this.completeQte(true), 120);
+    });
+  }
+
+  private showDoc(doc: DocRequest): Promise<void> {
+    this.doc = doc;
+    this.mode = 'doc';
+    this.refresh();
+    if (this.game.scene.isActive('Document')) this.game.scene.stop('Document');
+    this.game.scene.start('Document');
+    this.game.scene.bringToTop('Document');
+    return new Promise((resolve) => {
+      this.docResolve = resolve;
+      if (this.autoplay) window.setTimeout(() => this.completeDoc(), 80);
+    });
+  }
+
+  private async playBattle(
+    state: GameState,
+    monsters: string[],
+    boss: boolean,
+  ): Promise<{ outcome: BattleResult['outcome']; state: GameState }> {
+    const config = buildBattle(state, this.content, monsters, boss);
+    config.god = this.god;
+    this.battleConfig = config;
+    this.mode = 'battle';
+    this.audio.loopPlay('battle');
+    this.refresh();
+    if (this.game.scene.isActive('Explore')) this.game.scene.pause('Explore');
+    const result = await new Promise<BattleResult>((resolve) => {
+      this.battleResolve = resolve;
+      if (this.game.scene.isActive('Battle')) this.game.scene.stop('Battle');
+      this.game.scene.start('Battle');
+      this.game.scene.bringToTop('Battle');
+    });
+    if (this.game.scene.isActive('Battle')) this.game.scene.stop('Battle');
+    if (this.game.scene.isPaused('Explore')) this.game.scene.resume('Explore');
+    this.audio.loopPlay('explore');
+    if (this.mode === 'battle') this.mode = 'explore';
+    this.refresh();
+    const outcome = result.outcome;
+    if (outcome === 'groupWipe' && state.groups.length > 1) this.toast(this.text('battle.wipe'));
+    return { outcome, state: applyBattleResult(state, result, this.content) };
+  }
+
+  private adopt(next: GameState): void {
+    const before = new Set(this.state.heroes.filter((hero) => hero.alive).map((hero) => hero.id));
+    this.state = next;
+    const died = next.heroes.some((hero) => before.has(hero.id) && !hero.alive);
+    if (died) {
+      try {
+        writeAutosave(localStorage, this.state, this.label());
+      } catch {
+        /* ignore quota */
+      }
+      this.toast(this.text('save.death'));
+    }
+    this.bus.emit('state:changed', undefined);
+    this.refresh();
+    if (!this.ended && this.state.groups.length === 0) this.goEnding();
+  }
+
+  private goEnding(): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.mode = 'ending';
+    this.endingId = resolveEnding(this.content.endings, this.state).id;
+    this.audio.stop();
+    this.refresh();
+    this.bus.emit('ending', { id: this.endingId });
+    if (!this.game.scene.isActive('UI')) showEnding(this.game);
+  }
+
+  private writeAuto(toastKey: string): void {
+    try {
+      writeAutosave(localStorage, this.state, this.label());
+      this.toast(toastKey);
+    } catch {
+      /* ignore quota */
+    }
+  }
+
+  private refresh(): void {
+    this.bus.emit('ui:refresh', undefined);
+    if (typeof document !== 'undefined') document.body.dataset.mode = this.mode;
+  }
+}

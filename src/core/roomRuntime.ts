@@ -1,0 +1,83 @@
+import { TILE } from './constants';
+import type { TmjMap } from './schemas';
+
+export interface MapObject {
+  name: string;
+  type: string;
+  x: number;
+  y: number;
+  trigger: 'interact' | 'step';
+  untilFlag?: string;
+  repeat: boolean;
+}
+
+export interface RoomRuntime {
+  id: string;
+  width: number;
+  height: number;
+  blocked: boolean[][];
+  objects: MapObject[];
+}
+
+function prop(properties: { name: string; value: string | number | boolean }[] | undefined, name: string) {
+  return properties?.find((entry) => entry.name === name)?.value;
+}
+
+export function buildRuntime(roomId: string, tmj: TmjMap): RoomRuntime {
+  const tileset = tmj.tilesets[0];
+  if (!tileset) throw new Error(`tileset:${roomId}`);
+  const collide = new Set<number>();
+  for (const tile of tileset.tiles ?? []) {
+    if (tile.properties?.some((p) => p.name === 'collides' && p.value === true)) collide.add(tile.id);
+  }
+  const blocked = Array.from({ length: tmj.height }, () => Array<boolean>(tmj.width).fill(false));
+  const walls = tmj.layers.find((layer) => layer.name === 'walls');
+  if (walls?.data) {
+    for (let i = 0; i < walls.data.length; i += 1) {
+      const gid = walls.data[i] ?? 0;
+      if (!gid) continue;
+      const local = gid - tileset.firstgid;
+      if (!collide.has(local)) continue;
+      const x = i % tmj.width;
+      const y = Math.floor(i / tmj.width);
+      const row = blocked[y];
+      if (row) row[x] = true;
+    }
+  }
+  const objects: MapObject[] = [];
+  const layer = tmj.layers.find((entry) => entry.name === 'objects');
+  for (const obj of layer?.objects ?? []) {
+    const tileX = Number(prop(obj.properties, 'tileX') ?? Math.floor(obj.x / TILE));
+    const tileY = Number(prop(obj.properties, 'tileY') ?? Math.floor(obj.y / TILE));
+    const until = prop(obj.properties, 'untilFlag');
+    const trigger = prop(obj.properties, 'trigger') === 'step' ? 'step' : 'interact';
+    objects.push({
+      name: obj.name ?? '',
+      type: obj.type ?? 'interact',
+      x: tileX,
+      y: tileY,
+      trigger,
+      untilFlag: typeof until === 'string' && until.length > 0 ? until : undefined,
+      repeat: prop(obj.properties, 'repeat') === true,
+    });
+  }
+  return { id: roomId, width: tmj.width, height: tmj.height, blocked, objects };
+}
+
+export function isTileBlocked(runtime: RoomRuntime, flags: Record<string, boolean>, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= runtime.width || y >= runtime.height) return true;
+  if (runtime.blocked[y]?.[x]) return true;
+  return runtime.objects.some((obj) => obj.x === x && obj.y === y && !!obj.untilFlag && flags[obj.untilFlag] !== true);
+}
+
+export function spawnIndex(rooms: RoomRuntime[]): Record<string, Record<string, { x: number; y: number }>> {
+  const spawns: Record<string, Record<string, { x: number; y: number }>> = {};
+  for (const room of rooms) {
+    const table: Record<string, { x: number; y: number }> = {};
+    for (const obj of room.objects) {
+      if (obj.type === 'spawn' && obj.name) table[obj.name] = { x: obj.x, y: obj.y };
+    }
+    spawns[room.id] = table;
+  }
+  return spawns;
+}

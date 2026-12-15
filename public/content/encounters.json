@@ -1,0 +1,36 @@
+[
+  {
+    "id": "hall_lv1",
+    "groups": [
+      { "monsters": ["soot"], "weight": 3 },
+      { "monsters": ["draft"], "weight": 3 },
+      { "monsters": ["shard"], "weight": 2 },
+      { "monsters": ["soot", "draft"], "weight": 1 }
+    ]
+  },
+  {
+    "id": "corridor_lv1",
+    "groups": [
+      { "monsters": ["shard"], "weight": 3 },
+      { "monsters": ["soot", "soot"], "weight": 2 },
+      { "monsters": ["draft", "soot"], "weight": 2 },
+      { "monsters": ["shard", "draft"], "weight": 1 }
+    ]
+  },
+  {
+    "id": "gallery_lv1",
+    "groups": [
+      { "monsters": ["draft"], "weight": 3 },
+      { "monsters": ["soot"], "weight": 2 },
+      { "monsters": ["shard"], "weight": 2 }
+    ]
+  },
+  {
+    "id": "study_lv1",
+    "groups": [
+      { "monsters": ["shard"], "weight": 2 },
+      { "monsters": ["draft"], "weight": 2 },
+      { "monsters": ["soot", "shard"], "weight": 1 }
+    ]
+  }
+]

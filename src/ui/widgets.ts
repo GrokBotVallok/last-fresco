@@ -1,0 +1,108 @@
+import Phaser from 'phaser';
+import { FONT, INK } from './theme';
+
+export function panel(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill = 0x1c1412,
+  alpha = 0.94,
+): void {
+  g.fillStyle(fill, alpha);
+  g.fillRect(x, y, w, h);
+  g.lineStyle(1, 0xc4a15a, 0.9);
+  g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
+export function bar(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  ratio: number,
+  color: number,
+): void {
+  g.fillStyle(0x2a211c, 1);
+  g.fillRect(x, y, w, h);
+  g.fillStyle(color, 1);
+  const width = Math.max(0, Math.min(w, Math.round(w * ratio)));
+  if (width > 0) g.fillRect(x, y, width, h);
+}
+
+export function label(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  text: string,
+  opts?: { size?: number; color?: string; width?: number; align?: string },
+): Phaser.GameObjects.Text {
+  return scene.add.text(x, y, text, {
+    fontFamily: FONT,
+    fontSize: `${opts?.size ?? 14}px`,
+    color: opts?.color ?? INK,
+    align: opts?.align,
+    wordWrap: opts?.width ? { width: opts.width } : undefined,
+  });
+}
+
+/** Game objects created between clears, so a redraw does not leak text. */
+export class DrawList {
+  private nodes: Phaser.GameObjects.GameObject[] = [];
+
+  constructor(private scene: Phaser.Scene) {}
+
+  add<T extends Phaser.GameObjects.GameObject>(node: T): T {
+    this.nodes.push(node);
+    return node;
+  }
+
+  text(
+    x: number,
+    y: number,
+    text: string,
+    opts?: { size?: number; color?: string; width?: number; align?: string },
+  ): Phaser.GameObjects.Text {
+    return this.add(label(this.scene, x, y, text, opts));
+  }
+
+  gfx(): Phaser.GameObjects.Graphics {
+    return this.add(this.scene.add.graphics());
+  }
+
+  image(x: number, y: number, key: string, frame?: number): Phaser.GameObjects.Image {
+    const image = this.scene.add.image(x, y, key, frame);
+    return this.add(image);
+  }
+
+  zone(x: number, y: number, w: number, h: number, onDown: () => void): Phaser.GameObjects.Zone {
+    const zone = this.scene.add.zone(x, y, w, h).setOrigin(0, 0).setInteractive();
+    zone.on('pointerdown', () => onDown());
+    return this.add(zone);
+  }
+
+  clear(): void {
+    for (const node of this.nodes) node.destroy();
+    this.nodes = [];
+  }
+}
+
+export function clock(seconds: number): string {
+  const min = Math.floor(seconds / 60);
+  const sec = seconds % 60;
+  return `${min}:${sec.toString().padStart(2, '0')}`;
+}
+
+export function isConfirm(code: string): boolean {
+  return code === 'Enter' || code === 'Space' || code === 'NumpadEnter';
+}
+
+export function menuDir(code: string): 'up' | 'down' | 'left' | 'right' | null {
+  if (code === 'ArrowUp' || code === 'KeyW') return 'up';
+  if (code === 'ArrowDown' || code === 'KeyS') return 'down';
+  if (code === 'ArrowLeft' || code === 'KeyA') return 'left';
+  if (code === 'ArrowRight' || code === 'KeyD') return 'right';
+  return null;
+}

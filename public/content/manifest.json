@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "titleKey": "game.title",
+  "startRoom": "hall",
+  "groups": [
+    { "id": "g1", "members": ["lev", "asya", "nina"], "spawn": "party" },
+    { "id": "g2", "members": ["gleb", "mira"], "spawn": "party_b" }
+  ],
+  "files": {
+    "heroes": "content/heroes.json",
+    "items": "content/items.json",
+    "rooms": "content/rooms.json",
+    "events": "content/events.json",
+    "monsters": "content/monsters.json",
+    "encounters": "content/encounters.json",
+    "notes": "content/notes.json",
+    "endings": "content/endings.json",
+    "i18n": "i18n/ru.json",
+    "testSaves": "content/test-saves.json"
+  }
+}

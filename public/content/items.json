@@ -1,0 +1,57 @@
+[
+  {
+    "id": "lighter",
+    "nameKey": "item.lighter.name",
+    "descKey": "item.lighter.desc",
+    "battle": "burn",
+    "power": 10,
+    "consume": false,
+    "icon": 0
+  },
+  {
+    "id": "medkit",
+    "nameKey": "item.medkit.name",
+    "descKey": "item.medkit.desc",
+    "battle": "heal",
+    "power": 36,
+    "initialCharges": 4,
+    "consume": false,
+    "icon": 1
+  },
+  {
+    "id": "camera",
+    "nameKey": "item.camera.name",
+    "descKey": "item.camera.desc",
+    "battle": "flash",
+    "power": 0,
+    "consume": false,
+    "icon": 2
+  },
+  {
+    "id": "lockpick",
+    "nameKey": "item.lockpick.name",
+    "descKey": "item.lockpick.desc",
+    "battle": "jab",
+    "power": 6,
+    "consume": false,
+    "icon": 3
+  },
+  {
+    "id": "vacuum",
+    "nameKey": "item.vacuum.name",
+    "descKey": "item.vacuum.desc",
+    "battle": "suck",
+    "power": 6,
+    "consume": false,
+    "icon": 4
+  },
+  {
+    "id": "bandage",
+    "nameKey": "item.bandage.name",
+    "descKey": "item.bandage.desc",
+    "battle": "heal",
+    "power": 22,
+    "consume": true,
+    "icon": 5
+  }
+]

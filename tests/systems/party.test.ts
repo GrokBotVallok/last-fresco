@@ -10,27 +10,27 @@ describe('PartySystem', () => {
     const state = createNewGame(db, 3);
     expect(state.groups.map((group) => group.members.length).sort()).toEqual([2, 3]);
     expect(state.groups.every((group) => group.members.length <= 3 && group.members.length >= 1)).toBe(true);
-    expect(activeGroup(state)?.id).toBe('g1');
+    expect(activeGroup(state)?.id).toBe('group_a');
   });
 
   it('splits, merges, and refuses a fourth member', async () => {
     const db = await content();
     let state = createNewGame(db, 3);
-    const split = splitGroup(state, 'g1', ['nina']);
+    const split = splitGroup(state, 'group_a', ['nina']);
     expect(split.ok).toBe(true);
     if (!split.ok) return;
     state = split.state;
-    expect(state.groups.find((group) => group.id === 'g1')?.members).toEqual(['lev', 'asya']);
+    expect(state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
     const created = state.groups.find((group) => group.members.includes('nina'));
     expect(created?.members).toEqual(['nina']);
-    expect(splitGroup(state, 'g1', ['lev', 'asya']).ok).toBe(false);
-    expect(splitGroup(state, 'g1', []).ok).toBe(false);
-    const merged = mergeGroups(state, 'g2', created?.id ?? '');
+    expect(splitGroup(state, 'group_a', ['lev', 'asya']).ok).toBe(false);
+    expect(splitGroup(state, 'group_a', []).ok).toBe(false);
+    const merged = mergeGroups(state, 'group_b', created?.id ?? '');
     expect(merged.ok).toBe(true);
     if (!merged.ok) return;
     state = merged.state;
-    expect(state.groups.find((group) => group.id === 'g2')?.members.length).toBe(3);
-    const tooBig = mergeGroups(state, 'g1', 'g2');
+    expect(state.groups.find((group) => group.id === 'group_b')?.members.length).toBe(3);
+    const tooBig = mergeGroups(state, 'group_a', 'group_b');
     expect(tooBig.ok).toBe(false);
     if (tooBig.ok) return;
     expect(tooBig.error).toBe('party.max');
@@ -41,9 +41,9 @@ describe('PartySystem', () => {
     let state = createNewGame(db, 3);
     state = {
       ...state,
-      groups: state.groups.map((group) => (group.id === 'g2' ? { ...group, roomId: 'corridor' } : group)),
+      groups: state.groups.map((group) => (group.id === 'group_b' ? { ...group, roomId: 'corridor' } : group)),
     };
-    const merged = mergeGroups(state, 'g1', 'g2');
+    const merged = mergeGroups(state, 'group_a', 'group_b');
     expect(merged.ok).toBe(false);
     if (merged.ok) return;
     expect(merged.error).toBe('party.different_room');
@@ -59,11 +59,11 @@ describe('PartySystem', () => {
     expect(lev.alive).toBe(false);
     expect(lev.uniqueItem).toBeNull();
     expect(state.floorItems.hall).toContainEqual({ itemId: 'lighter', x: group.x, y: group.y });
-    expect(state.groups.find((entry) => entry.id === 'g1')?.members.includes('lev')).toBe(false);
+    expect(state.groups.find((entry) => entry.id === 'group_a')?.members.includes('lev')).toBe(false);
     state = killHero(state, 'asya');
     state = killHero(state, 'nina');
-    expect(state.groups.some((entry) => entry.id === 'g1')).toBe(false);
-    expect(state.activeGroupId).toBe('g2');
-    expect(switchGroup(state, 'g2').ok).toBe(true);
+    expect(state.groups.some((entry) => entry.id === 'group_a')).toBe(false);
+    expect(state.activeGroupId).toBe('group_b');
+    expect(switchGroup(state, 'group_b').ok).toBe(true);
   });
 });

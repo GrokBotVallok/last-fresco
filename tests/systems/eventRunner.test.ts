@@ -46,7 +46,7 @@ describe('EventRunner', () => {
     const event = eventById(db, 'ev_burnt_door');
     const success = io(true);
     let state = createNewGame(db, 4);
-    state = await runEvent(state, event, { groupId: 'g1', content: db, rng: Rng.fromState(state.rngState), god: false, signatureOf: (id) => signatureOf(db, id) }, success);
+    state = await runEvent(state, event, { groupId: 'group_a', content: db, rng: Rng.fromState(state.rngState), god: false, signatureOf: (id) => signatureOf(db, id) }, success);
     expect(state.flags.hall_door_open).toBe(true);
     expect(success.says).toContain('door.burn');
 
@@ -55,7 +55,7 @@ describe('EventRunner', () => {
     const fromFloor = await runEvent(
       dropped.state,
       event,
-      { groupId: 'g1', content: db, rng: Rng.fromState(dropped.state.rngState), god: false, signatureOf: (id) => signatureOf(db, id) },
+      { groupId: 'group_a', content: db, rng: Rng.fromState(dropped.state.rngState), god: false, signatureOf: (id) => signatureOf(db, id) },
       io(true),
     );
     expect(fromFloor.flags.hall_door_open).toBe(true);
@@ -63,7 +63,7 @@ describe('EventRunner', () => {
     const fail = io(false);
     const before = createNewGame(db, 8);
     const hp = before.heroes.reduce((sum, hero) => sum + hero.hp, 0);
-    const hurt = await runEvent(before, event, { groupId: 'g1', content: db, rng: Rng.fromState(before.rngState), god: false, signatureOf: (id) => signatureOf(db, id) }, fail);
+    const hurt = await runEvent(before, event, { groupId: 'group_a', content: db, rng: Rng.fromState(before.rngState), god: false, signatureOf: (id) => signatureOf(db, id) }, fail);
     expect(hurt.flags.hall_door_open).toBe(true);
     expect(hurt.heroes.reduce((sum, hero) => sum + hero.hp, 0)).toBe(hp - 30);
     expect(hurt.heroes.some((hero) => !hero.alive)).toBe(false);
@@ -80,7 +80,7 @@ describe('EventRunner', () => {
     state = await runEvent(
       state,
       eventById(db, 'ev_burnt_door'),
-      { groupId: 'g1', content: db, rng: Rng.fromState(state.rngState), god: false, signatureOf: (id) => signatureOf(db, id) },
+      { groupId: 'group_a', content: db, rng: Rng.fromState(state.rngState), god: false, signatureOf: (id) => signatureOf(db, id) },
       fake,
     );
     expect(state.flags.hall_door_open).toBeUndefined();

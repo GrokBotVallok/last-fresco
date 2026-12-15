@@ -5,7 +5,8 @@
     "descKey": "item.lighter.desc",
     "icon": 0,
     "category": "unique",
-    "battleEffect": { "type": "none" }
+    "battle": "burn",
+    "power": 10
   },
   {
     "id": "medkit",
@@ -30,7 +31,8 @@
     "descKey": "item.lockpick.desc",
     "icon": 3,
     "category": "unique",
-    "battleEffect": { "type": "none" }
+    "battle": "jab",
+    "power": 6
   },
   {
     "id": "vacuum",
@@ -38,7 +40,8 @@
     "descKey": "item.vacuum.desc",
     "icon": 4,
     "category": "unique",
-    "battleEffect": { "type": "none" }
+    "battle": "suck",
+    "power": 6
   },
   {
     "id": "bandage",

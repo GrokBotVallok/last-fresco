@@ -3,6 +3,12 @@ export interface BusEvents {
   'explore:room': { roomId: string };
   'toast': { key: string; vars?: Record<string, string | number> };
   'ui:refresh': undefined;
+  'ui:openMap': undefined;
+  'ui:openSave': undefined;
+  'prototype:end': undefined;
+  fx: { kind: 'flash' | 'fade'; durationMs?: number };
+  'longAction:start': { id: string; durationMs: number; labelKey?: string };
+  'longAction:end': { id: string };
   ending: { id: string };
 }
 

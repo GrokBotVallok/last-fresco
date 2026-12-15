@@ -343,6 +343,14 @@ export const ItemBattleEffectSchema = z
   .strict();
 export type ItemBattleEffect = z.infer<typeof ItemBattleEffectSchema>;
 
+/**
+ * @deprecated v1 vertical-slice battle kind, kept only for migration of old
+ * content into the current BattleEngine. New items describe combat through
+ * `battleEffect` instead.
+ */
+export const ItemBattleSchema = z.enum(['none', 'heal', 'burn', 'flash', 'jab', 'suck']);
+export type ItemBattle = z.infer<typeof ItemBattleSchema>;
+
 export const ItemPassiveSchema = z
   .object({
     kitWeakBonus: z.number().int().nonnegative().optional(),
@@ -363,6 +371,10 @@ export const ItemSchema = z
     consumeOnUse: z.boolean().optional(),
     battleEffect: ItemBattleEffectSchema.optional(),
     passive: ItemPassiveSchema.optional(),
+    /** @deprecated Migration-only legacy battle kind. Prefer `battleEffect`. */
+    battle: ItemBattleSchema.optional(),
+    /** @deprecated Migration-only legacy battle power paired with `battle`. */
+    power: z.number().int().nonnegative().optional(),
   })
   .strict();
 export type ItemDef = z.infer<typeof ItemSchema>;
@@ -424,7 +436,7 @@ export const EncounterSchema = z
     rooms: z.array(z.string().min(1)),
     noFlee: z.boolean(),
     tutorial: z.boolean().optional(),
-    weight: z.number().positive().optional(),
+    weight: z.number().int().positive().optional(),
     enemies: z.array(EncounterEnemySchema).min(1),
   })
   .strict();

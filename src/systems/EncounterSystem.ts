@@ -1,31 +1,8 @@
-import type { Condition, EncounterDef, GameState, RoomEncounterDef } from '../core/schemas';
+import type { EncounterDef, GameState, RoomEncounterDef } from '../core/schemas';
 import { Rng } from '../core/Rng';
-import { heroById } from '../core/state';
-import { carriedItems, hasItem } from './InventorySystem';
+import { conditionOk } from './Conditions';
 
-function conditionOk(state: GameState, condition: Condition): boolean {
-  if ('flag' in condition) return state.flags[condition.flag] === true;
-  if ('flagNot' in condition) return state.flags[condition.flagNot] !== true;
-  if ('hasItem' in condition) return hasItem(state, condition.hasItem.item, condition.hasItem.scope);
-  if ('groupHasItem' in condition) {
-    const group = state.groups.find((entry) => entry.id === state.activeGroupId);
-    if (!group) return false;
-    return group.members.some((id) => heroById(state, id).alive && carriedItems(heroById(state, id)).includes(condition.groupHasItem));
-  }
-  if ('heroAlive' in condition) return state.heroes.some((hero) => hero.id === condition.heroAlive && hero.alive);
-  if ('heroDead' in condition) return state.heroes.some((hero) => hero.id === condition.heroDead && !hero.alive);
-  if ('groupHasFreeSlot' in condition) {
-    const group = state.groups.find((entry) => entry.id === state.activeGroupId);
-    if (!group) return false;
-    return group.members.some((id) => {
-      const hero = heroById(state, id);
-      return hero.alive && hero.slots.some((slot) => slot == null);
-    });
-  }
-  if ('anyOf' in condition) return condition.anyOf.some((entry) => conditionOk(state, entry));
-  if ('allOf' in condition) return condition.allOf.every((entry) => conditionOk(state, entry));
-  return !conditionOk(state, condition.not);
-}
+export const ENCOUNTER_COOLDOWN = 20;
 
 export function pickWeighted(pool: EncounterDef[], rng: Rng): EncounterDef {
   const total = pool.reduce((sum, entry) => sum + (entry.weight ?? 1), 0);
@@ -65,19 +42,43 @@ export function rollEncounter(
   if (!encounter || encounter.chancePercent <= 0) {
     return { state: { ...state, rngState: rng.getState() }, monsters: null };
   }
-  if (encounter.when && !encounter.when.every((condition) => conditionOk(state, condition))) {
-    return { state: { ...state, rngState: rng.getState() }, monsters: null };
+  const steps = (counters.encounter_steps ?? 0) + 1;
+  const nextCounters = { ...counters, encounter_steps: steps };
+  const minSteps = encounter.minSteps ?? 0;
+  if (steps < minSteps) {
+    return {
+      state: { ...state, counters: nextCounters, rngState: rng.getState() },
+      monsters: null,
+    };
+  }
+  if (encounter.when && !encounter.when.every((condition) => conditionOk(state, condition, { groupId: state.activeGroupId }))) {
+    return {
+      state: { ...state, counters: nextCounters, rngState: rng.getState() },
+      monsters: null,
+    };
   }
   if (!rng.chance(encounter.chancePercent / 100)) {
-    return { state: { ...state, rngState: rng.getState() }, monsters: null };
+    return {
+      state: { ...state, counters: nextCounters, rngState: rng.getState() },
+      monsters: null,
+    };
   }
   const pool = encounters.filter(
     (entry) => entry.kind === 'random' && (roomId == null || entry.rooms.includes(roomId)) && (entry.weight ?? 1) > 0,
   );
-  if (pool.length === 0) return { state: { ...state, rngState: rng.getState() }, monsters: null };
+  if (pool.length === 0) {
+    return {
+      state: { ...state, counters: nextCounters, rngState: rng.getState() },
+      monsters: null,
+    };
+  }
   const picked = pickWeighted(pool, rng);
   return {
-    state: { ...state, counters, rngState: rng.getState() },
+    state: {
+      ...state,
+      counters: { ...nextCounters, encounter_steps: 0, encounter_cooldown: ENCOUNTER_COOLDOWN },
+      rngState: rng.getState(),
+    },
     monsters: expandEncounter(picked),
   };
 }

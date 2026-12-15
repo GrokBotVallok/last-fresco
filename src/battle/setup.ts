@@ -1,29 +1,42 @@
 import type { ContentDB } from '../core/ContentLoader';
-import type { GameState } from '../core/schemas';
+import type { GameState, ItemDef } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
 import { carriedItems } from '../systems/InventorySystem';
 import type { BattleItem, EngineConfig, EngineEnemy, ItemKind } from './types';
+
+function mapItem(def: ItemDef): { kind: ItemKind; power: number; lockAmount?: number; prayerBonus?: number } {
+  const effect = def.battleEffect;
+  if (effect && effect.type !== 'none') {
+    if (effect.type === 'heal') return { kind: 'heal', power: effect.power ?? 0 };
+    if (effect.type === 'flash') return { kind: 'flash', power: effect.power ?? 0 };
+    if (effect.type === 'lockDown') {
+      const amount = effect.lockAmount ?? effect.power ?? 0;
+      return { kind: 'lockDown', power: amount, lockAmount: amount };
+    }
+    if (effect.type === 'dictaphone') {
+      const bonus = effect.prayerBonus ?? effect.power ?? 0;
+      return { kind: 'dictaphone', power: bonus, prayerBonus: bonus };
+    }
+  }
+  if (def.battle) return { kind: def.battle, power: def.power ?? effect?.power ?? 0 };
+  if (effect) return { kind: 'none', power: effect.power ?? 0 };
+  return { kind: 'none', power: 0 };
+}
 
 export function battleItems(state: GameState, content: ContentDB, heroId: string): BattleItem[] {
   const hero = heroById(state, heroId);
   return carriedItems(hero).map((id) => {
     const def = content.items.find((item) => item.id === id);
     if (!def) throw new Error(`item:${id}`);
-    const effect = def.battleEffect;
-    let kind: ItemKind = 'none';
-    let power = 0;
-    if (effect?.type === 'heal') {
-      kind = 'heal';
-      power = effect.power ?? 0;
-    } else if (effect?.type === 'flash') {
-      kind = 'flash';
-    }
+    const mapped = mapItem(def);
     const item: BattleItem = {
       id,
-      kind,
-      power,
+      kind: mapped.kind,
+      power: mapped.power,
       consume: def.consume === true || def.consumeOnUse === true,
     };
+    if (mapped.lockAmount != null) item.lockAmount = mapped.lockAmount;
+    if (mapped.prayerBonus != null) item.prayerBonus = mapped.prayerBonus;
     return item;
   });
 }

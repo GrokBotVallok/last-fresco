@@ -595,6 +595,30 @@ export class Session {
         this.adopt(state);
         this.goEnding();
       },
+      prototypeEnd: (state) => {
+        this.adopt(state);
+        if (this.state.heroes.some((hero) => hero.alive)) this.writeAuto(this.text('save.autosave'));
+        this.bus.emit('prototype:end', undefined);
+      },
+      openMap: () => {
+        this.bus.emit('ui:openMap', undefined);
+      },
+      openSave: () => {
+        this.bus.emit('ui:openSave', undefined);
+      },
+      fx: (spec) => {
+        this.bus.emit('fx', spec);
+      },
+      longAction: (spec) => {
+        this.bus.emit('longAction:start', { id: spec.id, durationMs: spec.durationMs, labelKey: spec.labelKey });
+        if (this.autoplay) return 'done';
+        return new Promise((resolve) => {
+          window.setTimeout(() => {
+            this.bus.emit('longAction:end', { id: spec.id });
+            resolve('done');
+          }, Math.max(0, spec.durationMs));
+        });
+      },
       sync: (state) => this.adopt(state),
     };
   }

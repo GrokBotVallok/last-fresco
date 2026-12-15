@@ -48,6 +48,33 @@ describe('SaveSystem', () => {
     expect(next.seed).toBe(9);
   });
 
+  it('fills v2 defaults when migrating a version 0 snapshot', async () => {
+    const db = await content();
+    const current = createNewGame(db, 4);
+    const legacy: Record<string, unknown> = { ...current, schemaVersion: 0 };
+    delete legacy.storyBag;
+    delete legacy.floorItems;
+    delete legacy.counters;
+    delete legacy.timers;
+    delete legacy.repaint;
+    delete legacy.finalChoice;
+    delete legacy.notesFound;
+    delete legacy.roomsVisited;
+    delete legacy.flags;
+    const next = migrate(legacy);
+    expect(next.schemaVersion).toBe(2);
+    expect(next.storyBag).toEqual([]);
+    expect(next.floorItems).toEqual({});
+    expect(next.counters).toEqual({ truth_count: 0, encounter_cooldown: 0 });
+    expect(next.timers).toEqual([]);
+    expect(next.repaint).toEqual({});
+    expect(next.finalChoice).toBeNull();
+    expect(next.notesFound).toEqual([]);
+    expect(next.roomsVisited).toEqual([]);
+    expect(next.flags).toEqual({});
+    expect(next.seed).toBe(4);
+  });
+
   it('keeps three manual slots apart from the autosave', async () => {
     const db = await content();
     const storage = memory();

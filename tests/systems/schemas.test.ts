@@ -115,15 +115,16 @@ describe('schemas v2 contracts', () => {
       }).pattern,
     ).toBe('butler');
 
-    expect(
-      EncounterSchema.parse({
-        id: 'enc_butler',
-        kind: 'boss',
-        rooms: ['z3_dining'],
-        noFlee: true,
-        enemies: [{ monsterId: 'boss_butler', count: 1 }],
-      }).noFlee,
-    ).toBe(true);
+    const encounter = {
+      id: 'enc_butler',
+      kind: 'boss',
+      rooms: ['z3_dining'],
+      noFlee: true,
+      enemies: [{ monsterId: 'boss_butler', count: 1 }],
+    };
+    expect(EncounterSchema.parse(encounter).noFlee).toBe(true);
+    expect(EncounterSchema.safeParse({ ...encounter, weight: 1.5 }).success).toBe(false);
+    expect(EncounterSchema.safeParse({ ...encounter, kind: 'random', weight: 2 }).success).toBe(true);
 
     expect(
       RoomSchema.parse({

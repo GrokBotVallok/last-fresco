@@ -34,7 +34,21 @@ export const GroupStateSchema = z
   .strict();
 export type GroupState = z.infer<typeof GroupStateSchema>;
 
+/** A loose item on a room tile. The room id is the key of `GameState.floorItems`. */
 export const FloorItemSchema = z
+  .object({
+    itemId: z.string().min(1),
+    x: z.number().int(),
+    y: z.number().int(),
+  })
+  .strict();
+export type FloorItem = z.infer<typeof FloorItemSchema>;
+
+/**
+ * @deprecated Used only by SaveSystem v1 -> v2 migration.
+ * v1 kept `roomId` on every flat floor item; v2 groups items under `floorItems[roomId]`.
+ */
+export const LegacyFloorItemSchema = z
   .object({
     itemId: z.string().min(1),
     roomId: z.string().min(1),
@@ -42,7 +56,7 @@ export const FloorItemSchema = z
     y: z.number().int(),
   })
   .strict();
-export type FloorItem = z.infer<typeof FloorItemSchema>;
+export type LegacyFloorItem = z.infer<typeof LegacyFloorItemSchema>;
 
 export const GameStateSchema = z
   .object({
@@ -50,38 +64,102 @@ export const GameStateSchema = z
     seed: z.number().int().nonnegative(),
     rngState: z.number().int().nonnegative(),
     playTimeSec: z.number().int().nonnegative(),
-    activeGroupId: z.string(),
+    activeGroupId: z.string().min(1),
     heroes: z.array(HeroStateSchema).min(1),
     groups: z.array(GroupStateSchema),
+    storyBag: z.array(z.string().min(1)),
+    floorItems: z.record(z.string(), z.array(FloorItemSchema)),
     flags: z.record(z.string(), z.boolean()),
+    counters: z.record(z.string(), z.number().int().nonnegative()),
     notesFound: z.array(z.string()),
     roomsVisited: z.array(z.string()),
-    floorItems: z.array(FloorItemSchema),
-    stepsSinceEncounter: z.number().int().nonnegative(),
-    charges: z.record(z.string(), z.number().int().nonnegative()),
+    timers: z.array(z.unknown()),
+    repaint: z.record(z.string(), z.unknown()),
+    finalChoice: z.null(),
   })
   .strict();
 export type GameState = z.infer<typeof GameStateSchema>;
 
+export type ItemScope = 'bag' | 'group' | 'any';
+
+export type Condition =
+  | { flag: string }
+  | { flagNot: string }
+  | { hasItem: { item: string; scope: ItemScope } }
+  | { groupHasItem: string }
+  | { heroAlive: string }
+  | { heroDead: string }
+  | { groupHasFreeSlot: true }
+  | { anyOf: Condition[] }
+  | { allOf: Condition[] }
+  | { not: Condition };
+
+export const ItemScopeSchema = z.enum(['bag', 'group', 'any']);
+
+export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
+  z.union([
+    z.object({ flag: z.string().min(1) }).strict(),
+    z.object({ flagNot: z.string().min(1) }).strict(),
+    z
+      .object({
+        hasItem: z.object({ item: z.string().min(1), scope: ItemScopeSchema }).strict(),
+      })
+      .strict(),
+    z.object({ groupHasItem: z.string().min(1) }).strict(),
+    z.object({ heroAlive: z.string().min(1) }).strict(),
+    z.object({ heroDead: z.string().min(1) }).strict(),
+    z.object({ groupHasFreeSlot: z.literal(true) }).strict(),
+    z.object({ anyOf: z.array(ConditionSchema).min(1) }).strict(),
+    z.object({ allOf: z.array(ConditionSchema).min(1) }).strict(),
+    z.object({ not: ConditionSchema }).strict(),
+  ]),
+);
+
+export type GiveItemTarget = 'slot' | 'bag' | 'floor';
+export type RemoveItemSource = 'bag' | 'group' | 'floor';
+export type FxKind = 'flash' | 'fade';
+
 export type Action =
   | { say: { speaker: string; text: string } }
-  | { qte: { id: string; keys: string[]; windowMs: number; onFail?: Action[] } }
+  | { qte: { id: string; keys: string[]; windowMs: number; onPass?: Action[]; onFail?: Action[] } }
+  | {
+      longAction: {
+        id: string;
+        durationMs: number;
+        fastDurationMs?: number;
+        fastIfSecondGroupInRoom?: boolean;
+        interruptOnEncounter?: boolean;
+        labelKey?: string;
+      };
+    }
+  | { if: { if: Condition[]; then: Action[]; else?: Action[] } }
+  | { runEvent: { event: string } }
   | { setFlag: string }
   | { clearFlag: string }
+  | { incCounter: { name: string; by: number; onceFlag?: string } }
   | { damage: { target: string; amount: number } }
   | { heal: { target: string; amount: number } }
-  | { giveItem: { item: string } }
+  | { giveItem: { item: string; to: GiveItemTarget; x?: number; y?: number; room?: string } }
+  | { removeItem: { item: string; from: RemoveItemSource } }
+  | { pickupFloor: { x?: number; y?: number; item?: string } }
   | { addNote: string }
   | { openNote: string }
   | { openFresco: { id: string; revealed: boolean } }
-  | { teleport: { room: string; spawn: string } }
-  | { startBattle: { monsters: string[]; boss?: boolean } }
+  | { teleport: { room: string; spawn: string; groups?: 'active' | 'all'; otherSpawn?: string } }
+  | { startBattle: { encounter: string } }
   | { autosave: true }
-  | { ending: true };
+  | { ending: true }
+  | { prototypeEnd: true }
+  | { openMap: true }
+  | { openSave: true }
+  | { fx: { kind: FxKind; durationMs?: number } };
+
+export const GiveItemTargetSchema = z.enum(['slot', 'bag', 'floor']);
+export const RemoveItemSourceSchema = z.enum(['bag', 'group', 'floor']);
 
 export const ActionSchema: z.ZodType<Action> = z.lazy(() =>
   z.union([
-    z.object({ say: z.object({ speaker: z.string(), text: z.string() }).strict() }).strict(),
+    z.object({ say: z.object({ speaker: z.string().min(1), text: z.string().min(1) }).strict() }).strict(),
     z
       .object({
         qte: z
@@ -89,37 +167,112 @@ export const ActionSchema: z.ZodType<Action> = z.lazy(() =>
             id: z.string().min(1),
             keys: z.array(z.string().min(1)).min(1),
             windowMs: z.number().positive(),
+            onPass: z.array(ActionSchema).optional(),
             onFail: z.array(ActionSchema).optional(),
           })
           .strict(),
       })
       .strict(),
+    z
+      .object({
+        longAction: z
+          .object({
+            id: z.string().min(1),
+            durationMs: z.number().positive(),
+            fastDurationMs: z.number().positive().optional(),
+            fastIfSecondGroupInRoom: z.boolean().optional(),
+            interruptOnEncounter: z.boolean().optional(),
+            labelKey: z.string().min(1).optional(),
+          })
+          .strict(),
+      })
+      .strict(),
+    z
+      .object({
+        if: z
+          .object({
+            if: z.array(ConditionSchema).min(1),
+            then: z.array(ActionSchema).min(1),
+            else: z.array(ActionSchema).optional(),
+          })
+          .strict(),
+      })
+      .strict(),
+    z.object({ runEvent: z.object({ event: z.string().min(1) }).strict() }).strict(),
     z.object({ setFlag: z.string().min(1) }).strict(),
     z.object({ clearFlag: z.string().min(1) }).strict(),
+    z
+      .object({
+        incCounter: z
+          .object({
+            name: z.string().min(1),
+            by: z.number().int().positive(),
+            onceFlag: z.string().min(1).optional(),
+          })
+          .strict(),
+      })
+      .strict(),
     z.object({ damage: z.object({ target: z.string().min(1), amount: z.number().int() }).strict() }).strict(),
-    z.object({ heal: z.object({ target: z.string().min(1), amount: z.number().int().positive() }).strict() }).strict(),
-    z.object({ giveItem: z.object({ item: z.string().min(1) }).strict() }).strict(),
+    z
+      .object({ heal: z.object({ target: z.string().min(1), amount: z.number().int().positive() }).strict() })
+      .strict(),
+    z
+      .object({
+        giveItem: z
+          .object({
+            item: z.string().min(1),
+            to: GiveItemTargetSchema,
+            x: z.number().int().optional(),
+            y: z.number().int().optional(),
+            room: z.string().min(1).optional(),
+          })
+          .strict(),
+      })
+      .strict(),
+    z
+      .object({
+        removeItem: z.object({ item: z.string().min(1), from: RemoveItemSourceSchema }).strict(),
+      })
+      .strict(),
+    z
+      .object({
+        pickupFloor: z
+          .object({
+            x: z.number().int().optional(),
+            y: z.number().int().optional(),
+            item: z.string().min(1).optional(),
+          })
+          .strict(),
+      })
+      .strict(),
     z.object({ addNote: z.string().min(1) }).strict(),
     z.object({ openNote: z.string().min(1) }).strict(),
     z.object({ openFresco: z.object({ id: z.string().min(1), revealed: z.boolean() }).strict() }).strict(),
-    z.object({ teleport: z.object({ room: z.string().min(1), spawn: z.string().min(1) }).strict() }).strict(),
     z
       .object({
-        startBattle: z.object({ monsters: z.array(z.string().min(1)).min(1), boss: z.boolean().optional() }).strict(),
+        teleport: z
+          .object({
+            room: z.string().min(1),
+            spawn: z.string().min(1),
+            groups: z.enum(['active', 'all']).optional(),
+            otherSpawn: z.string().min(1).optional(),
+          })
+          .strict(),
       })
       .strict(),
+    z.object({ startBattle: z.object({ encounter: z.string().min(1) }).strict() }).strict(),
     z.object({ autosave: z.literal(true) }).strict(),
     z.object({ ending: z.literal(true) }).strict(),
+    z.object({ prototypeEnd: z.literal(true) }).strict(),
+    z.object({ openMap: z.literal(true) }).strict(),
+    z.object({ openSave: z.literal(true) }).strict(),
+    z
+      .object({
+        fx: z.object({ kind: z.enum(['flash', 'fade']), durationMs: z.number().positive().optional() }).strict(),
+      })
+      .strict(),
   ]),
 );
-
-export const ConditionSchema = z.union([
-  z.object({ groupHasItem: z.string().min(1) }).strict(),
-  z.object({ flag: z.string().min(1) }).strict(),
-  z.object({ flagNot: z.string().min(1) }).strict(),
-  z.object({ heroAlive: z.string().min(1) }).strict(),
-]);
-export type Condition = z.infer<typeof ConditionSchema>;
 
 export const EventBranchSchema = z
   .object({
@@ -136,6 +289,8 @@ export const EventSchema = z
     then: z.array(ActionSchema).min(1),
     elseIf: z.array(EventBranchSchema).optional(),
     else: z.array(ActionSchema).optional(),
+    autoMs: z.number().int().positive().optional(),
+    skippable: z.boolean().optional(),
   })
   .strict();
 export type EventDef = z.infer<typeof EventSchema>;
@@ -150,39 +305,76 @@ export const ExitSchema = z
   .strict();
 export type ExitDef = z.infer<typeof ExitSchema>;
 
+export const RoomEncounterSchema = z
+  .object({
+    chancePercent: z.number().min(0).max(100),
+    minSteps: z.number().int().nonnegative().optional(),
+    when: z.array(ConditionSchema).optional(),
+  })
+  .strict();
+export type RoomEncounterDef = z.infer<typeof RoomEncounterSchema>;
+
 export const RoomSchema = z
   .object({
     id: z.string().min(1),
     nameKey: z.string().min(1),
+    zone: z.enum(['Z1', 'Z2', 'Z3', 'Z4']).optional(),
     map: z.string().min(1),
     onEnter: z.string().min(1).optional(),
-    encounter: z
-      .object({
-        table: z.string().min(1),
-        rate: z.number().min(0).max(1),
-        minSteps: z.number().int().nonnegative(),
-      })
-      .strict()
-      .optional(),
+    encounter: RoomEncounterSchema.optional(),
+    savePoint: z.boolean().optional(),
     exits: z.array(ExitSchema),
     interactables: z.array(z.object({ object: z.string().min(1), event: z.string().min(1) }).strict()),
   })
   .strict();
 export type RoomDef = z.infer<typeof RoomSchema>;
 
+export const ItemCategorySchema = z.enum(['unique', 'spare', 'story', 'normal']);
+export type ItemCategory = z.infer<typeof ItemCategorySchema>;
+
+export const ItemBattleEffectSchema = z
+  .object({
+    type: z.enum(['heal', 'flash', 'lockDown', 'dictaphone', 'none']),
+    power: z.number().int().nonnegative().optional(),
+    lockAmount: z.number().int().nonnegative().optional(),
+    prayerBonus: z.number().int().nonnegative().optional(),
+    targets: z.enum(['ally', 'enemy', 'self', 'none']).optional(),
+  })
+  .strict();
+export type ItemBattleEffect = z.infer<typeof ItemBattleEffectSchema>;
+
+/**
+ * @deprecated v1 vertical-slice battle kind, kept only for migration of old
+ * content into the current BattleEngine. New items describe combat through
+ * `battleEffect` instead.
+ */
 export const ItemBattleSchema = z.enum(['none', 'heal', 'burn', 'flash', 'jab', 'suck']);
 export type ItemBattle = z.infer<typeof ItemBattleSchema>;
+
+export const ItemPassiveSchema = z
+  .object({
+    kitWeakBonus: z.number().int().nonnegative().optional(),
+    revealsWeakness: z.boolean().optional(),
+    opensSeams: z.boolean().optional(),
+  })
+  .strict();
+export type ItemPassive = z.infer<typeof ItemPassiveSchema>;
 
 export const ItemSchema = z
   .object({
     id: z.string().min(1),
     nameKey: z.string().min(1),
     descKey: z.string().min(1),
-    battle: ItemBattleSchema,
-    power: z.number().int().nonnegative(),
-    initialCharges: z.number().int().nonnegative().optional(),
-    consume: z.boolean(),
     icon: z.number().int().nonnegative(),
+    category: ItemCategorySchema,
+    consume: z.boolean().optional(),
+    consumeOnUse: z.boolean().optional(),
+    battleEffect: ItemBattleEffectSchema.optional(),
+    passive: ItemPassiveSchema.optional(),
+    /** @deprecated Migration-only legacy battle kind. Prefer `battleEffect`. */
+    battle: ItemBattleSchema.optional(),
+    /** @deprecated Migration-only legacy battle power paired with `battle`. */
+    power: z.number().int().nonnegative().optional(),
   })
   .strict();
 export type ItemDef = z.infer<typeof ItemSchema>;
@@ -199,10 +391,14 @@ export const HeroDefSchema = z
     spd: z.number().int().positive(),
     prayer: z.number().int().nonnegative(),
     uniqueItem: z.string().min(1),
+    startSlots: z.array(z.string().min(1)).max(2).optional(),
     spriteRow: z.number().int().nonnegative(),
   })
   .strict();
 export type HeroDef = z.infer<typeof HeroDefSchema>;
+
+export const MonsterPatternSchema = z.enum(['basic', 'butler']);
+export type MonsterPattern = z.infer<typeof MonsterPatternSchema>;
 
 export const MonsterSchema = z
   .object({
@@ -213,27 +409,38 @@ export const MonsterSchema = z
     def: z.number().int().nonnegative(),
     spd: z.number().int().positive(),
     boss: z.boolean().optional(),
-    ai: z.enum(['basic', 'boss']),
+    pattern: MonsterPatternSchema,
+    ghost: z.boolean().optional(),
+    kitWeak: z.boolean().optional(),
+    prayImmune: z.boolean().optional(),
+    noFlee: z.boolean().optional(),
   })
   .strict();
 export type MonsterDef = z.infer<typeof MonsterSchema>;
 
+export const EncounterKindSchema = z.enum(['scripted', 'boss', 'random']);
+export type EncounterKind = z.infer<typeof EncounterKindSchema>;
+
+export const EncounterEnemySchema = z
+  .object({
+    monsterId: z.string().min(1),
+    count: z.number().int().positive(),
+  })
+  .strict();
+export type EncounterEnemy = z.infer<typeof EncounterEnemySchema>;
+
 export const EncounterSchema = z
   .object({
     id: z.string().min(1),
-    groups: z
-      .array(
-        z
-          .object({
-            monsters: z.array(z.string().min(1)).min(1),
-            weight: z.number().int().positive(),
-          })
-          .strict(),
-      )
-      .min(1),
+    kind: EncounterKindSchema,
+    rooms: z.array(z.string().min(1)),
+    noFlee: z.boolean(),
+    tutorial: z.boolean().optional(),
+    weight: z.number().int().positive().optional(),
+    enemies: z.array(EncounterEnemySchema).min(1),
   })
   .strict();
-export type EncounterTable = z.infer<typeof EncounterSchema>;
+export type EncounterDef = z.infer<typeof EncounterSchema>;
 
 export const NoteSchema = z
   .object({
@@ -244,6 +451,7 @@ export const NoteSchema = z
     revealedKey: z.string().min(1).optional(),
     image: z.string().min(1).optional(),
     revealedImage: z.string().min(1).optional(),
+    truth: z.union([z.literal(0), z.literal(1)]).optional(),
   })
   .strict();
 export type NoteDef = z.infer<typeof NoteSchema>;
@@ -279,9 +487,13 @@ export const I18nSchema: z.ZodType<I18nTree> = z.lazy(() =>
 );
 export type I18nTree = { [key: string]: string | I18nTree };
 
+export const ManifestModeSchema = z.enum(['prototype', 'full']);
+export type ManifestMode = z.infer<typeof ManifestModeSchema>;
+
 export const ManifestSchema = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
+    mode: ManifestModeSchema.default('prototype'),
     titleKey: z.string().min(1),
     startRoom: z.string().min(1),
     groups: z
@@ -307,8 +519,10 @@ export const ManifestSchema = z
         endings: z.string(),
         i18n: z.string(),
         testSaves: z.string(),
+        plan: z.string().optional(),
       })
       .strict(),
+    plan: z.string().min(1).optional(),
   })
   .strict();
 export type Manifest = z.infer<typeof ManifestSchema>;

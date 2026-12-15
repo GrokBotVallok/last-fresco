@@ -1,6 +1,6 @@
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
-import type { Action, I18nTree } from '../core/schemas';
+import type { Action, Condition, I18nTree } from '../core/schemas';
 import { isTileBlocked } from '../core/roomRuntime';
 import { materializeTestSave, resolveEnding } from './EndingSystem';
 
@@ -135,11 +135,25 @@ interface Gate {
   ending: boolean;
 }
 
-function walk(actions: Action[] | undefined, visit: (action: Action) => void, includeFail: boolean): void {
+function conditionHasHeroAlive(condition: Condition): boolean {
+  if ('heroAlive' in condition) return true;
+  if ('anyOf' in condition) return condition.anyOf.some(conditionHasHeroAlive);
+  if ('allOf' in condition) return condition.allOf.some(conditionHasHeroAlive);
+  if ('not' in condition) return conditionHasHeroAlive(condition.not);
+  return false;
+}
+
+function walkActions(actions: Action[] | undefined, visit: (action: Action) => void): void {
   if (!actions) return;
   for (const action of actions) {
     visit(action);
-    if (includeFail && 'qte' in action && action.qte.onFail) walk(action.qte.onFail, visit, true);
+    if ('qte' in action) {
+      walkActions(action.qte.onPass, visit);
+      walkActions(action.qte.onFail, visit);
+    } else if ('if' in action) {
+      walkActions(action.if.then, visit);
+      walkActions(action.if.else, visit);
+    }
   }
 }
 
@@ -247,6 +261,49 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
 
   const signatures = content.heroes.map((hero) => hero.uniqueItem);
   if (new Set(signatures).size !== signatures.length) fail('heroes share a unique item');
+
+  const checkCondition = (condition: Condition, label: string): void => {
+    if ('flag' in condition || 'flagNot' in condition || 'groupHasFreeSlot' in condition) return;
+    if ('hasItem' in condition) {
+      if (!itemIds.has(condition.hasItem.item)) fail(`${label} condition item ${condition.hasItem.item}`);
+      return;
+    }
+    if ('groupHasItem' in condition) {
+      if (!itemIds.has(condition.groupHasItem)) fail(`${label} condition item ${condition.groupHasItem}`);
+      return;
+    }
+    if ('heroAlive' in condition) {
+      if (!heroIds.has(condition.heroAlive)) fail(`${label} condition hero ${condition.heroAlive}`);
+      return;
+    }
+    if ('heroDead' in condition) {
+      if (!heroIds.has(condition.heroDead)) fail(`${label} condition hero ${condition.heroDead}`);
+      return;
+    }
+    if ('anyOf' in condition) {
+      for (const entry of condition.anyOf) checkCondition(entry, label);
+      return;
+    }
+    if ('allOf' in condition) {
+      for (const entry of condition.allOf) checkCondition(entry, label);
+      return;
+    }
+    checkCondition(condition.not, label);
+  };
+
+  const usedEvents = new Set<string>();
+  for (const room of content.rooms) {
+    if (room.onEnter) usedEvents.add(room.onEnter);
+    for (const interactable of room.interactables) usedEvents.add(interactable.event);
+  }
+  for (const event of content.events) {
+    const collect = (action: Action) => {
+      if ('runEvent' in action) usedEvents.add(action.runEvent.event);
+    };
+    walkActions(event.then, collect);
+    for (const branch of event.elseIf ?? []) walkActions(branch.then, collect);
+    walkActions(event.else, collect);
+  }
   for (const hero of content.heroes) {
     if (!itemIds.has(hero.uniqueItem)) fail(`hero ${hero.id} item ${hero.uniqueItem}`);
     for (const key of [hero.nameKey, hero.roleKey, hero.blurbKey]) {
@@ -277,9 +334,14 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
       continue;
     }
     if (runtime.width !== 24 || runtime.height !== 16) fail(`map size ${room.id}`);
-    if (room.encounter && !content.encounters.some((table) => table.id === room.encounter?.table)) {
-      fail(`encounter table ${room.encounter.table}`);
+    if (
+      room.encounter &&
+      room.encounter.chancePercent > 0 &&
+      !content.encounters.some((entry) => entry.kind === 'random' && entry.rooms.includes(room.id))
+    ) {
+      fail(`room encounter ${room.id}`);
     }
+    for (const condition of room.encounter?.when ?? []) checkCondition(condition, `room ${room.id}`);
     if (room.onEnter && !eventIds.has(room.onEnter)) fail(`onEnter ${room.onEnter}`);
     const names = new Set(runtime.objects.map((obj) => obj.name));
     for (const exit of room.exits) {
@@ -305,12 +367,16 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
   const gates: Gate[] = [];
   const textKeys = new Set<string>(UI_KEYS);
   for (const event of content.events) {
+    if (!usedEvents.has(event.id)) fail(`event ${event.id} is not used`);
     const rooms = content.rooms.filter(
       (room) => room.onEnter === event.id || room.interactables.some((entry) => entry.event === event.id),
     );
-    if (rooms.length === 0) fail(`event ${event.id} is not used`);
     const roomId = rooms[0]?.id ?? 'hall';
-    if (event.if?.some((condition) => 'heroAlive' in condition)) fail(`event ${event.id} requires a living hero`);
+    for (const condition of event.if ?? []) checkCondition(condition, `event ${event.id}`);
+    for (const branch of event.elseIf ?? []) {
+      for (const condition of branch.if) checkCondition(condition, `event ${event.id}`);
+    }
+    if (event.if?.some(conditionHasHeroAlive)) fail(`event ${event.id} requires a living hero`);
     const needItems = (event.if ?? []).flatMap((condition) => ('groupHasItem' in condition ? [condition.groupHasItem] : []));
     const needFlags = (event.if ?? []).flatMap((condition) => ('flag' in condition ? [condition.flag] : []));
     for (const item of needItems) if (!itemIds.has(item)) fail(`event ${event.id} item ${item}`);
@@ -322,6 +388,7 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
       if ('giveItem' in action) {
         grantItems.push(action.giveItem.item);
         if (!itemIds.has(action.giveItem.item)) fail(`give ${action.giveItem.item}`);
+        if (action.giveItem.room && !roomIds.has(action.giveItem.room)) fail(`give room ${action.giveItem.room}`);
       }
       if ('ending' in action) ending = true;
       if ('say' in action) textKeys.add(action.say.text);
@@ -334,26 +401,44 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
       if ('teleport' in action) {
         if (!roomIds.has(action.teleport.room)) fail(`teleport ${action.teleport.room}`);
         if (!content.spawns[action.teleport.room]?.[action.teleport.spawn]) fail(`teleport spawn ${action.teleport.spawn}`);
-      }
-      if ('startBattle' in action) {
-        for (const monster of action.startBattle.monsters) {
-          if (!monsterIds.has(monster)) fail(`monster ${monster}`);
+        if (action.teleport.otherSpawn && !content.spawns[action.teleport.room]?.[action.teleport.otherSpawn]) {
+          fail(`teleport otherSpawn ${action.teleport.otherSpawn}`);
         }
       }
+      if ('startBattle' in action) {
+        const encounter = content.encounters.find((entry) => entry.id === action.startBattle.encounter);
+        if (!encounter) fail(`encounter ${action.startBattle.encounter}`);
+        else {
+          for (const enemy of encounter.enemies) {
+            if (!monsterIds.has(enemy.monsterId)) fail(`monster ${enemy.monsterId}`);
+          }
+        }
+      }
+      if ('runEvent' in action && !eventIds.has(action.runEvent.event)) fail(`runEvent ${action.runEvent.event}`);
+      if ('removeItem' in action && !itemIds.has(action.removeItem.item)) fail(`remove item ${action.removeItem.item}`);
+      if ('pickupFloor' in action && action.pickupFloor.item && !itemIds.has(action.pickupFloor.item)) {
+        fail(`pickup item ${action.pickupFloor.item}`);
+      }
+      if ('if' in action) {
+        for (const condition of action.if.if) checkCondition(condition, `event ${event.id}`);
+      }
+      if ('longAction' in action && action.longAction.labelKey) textKeys.add(action.longAction.labelKey);
       if ('qte' in action) textKeys.add(`qte.${action.qte.id === 'falling_beam' ? 'falling_beam' : action.qte.id}`);
     };
-    walk(event.then, visit, false);
-    for (const branch of event.elseIf ?? []) walk(branch.then, visit, false);
-    walk(event.else, visit, false);
-    walk(event.then, visit, true);
+    walkActions(event.then, visit);
+    for (const branch of event.elseIf ?? []) walkActions(branch.then, visit);
+    walkActions(event.else, visit);
     if (grantFlags.length > 0 || grantItems.length > 0 || ending) {
       gates.push({ id: event.id, roomId, needItems, needFlags, grantFlags, grantItems, ending });
     }
   }
 
-  for (const table of content.encounters) {
-    for (const group of table.groups) {
-      for (const monster of group.monsters) if (!monsterIds.has(monster)) fail(`table ${table.id} monster ${monster}`);
+  for (const encounter of content.encounters) {
+    for (const enemy of encounter.enemies) {
+      if (!monsterIds.has(enemy.monsterId)) fail(`encounter ${encounter.id} monster ${enemy.monsterId}`);
+    }
+    for (const roomId of encounter.rooms) {
+      if (!roomIds.has(roomId)) fail(`encounter ${encounter.id} room ${roomId}`);
     }
   }
   for (const note of content.notes) {

@@ -68,10 +68,13 @@ export function killHero(state: GameState, heroId: string): GameState {
   const group = state.groups.find((g) => g.id === hero.groupId);
   const carried = [hero.uniqueItem, hero.slots[0], hero.slots[1]].filter((id): id is string => !!id);
   const floorItems = group
-    ? [
+    ? {
         ...state.floorItems,
-        ...carried.map((itemId) => ({ itemId, roomId: group.roomId, x: group.x, y: group.y })),
-      ]
+        [group.roomId]: [
+          ...(state.floorItems[group.roomId] ?? []),
+          ...carried.map((itemId) => ({ itemId, x: group.x, y: group.y })),
+        ],
+      }
     : state.floorItems;
   let next = mapHero(state, heroId, (h) => ({
     ...h,
@@ -81,7 +84,7 @@ export function killHero(state: GameState, heroId: string): GameState {
     slots: [null, null],
     groupId: '',
   }));
-  next = { ...next, floorItems };
+  next = { ...next, floorItems, flags: { ...next.flags, [`hero_${heroId}_dead`]: true } };
   if (!group) return next;
   const members = group.members.filter((id) => id !== heroId);
   let groups = next.groups.map((g) => (g.id === group.id ? { ...g, members } : g));

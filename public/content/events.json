@@ -30,7 +30,7 @@
       { "say": { "speaker": "$active", "text": "glass.clear" } },
       { "setFlag": "hall_glass_cleared" },
       { "addNote": "note_vera" },
-      { "giveItem": { "item": "bandage" } },
+      { "giveItem": { "item": "bandage", "to": "slot" } },
       { "openNote": "note_vera" }
     ],
     "elseIf": [
@@ -79,7 +79,7 @@
     "then": [
       { "setFlag": "ambush_done" },
       { "say": { "speaker": "$active", "text": "ambush.see" } },
-      { "startBattle": { "monsters": ["soot"], "boss": false } }
+      { "startBattle": { "encounter": "enc_ambush" } }
     ]
   },
   {
@@ -175,7 +175,7 @@
     "if": [{ "flagNot": "boss_defeated" }, { "flag": "fresco_truth_seen" }],
     "then": [
       { "say": { "speaker": "ghost", "text": "boss.intro" } },
-      { "startBattle": { "monsters": ["walled"], "boss": true } },
+      { "startBattle": { "encounter": "enc_boss" } },
       { "setFlag": "boss_defeated" },
       { "say": { "speaker": "$active", "text": "boss.win" } }
     ],

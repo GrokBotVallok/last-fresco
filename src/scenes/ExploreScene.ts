@@ -70,7 +70,7 @@ export class ExploreScene extends Phaser.Scene {
     const runtime = session.content.runtime.find((room) => room.id === this.roomId);
     if (!runtime) return;
     this.drawMarks(session.state.flags, runtime);
-    const here = session.state.floorItems.filter((item) => item.roomId === this.roomId);
+    const here = session.state.floorItems[this.roomId] ?? [];
     here.forEach((item, index) => {
       const def = session.content.items.find((entry) => entry.id === item.itemId);
       const icon = this.draw.image(

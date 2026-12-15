@@ -335,6 +335,12 @@ export class BattleEngine {
         if (item.consume) actor.items.splice(index, 1);
         return this.push({ key: 'battle.heal', actorId: actor.id, targetId: target.id, amount: gained, sfx: 'heal' });
       }
+      if (item.kind === 'dictaphone') {
+        const bonus = Math.max(0, item.prayerBonus ?? item.power);
+        for (const hero of this.livingHeroes()) hero.prayer += bonus;
+        if (item.consume) actor.items.splice(index, 1);
+        return this.push({ key: 'battle.pray', actorId: actor.id, targetId: actor.id, amount: bonus, sfx: 'heal' });
+      }
       const target = this.livingTarget(this.enemies, command.targetIndex);
       if (!target) return this.push({ key: 'battle.item_fail', actorId: actor.id, sfx: 'ui' });
       if (item.kind === 'flash') {
@@ -344,6 +350,21 @@ export class BattleEngine {
           actorId: actor.id,
           targetId: target.id,
           sfx: 'ui',
+        });
+      }
+      if (item.kind === 'lockDown') {
+        if (target.boss) {
+          return this.push({ key: 'battle.immune', actorId: actor.id, targetId: target.id, sfx: 'ui' });
+        }
+        const amount = Math.max(0, item.lockAmount ?? item.power);
+        target.def = Math.max(0, target.def - amount);
+        if (item.consume) actor.items.splice(index, 1);
+        return this.push({
+          key: 'battle.hit',
+          actorId: actor.id,
+          targetId: target.id,
+          amount: 0,
+          sfx: 'hit',
         });
       }
       const bonus = item.kind === 'burn' ? item.power : item.kind === 'jab' || item.kind === 'suck' ? item.power : 0;

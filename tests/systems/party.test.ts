@@ -58,7 +58,7 @@ describe('PartySystem', () => {
     const lev = heroById(state, 'lev');
     expect(lev.alive).toBe(false);
     expect(lev.uniqueItem).toBeNull();
-    expect(state.floorItems).toContainEqual({ itemId: 'lighter', roomId: 'hall', x: group.x, y: group.y });
+    expect(state.floorItems.hall).toContainEqual({ itemId: 'lighter', x: group.x, y: group.y });
     expect(state.groups.find((entry) => entry.id === 'g1')?.members.includes('lev')).toBe(false);
     state = killHero(state, 'asya');
     state = killHero(state, 'nina');

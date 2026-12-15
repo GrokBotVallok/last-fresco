@@ -12,7 +12,7 @@ import {
   RoomSchema,
   TestSaveSchema,
   TmjSchema,
-  type EncounterTable,
+  type EncounterDef,
   type EndingDef,
   type EventDef,
   type HeroDef,
@@ -33,7 +33,7 @@ export interface ContentDB {
   rooms: RoomDef[];
   events: EventDef[];
   monsters: MonsterDef[];
-  encounters: EncounterTable[];
+  encounters: EncounterDef[];
   notes: NoteDef[];
   endings: EndingDef[];
   i18n: I18nTree;

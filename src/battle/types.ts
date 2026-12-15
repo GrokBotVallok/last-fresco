@@ -1,6 +1,6 @@
 export type BattleOutcome = 'victory' | 'flee' | 'retreat' | 'groupWipe';
 
-export type ItemKind = 'none' | 'heal' | 'burn' | 'flash' | 'jab' | 'suck';
+export type ItemKind = 'none' | 'heal' | 'burn' | 'flash' | 'jab' | 'suck' | 'lockDown' | 'dictaphone';
 
 export interface BattleItem {
   id: string;
@@ -9,6 +9,8 @@ export interface BattleItem {
   consume: boolean;
   /** Undefined means the item is not charge-limited. */
   charges?: number;
+  lockAmount?: number;
+  prayerBonus?: number;
 }
 
 export interface EngineHero {

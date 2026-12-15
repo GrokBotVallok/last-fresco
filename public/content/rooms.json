@@ -4,7 +4,7 @@
     "nameKey": "room.hall",
     "map": "maps/hall.tmj",
     "onEnter": "ev_intro",
-    "encounter": { "table": "hall_lv1", "rate": 0.06, "minSteps": 12 },
+    "encounter": { "chancePercent": 6, "minSteps": 12 },
     "exits": [
       { "object": "door_e", "to": "corridor", "spawn": "from_hall" },
       { "object": "burnt_door", "to": "gallery", "spawn": "from_hall", "requires": { "flag": "hall_door_open" } }
@@ -21,7 +21,7 @@
     "nameKey": "room.corridor",
     "map": "maps/corridor.tmj",
     "onEnter": "ev_ambush",
-    "encounter": { "table": "corridor_lv1", "rate": 0.12, "minSteps": 8 },
+    "encounter": { "chancePercent": 12, "minSteps": 8 },
     "exits": [
       { "object": "door_w", "to": "hall", "spawn": "from_corridor" },
       { "object": "door_n", "to": "study", "spawn": "from_corridor", "requires": { "flag": "study_door_open" } }
@@ -35,7 +35,7 @@
     "id": "gallery",
     "nameKey": "room.gallery",
     "map": "maps/gallery.tmj",
-    "encounter": { "table": "gallery_lv1", "rate": 0.08, "minSteps": 10 },
+    "encounter": { "chancePercent": 8, "minSteps": 10 },
     "exits": [
       { "object": "door_s", "to": "hall", "spawn": "from_gallery" }
     ],
@@ -48,7 +48,7 @@
     "id": "study",
     "nameKey": "room.study",
     "map": "maps/study.tmj",
-    "encounter": { "table": "study_lv1", "rate": 0.05, "minSteps": 14 },
+    "encounter": { "chancePercent": 5, "minSteps": 14 },
     "exits": [
       { "object": "door_s", "to": "corridor", "spawn": "from_study" },
       { "object": "door_e", "to": "atelier", "spawn": "from_study", "requires": { "flag": "fresco_truth_seen" } }

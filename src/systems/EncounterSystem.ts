@@ -1,51 +1,84 @@
-import type { EncounterTable, GameState } from '../core/schemas';
+import type { EncounterDef, GameState, RoomEncounterDef } from '../core/schemas';
 import { Rng } from '../core/Rng';
+import { conditionOk } from './Conditions';
 
-export interface EncounterDef {
-  table: string;
-  rate: number;
-  minSteps: number;
+export const ENCOUNTER_COOLDOWN = 20;
+
+export function pickWeighted(pool: EncounterDef[], rng: Rng): EncounterDef {
+  const total = pool.reduce((sum, entry) => sum + (entry.weight ?? 1), 0);
+  let roll = rng.int(1, total);
+  for (const entry of pool) {
+    roll -= entry.weight ?? 1;
+    if (roll <= 0) return entry;
+  }
+  const last = pool[pool.length - 1];
+  if (!last) throw new Error('encounter:empty');
+  return last;
 }
 
-export function pickWeighted(table: EncounterTable, rng: Rng): string[] {
-  const total = table.groups.reduce((sum, group) => sum + group.weight, 0);
-  let roll = rng.int(1, total);
-  for (const group of table.groups) {
-    roll -= group.weight;
-    if (roll <= 0) return [...group.monsters];
+export function expandEncounter(def: EncounterDef): string[] {
+  const monsters: string[] = [];
+  for (const entry of def.enemies) {
+    for (let i = 0; i < entry.count; i += 1) monsters.push(entry.monsterId);
   }
-  const last = table.groups[table.groups.length - 1];
-  if (!last) throw new Error(`encounter:${table.id}`);
-  return [...last.monsters];
+  return monsters;
 }
 
 export function rollEncounter(
   state: GameState,
-  encounter: EncounterDef | undefined,
-  tables: EncounterTable[],
+  encounter: RoomEncounterDef | undefined,
+  encounters: EncounterDef[],
   rng: Rng,
+  roomId?: string,
 ): { state: GameState; monsters: string[] | null } {
-  if (!encounter) {
+  const counters = { ...state.counters };
+  const cooldown = counters.encounter_cooldown ?? 0;
+  if (cooldown > 0) {
+    return {
+      state: { ...state, counters: { ...counters, encounter_cooldown: cooldown - 1 }, rngState: rng.getState() },
+      monsters: null,
+    };
+  }
+  if (!encounter || encounter.chancePercent <= 0) {
     return { state: { ...state, rngState: rng.getState() }, monsters: null };
   }
-  const steps = state.stepsSinceEncounter + 1;
-  if (steps < encounter.minSteps) {
+  const steps = (counters.encounter_steps ?? 0) + 1;
+  const nextCounters = { ...counters, encounter_steps: steps };
+  const minSteps = encounter.minSteps ?? 0;
+  if (steps < minSteps) {
     return {
-      state: { ...state, stepsSinceEncounter: steps, rngState: rng.getState() },
+      state: { ...state, counters: nextCounters, rngState: rng.getState() },
       monsters: null,
     };
   }
-  const table = tables.find((entry) => entry.id === encounter.table);
-  if (!table) throw new Error(`encounter:${encounter.table}`);
-  if (!rng.chance(encounter.rate)) {
+  if (encounter.when && !encounter.when.every((condition) => conditionOk(state, condition, { groupId: state.activeGroupId }))) {
     return {
-      state: { ...state, stepsSinceEncounter: steps, rngState: rng.getState() },
+      state: { ...state, counters: nextCounters, rngState: rng.getState() },
       monsters: null,
     };
   }
-  const monsters = pickWeighted(table, rng);
+  if (!rng.chance(encounter.chancePercent / 100)) {
+    return {
+      state: { ...state, counters: nextCounters, rngState: rng.getState() },
+      monsters: null,
+    };
+  }
+  const pool = encounters.filter(
+    (entry) => entry.kind === 'random' && (roomId == null || entry.rooms.includes(roomId)) && (entry.weight ?? 1) > 0,
+  );
+  if (pool.length === 0) {
+    return {
+      state: { ...state, counters: nextCounters, rngState: rng.getState() },
+      monsters: null,
+    };
+  }
+  const picked = pickWeighted(pool, rng);
   return {
-    state: { ...state, stepsSinceEncounter: 0, rngState: rng.getState() },
-    monsters,
+    state: {
+      ...state,
+      counters: { ...nextCounters, encounter_steps: 0, encounter_cooldown: ENCOUNTER_COOLDOWN },
+      rngState: rng.getState(),
+    },
+    monsters: expandEncounter(picked),
   };
 }

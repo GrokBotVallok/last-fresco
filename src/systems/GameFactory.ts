@@ -17,7 +17,7 @@ export function createNewGame(content: ContentDB, seed: number): GameState {
     alive: true,
     groupId: '',
     uniqueItem: def.uniqueItem,
-    slots: [null, null],
+    slots: [def.startSlots?.[0] ?? null, def.startSlots?.[1] ?? null],
   }));
   const start = content.manifest.startRoom;
   const groups: GroupState[] = content.manifest.groups.map((spec) => {
@@ -39,10 +39,6 @@ export function createNewGame(content: ContentDB, seed: number): GameState {
       hero.groupId = group.id;
     }
   }
-  const charges: Record<string, number> = {};
-  for (const item of content.items) {
-    if (item.initialCharges != null) charges[item.id] = item.initialCharges;
-  }
   const first = groups[0];
   if (!first) throw new Error('group:start');
   return {
@@ -53,11 +49,14 @@ export function createNewGame(content: ContentDB, seed: number): GameState {
     activeGroupId: first.id,
     heroes,
     groups,
+    storyBag: [],
+    floorItems: {},
     flags: {},
+    counters: { truth_count: 0, encounter_cooldown: 0 },
     notesFound: [],
     roomsVisited: [start],
-    floorItems: [],
-    stepsSinceEncounter: 0,
-    charges,
+    timers: [],
+    repaint: {},
+    finalChoice: null,
   };
 }

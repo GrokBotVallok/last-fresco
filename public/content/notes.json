@@ -3,19 +3,22 @@
     "id": "note_vera",
     "kind": "note",
     "titleKey": "note.vera.title",
-    "bodyKey": "note.vera.body"
+    "bodyKey": "note.vera.body",
+    "truth": 0
   },
   {
     "id": "note_corridor",
     "kind": "note",
     "titleKey": "note.corridor.title",
-    "bodyKey": "note.corridor.body"
+    "bodyKey": "note.corridor.body",
+    "truth": 0
   },
   {
     "id": "note_ledger",
     "kind": "note",
     "titleKey": "note.ledger.title",
-    "bodyKey": "note.ledger.body"
+    "bodyKey": "note.ledger.body",
+    "truth": 0
   },
   {
     "id": "fresco_hall",
@@ -24,7 +27,8 @@
     "bodyKey": "fresco.hall.plain",
     "revealedKey": "fresco.hall.reveal",
     "image": "art/frescoes/hall.png",
-    "revealedImage": "art/frescoes/hall_revealed.png"
+    "revealedImage": "art/frescoes/hall_revealed.png",
+    "truth": 1
   },
   {
     "id": "fresco_gallery",
@@ -33,6 +37,7 @@
     "bodyKey": "fresco.gallery.plain",
     "revealedKey": "fresco.gallery.reveal",
     "image": "art/frescoes/gallery.png",
-    "revealedImage": "art/frescoes/gallery_revealed.png"
+    "revealedImage": "art/frescoes/gallery_revealed.png",
+    "truth": 1
   }
 ]

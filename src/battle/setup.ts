@@ -1,16 +1,42 @@
 import type { ContentDB } from '../core/ContentLoader';
-import type { GameState } from '../core/schemas';
+import type { GameState, ItemDef } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
 import { carriedItems } from '../systems/InventorySystem';
-import type { BattleItem, EngineConfig, EngineEnemy } from './types';
+import type { BattleItem, EngineConfig, EngineEnemy, ItemKind } from './types';
+
+function mapItem(def: ItemDef): { kind: ItemKind; power: number; lockAmount?: number; prayerBonus?: number } {
+  const effect = def.battleEffect;
+  if (effect && effect.type !== 'none') {
+    if (effect.type === 'heal') return { kind: 'heal', power: effect.power ?? 0 };
+    if (effect.type === 'flash') return { kind: 'flash', power: effect.power ?? 0 };
+    if (effect.type === 'lockDown') {
+      const amount = effect.lockAmount ?? effect.power ?? 0;
+      return { kind: 'lockDown', power: amount, lockAmount: amount };
+    }
+    if (effect.type === 'dictaphone') {
+      const bonus = effect.prayerBonus ?? effect.power ?? 0;
+      return { kind: 'dictaphone', power: bonus, prayerBonus: bonus };
+    }
+  }
+  if (def.battle) return { kind: def.battle, power: def.power ?? effect?.power ?? 0 };
+  if (effect) return { kind: 'none', power: effect.power ?? 0 };
+  return { kind: 'none', power: 0 };
+}
 
 export function battleItems(state: GameState, content: ContentDB, heroId: string): BattleItem[] {
   const hero = heroById(state, heroId);
   return carriedItems(hero).map((id) => {
     const def = content.items.find((item) => item.id === id);
     if (!def) throw new Error(`item:${id}`);
-    const item: BattleItem = { id, kind: def.battle, power: def.power, consume: def.consume };
-    if (def.initialCharges != null) item.charges = state.charges[id] ?? 0;
+    const mapped = mapItem(def);
+    const item: BattleItem = {
+      id,
+      kind: mapped.kind,
+      power: mapped.power,
+      consume: def.consume === true || def.consumeOnUse === true,
+    };
+    if (mapped.lockAmount != null) item.lockAmount = mapped.lockAmount;
+    if (mapped.prayerBonus != null) item.prayerBonus = mapped.prayerBonus;
     return item;
   });
 }
@@ -34,7 +60,7 @@ export function buildBattle(state: GameState, content: ContentDB, monsterIds: st
       def: def.def,
       spd: def.spd,
       boss: boss || def.boss === true,
-      ai: def.ai,
+      ai: def.pattern === 'butler' ? 'boss' : 'basic',
     };
   });
   return {

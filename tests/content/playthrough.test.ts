@@ -58,7 +58,7 @@ describe('content', () => {
     state = await runEvent(state, eventById(db, 'ev_burnt_door'), ctx(state, db), io);
     expect(state.flags.hall_door_open).toBe(true);
 
-    const toCamera = switchGroup(state, 'g2');
+    const toCamera = switchGroup(state, 'group_b');
     if (!toCamera.ok) throw new Error(toCamera.error);
     state = toCamera.state;
     state = walkTo(state, db, 12, 0);
@@ -71,7 +71,7 @@ describe('content', () => {
     expect(activeGroup(state)?.roomId).toBe('corridor');
     state = await runEvent(state, eventById(db, 'ev_study_door'), ctx(state, db), io);
     expect(state.flags.study_door_open).toBe(true);
-    const withKit = switchGroup(state, 'g1');
+    const withKit = switchGroup(state, 'group_a');
     if (!withKit.ok) throw new Error(withKit.error);
     state = withKit.state;
     state = walkTo(state, db, 23, 10);

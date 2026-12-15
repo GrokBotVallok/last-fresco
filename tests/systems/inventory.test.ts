@@ -14,8 +14,8 @@ describe('InventorySystem', () => {
     if (!dropped.ok) return;
     state = dropped.state;
     expect(heroById(state, 'lev').uniqueItem).toBeNull();
-    expect(groupHasItem(state, 'g1', 'lighter')).toBe(true);
-    expect(groupHasItem(state, 'g2', 'lighter')).toBe(true);
+    expect(groupHasItem(state, 'group_a', 'lighter')).toBe(true);
+    expect(groupHasItem(state, 'group_b', 'lighter')).toBe(true);
   });
 
   it('fills every free slot and then refuses another item', async () => {
@@ -23,12 +23,12 @@ describe('InventorySystem', () => {
     let state = createNewGame(db, 1);
     const sig = (id: string) => signatureOf(db, id);
     for (let i = 0; i < 4; i += 1) {
-      const granted = grantItem(state, 'g2', 'bandage', sig);
+      const granted = grantItem(state, 'group_b', 'bandage', sig);
       expect(granted.ok).toBe(true);
       if (!granted.ok) return;
       state = granted.state;
     }
-    expect(grantItem(state, 'g2', 'bandage', sig).ok).toBe(false);
+    expect(grantItem(state, 'group_b', 'bandage', sig).ok).toBe(false);
   });
 
   it('transfers inside a group and heals with the medkit', async () => {

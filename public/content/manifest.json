@@ -4,8 +4,8 @@
   "titleKey": "game.title",
   "startRoom": "hall",
   "groups": [
-    { "id": "g1", "members": ["lev", "asya", "nina"], "spawn": "party" },
-    { "id": "g2", "members": ["gleb", "mira"], "spawn": "party_b" }
+    { "id": "group_a", "members": ["lev", "asya", "nina"], "spawn": "party" },
+    { "id": "group_b", "members": ["gleb", "mira"], "spawn": "party_b" }
   ],
   "files": {
     "heroes": "content/heroes.json",

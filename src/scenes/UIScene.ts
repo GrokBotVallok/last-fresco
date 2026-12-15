@@ -159,21 +159,19 @@ export class UIScene extends Phaser.Scene {
     for (const heroId of group.members) {
       const hero = heroById(session.state, heroId);
       for (const itemId of carriedItems(hero)) {
-        const left = session.state.charges[itemId];
         const name = session.itemName(itemId);
         rows.push({
           kind: 'item',
           heroId,
           itemId,
-          label: `${session.heroName(heroId)} — ${name}${left == null ? '' : ` (${left})`}`,
+          label: `${session.heroName(heroId)} — ${name}`,
         });
       }
     }
-    for (const item of session.state.floorItems) {
-      if (item.roomId !== group.roomId) continue;
+    for (const item of session.state.floorItems[group.roomId] ?? []) {
       rows.push({
         kind: 'floor',
-        roomId: item.roomId,
+        roomId: group.roomId,
         x: item.x,
         y: item.y,
         label: `${session.itemName(item.itemId)} · ${session.text('ui.floor')}`,
@@ -227,7 +225,7 @@ export class UIScene extends Phaser.Scene {
       this.invIndex = 0;
       return;
     }
-    if (item?.battle === 'heal') {
+    if (item?.battleEffect?.type === 'heal') {
       this.targeting = { mode: 'use', heroId: row.heroId, itemId: row.itemId };
       this.invIndex = 0;
       return;

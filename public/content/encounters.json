@@ -1,36 +1,140 @@
 [
   {
-    "id": "hall_lv1",
-    "groups": [
-      { "monsters": ["soot"], "weight": 3 },
-      { "monsters": ["draft"], "weight": 3 },
-      { "monsters": ["shard"], "weight": 2 },
-      { "monsters": ["soot", "draft"], "weight": 1 }
+    "id": "hall_lv1_soot",
+    "kind": "random",
+    "rooms": ["hall"],
+    "noFlee": false,
+    "weight": 3,
+    "enemies": [{ "monsterId": "soot", "count": 1 }]
+  },
+  {
+    "id": "hall_lv1_draft",
+    "kind": "random",
+    "rooms": ["hall"],
+    "noFlee": false,
+    "weight": 3,
+    "enemies": [{ "monsterId": "draft", "count": 1 }]
+  },
+  {
+    "id": "hall_lv1_shard",
+    "kind": "random",
+    "rooms": ["hall"],
+    "noFlee": false,
+    "weight": 2,
+    "enemies": [{ "monsterId": "shard", "count": 1 }]
+  },
+  {
+    "id": "hall_lv1_soot_draft",
+    "kind": "random",
+    "rooms": ["hall"],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      { "monsterId": "soot", "count": 1 },
+      { "monsterId": "draft", "count": 1 }
     ]
   },
   {
-    "id": "corridor_lv1",
-    "groups": [
-      { "monsters": ["shard"], "weight": 3 },
-      { "monsters": ["soot", "soot"], "weight": 2 },
-      { "monsters": ["draft", "soot"], "weight": 2 },
-      { "monsters": ["shard", "draft"], "weight": 1 }
+    "id": "corridor_lv1_shard",
+    "kind": "random",
+    "rooms": ["corridor"],
+    "noFlee": false,
+    "weight": 3,
+    "enemies": [{ "monsterId": "shard", "count": 1 }]
+  },
+  {
+    "id": "corridor_lv1_soot_soot",
+    "kind": "random",
+    "rooms": ["corridor"],
+    "noFlee": false,
+    "weight": 2,
+    "enemies": [{ "monsterId": "soot", "count": 2 }]
+  },
+  {
+    "id": "corridor_lv1_draft_soot",
+    "kind": "random",
+    "rooms": ["corridor"],
+    "noFlee": false,
+    "weight": 2,
+    "enemies": [
+      { "monsterId": "draft", "count": 1 },
+      { "monsterId": "soot", "count": 1 }
     ]
   },
   {
-    "id": "gallery_lv1",
-    "groups": [
-      { "monsters": ["draft"], "weight": 3 },
-      { "monsters": ["soot"], "weight": 2 },
-      { "monsters": ["shard"], "weight": 2 }
+    "id": "corridor_lv1_shard_draft",
+    "kind": "random",
+    "rooms": ["corridor"],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      { "monsterId": "shard", "count": 1 },
+      { "monsterId": "draft", "count": 1 }
     ]
   },
   {
-    "id": "study_lv1",
-    "groups": [
-      { "monsters": ["shard"], "weight": 2 },
-      { "monsters": ["draft"], "weight": 2 },
-      { "monsters": ["soot", "shard"], "weight": 1 }
+    "id": "gallery_lv1_draft",
+    "kind": "random",
+    "rooms": ["gallery"],
+    "noFlee": false,
+    "weight": 3,
+    "enemies": [{ "monsterId": "draft", "count": 1 }]
+  },
+  {
+    "id": "gallery_lv1_soot",
+    "kind": "random",
+    "rooms": ["gallery"],
+    "noFlee": false,
+    "weight": 2,
+    "enemies": [{ "monsterId": "soot", "count": 1 }]
+  },
+  {
+    "id": "gallery_lv1_shard",
+    "kind": "random",
+    "rooms": ["gallery"],
+    "noFlee": false,
+    "weight": 2,
+    "enemies": [{ "monsterId": "shard", "count": 1 }]
+  },
+  {
+    "id": "study_lv1_shard",
+    "kind": "random",
+    "rooms": ["study"],
+    "noFlee": false,
+    "weight": 2,
+    "enemies": [{ "monsterId": "shard", "count": 1 }]
+  },
+  {
+    "id": "study_lv1_draft",
+    "kind": "random",
+    "rooms": ["study"],
+    "noFlee": false,
+    "weight": 2,
+    "enemies": [{ "monsterId": "draft", "count": 1 }]
+  },
+  {
+    "id": "study_lv1_soot_shard",
+    "kind": "random",
+    "rooms": ["study"],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      { "monsterId": "soot", "count": 1 },
+      { "monsterId": "shard", "count": 1 }
     ]
+  },
+  {
+    "id": "enc_ambush",
+    "kind": "scripted",
+    "rooms": ["corridor"],
+    "noFlee": false,
+    "enemies": [{ "monsterId": "soot", "count": 1 }]
+  },
+  {
+    "id": "enc_boss",
+    "kind": "boss",
+    "rooms": ["atelier"],
+    "noFlee": true,
+    "enemies": [{ "monsterId": "walled", "count": 1 }]
   }
 ]

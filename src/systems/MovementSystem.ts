@@ -31,7 +31,7 @@ export function transitionTo(state: GameState, content: ContentDB, roomId: strin
   if (!spawn) throw new Error(`spawn:${roomId}:${spawnName}`);
   let next = mapGroup(state, group.id, (current) => ({ ...current, roomId, x: spawn.x, y: spawn.y }));
   if (!next.roomsVisited.includes(roomId)) next = { ...next, roomsVisited: [...next.roomsVisited, roomId] };
-  return { ...next, stepsSinceEncounter: 0 };
+  return next;
 }
 
 function exitOnTile(content: ContentDB, roomId: string, x: number, y: number): ExitDef | null {
@@ -93,7 +93,7 @@ export function planMove(
   }
   let encounter: string[] | null = null;
   if (opts.encounters) {
-    const rolled = rollEncounter(next, room.encounter, content.encounters, rng);
+    const rolled = rollEncounter(next, room.encounter, content.encounters, rng, room.id);
     next = rolled.state;
     encounter = rolled.monsters;
   } else {

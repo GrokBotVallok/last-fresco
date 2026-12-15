@@ -44,7 +44,7 @@ describe('InventorySystem', () => {
     const used = useFieldItem(state, db, 'asya', 'medkit', 'lev');
     expect(used.textKey).toBe('item.healed');
     expect(heroById(used.state, 'lev').hp).toBe(46);
-    expect(used.state.charges.medkit).toBe(3);
+    expect(heroById(used.state, 'asya').slots).not.toContain('medkit');
     expect(useFieldItem(used.state, db, 'lev', 'lighter', 'lev').error).toBe('item.not_now');
   });
 });

@@ -3,55 +3,50 @@
     "id": "lighter",
     "nameKey": "item.lighter.name",
     "descKey": "item.lighter.desc",
-    "battle": "burn",
-    "power": 10,
-    "consume": false,
-    "icon": 0
+    "icon": 0,
+    "category": "unique",
+    "battleEffect": { "type": "none" }
   },
   {
     "id": "medkit",
     "nameKey": "item.medkit.name",
     "descKey": "item.medkit.desc",
-    "battle": "heal",
-    "power": 36,
-    "initialCharges": 4,
-    "consume": false,
-    "icon": 1
+    "icon": 1,
+    "category": "normal",
+    "consume": true,
+    "battleEffect": { "type": "heal", "power": 36, "targets": "ally" }
   },
   {
     "id": "camera",
     "nameKey": "item.camera.name",
     "descKey": "item.camera.desc",
-    "battle": "flash",
-    "power": 0,
-    "consume": false,
-    "icon": 2
+    "icon": 2,
+    "category": "unique",
+    "battleEffect": { "type": "flash", "targets": "enemy" }
   },
   {
     "id": "lockpick",
     "nameKey": "item.lockpick.name",
     "descKey": "item.lockpick.desc",
-    "battle": "jab",
-    "power": 6,
-    "consume": false,
-    "icon": 3
+    "icon": 3,
+    "category": "unique",
+    "battleEffect": { "type": "none" }
   },
   {
     "id": "vacuum",
     "nameKey": "item.vacuum.name",
     "descKey": "item.vacuum.desc",
-    "battle": "suck",
-    "power": 6,
-    "consume": false,
-    "icon": 4
+    "icon": 4,
+    "category": "unique",
+    "battleEffect": { "type": "none" }
   },
   {
     "id": "bandage",
     "nameKey": "item.bandage.name",
     "descKey": "item.bandage.desc",
-    "battle": "heal",
-    "power": 22,
+    "icon": 5,
+    "category": "normal",
     "consume": true,
-    "icon": 5
+    "battleEffect": { "type": "heal", "power": 22, "targets": "ally" }
   }
 ]

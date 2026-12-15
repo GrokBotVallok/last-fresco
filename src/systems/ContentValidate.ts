@@ -140,6 +140,11 @@ function walk(actions: Action[] | undefined, visit: (action: Action) => void, in
   for (const action of actions) {
     visit(action);
     if (includeFail && 'qte' in action && action.qte.onFail) walk(action.qte.onFail, visit, true);
+    if (includeFail && 'qte' in action && action.qte.onPass) walk(action.qte.onPass, visit, true);
+    if (includeFail && 'if' in action) {
+      walk(action.if.then, visit, true);
+      walk(action.if.else, visit, true);
+    }
   }
 }
 
@@ -277,8 +282,12 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
       continue;
     }
     if (runtime.width !== 24 || runtime.height !== 16) fail(`map size ${room.id}`);
-    if (room.encounter && !content.encounters.some((table) => table.id === room.encounter?.table)) {
-      fail(`encounter table ${room.encounter.table}`);
+    if (
+      room.encounter &&
+      room.encounter.chancePercent > 0 &&
+      !content.encounters.some((entry) => entry.kind === 'random' && entry.rooms.includes(room.id))
+    ) {
+      fail(`room encounter ${room.id}`);
     }
     if (room.onEnter && !eventIds.has(room.onEnter)) fail(`onEnter ${room.onEnter}`);
     const names = new Set(runtime.objects.map((obj) => obj.name));
@@ -336,8 +345,12 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
         if (!content.spawns[action.teleport.room]?.[action.teleport.spawn]) fail(`teleport spawn ${action.teleport.spawn}`);
       }
       if ('startBattle' in action) {
-        for (const monster of action.startBattle.monsters) {
-          if (!monsterIds.has(monster)) fail(`monster ${monster}`);
+        const encounter = content.encounters.find((entry) => entry.id === action.startBattle.encounter);
+        if (!encounter) fail(`encounter ${action.startBattle.encounter}`);
+        else {
+          for (const enemy of encounter.enemies) {
+            if (!monsterIds.has(enemy.monsterId)) fail(`monster ${enemy.monsterId}`);
+          }
         }
       }
       if ('qte' in action) textKeys.add(`qte.${action.qte.id === 'falling_beam' ? 'falling_beam' : action.qte.id}`);
@@ -351,9 +364,12 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
     }
   }
 
-  for (const table of content.encounters) {
-    for (const group of table.groups) {
-      for (const monster of group.monsters) if (!monsterIds.has(monster)) fail(`table ${table.id} monster ${monster}`);
+  for (const encounter of content.encounters) {
+    for (const enemy of encounter.enemies) {
+      if (!monsterIds.has(enemy.monsterId)) fail(`encounter ${encounter.id} monster ${enemy.monsterId}`);
+    }
+    for (const roomId of encounter.rooms) {
+      if (!roomIds.has(roomId)) fail(`encounter ${encounter.id} room ${roomId}`);
     }
   }
   for (const note of content.notes) {

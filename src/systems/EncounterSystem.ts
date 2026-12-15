@@ -1,51 +1,83 @@
-import type { EncounterTable, GameState } from '../core/schemas';
+import type { Condition, EncounterDef, GameState, RoomEncounterDef } from '../core/schemas';
 import { Rng } from '../core/Rng';
+import { heroById } from '../core/state';
+import { carriedItems, hasItem } from './InventorySystem';
 
-export interface EncounterDef {
-  table: string;
-  rate: number;
-  minSteps: number;
+function conditionOk(state: GameState, condition: Condition): boolean {
+  if ('flag' in condition) return state.flags[condition.flag] === true;
+  if ('flagNot' in condition) return state.flags[condition.flagNot] !== true;
+  if ('hasItem' in condition) return hasItem(state, condition.hasItem.item, condition.hasItem.scope);
+  if ('groupHasItem' in condition) {
+    const group = state.groups.find((entry) => entry.id === state.activeGroupId);
+    if (!group) return false;
+    return group.members.some((id) => heroById(state, id).alive && carriedItems(heroById(state, id)).includes(condition.groupHasItem));
+  }
+  if ('heroAlive' in condition) return state.heroes.some((hero) => hero.id === condition.heroAlive && hero.alive);
+  if ('heroDead' in condition) return state.heroes.some((hero) => hero.id === condition.heroDead && !hero.alive);
+  if ('groupHasFreeSlot' in condition) {
+    const group = state.groups.find((entry) => entry.id === state.activeGroupId);
+    if (!group) return false;
+    return group.members.some((id) => {
+      const hero = heroById(state, id);
+      return hero.alive && hero.slots.some((slot) => slot == null);
+    });
+  }
+  if ('anyOf' in condition) return condition.anyOf.some((entry) => conditionOk(state, entry));
+  if ('allOf' in condition) return condition.allOf.every((entry) => conditionOk(state, entry));
+  return !conditionOk(state, condition.not);
 }
 
-export function pickWeighted(table: EncounterTable, rng: Rng): string[] {
-  const total = table.groups.reduce((sum, group) => sum + group.weight, 0);
+export function pickWeighted(pool: EncounterDef[], rng: Rng): EncounterDef {
+  const total = pool.reduce((sum, entry) => sum + (entry.weight ?? 1), 0);
   let roll = rng.int(1, total);
-  for (const group of table.groups) {
-    roll -= group.weight;
-    if (roll <= 0) return [...group.monsters];
+  for (const entry of pool) {
+    roll -= entry.weight ?? 1;
+    if (roll <= 0) return entry;
   }
-  const last = table.groups[table.groups.length - 1];
-  if (!last) throw new Error(`encounter:${table.id}`);
-  return [...last.monsters];
+  const last = pool[pool.length - 1];
+  if (!last) throw new Error('encounter:empty');
+  return last;
+}
+
+export function expandEncounter(def: EncounterDef): string[] {
+  const monsters: string[] = [];
+  for (const entry of def.enemies) {
+    for (let i = 0; i < entry.count; i += 1) monsters.push(entry.monsterId);
+  }
+  return monsters;
 }
 
 export function rollEncounter(
   state: GameState,
-  encounter: EncounterDef | undefined,
-  tables: EncounterTable[],
+  encounter: RoomEncounterDef | undefined,
+  encounters: EncounterDef[],
   rng: Rng,
+  roomId?: string,
 ): { state: GameState; monsters: string[] | null } {
-  if (!encounter) {
+  const counters = { ...state.counters };
+  const cooldown = counters.encounter_cooldown ?? 0;
+  if (cooldown > 0) {
+    return {
+      state: { ...state, counters: { ...counters, encounter_cooldown: cooldown - 1 }, rngState: rng.getState() },
+      monsters: null,
+    };
+  }
+  if (!encounter || encounter.chancePercent <= 0) {
     return { state: { ...state, rngState: rng.getState() }, monsters: null };
   }
-  const steps = state.stepsSinceEncounter + 1;
-  if (steps < encounter.minSteps) {
-    return {
-      state: { ...state, stepsSinceEncounter: steps, rngState: rng.getState() },
-      monsters: null,
-    };
+  if (encounter.when && !encounter.when.every((condition) => conditionOk(state, condition))) {
+    return { state: { ...state, rngState: rng.getState() }, monsters: null };
   }
-  const table = tables.find((entry) => entry.id === encounter.table);
-  if (!table) throw new Error(`encounter:${encounter.table}`);
-  if (!rng.chance(encounter.rate)) {
-    return {
-      state: { ...state, stepsSinceEncounter: steps, rngState: rng.getState() },
-      monsters: null,
-    };
+  if (!rng.chance(encounter.chancePercent / 100)) {
+    return { state: { ...state, rngState: rng.getState() }, monsters: null };
   }
-  const monsters = pickWeighted(table, rng);
+  const pool = encounters.filter(
+    (entry) => entry.kind === 'random' && (roomId == null || entry.rooms.includes(roomId)) && (entry.weight ?? 1) > 0,
+  );
+  if (pool.length === 0) return { state: { ...state, rngState: rng.getState() }, monsters: null };
+  const picked = pickWeighted(pool, rng);
   return {
-    state: { ...state, stepsSinceEncounter: 0, rngState: rng.getState() },
-    monsters,
+    state: { ...state, counters, rngState: rng.getState() },
+    monsters: expandEncounter(picked),
   };
 }

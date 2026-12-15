@@ -2,15 +2,28 @@ import type { ContentDB } from '../core/ContentLoader';
 import type { GameState } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
 import { carriedItems } from '../systems/InventorySystem';
-import type { BattleItem, EngineConfig, EngineEnemy } from './types';
+import type { BattleItem, EngineConfig, EngineEnemy, ItemKind } from './types';
 
 export function battleItems(state: GameState, content: ContentDB, heroId: string): BattleItem[] {
   const hero = heroById(state, heroId);
   return carriedItems(hero).map((id) => {
     const def = content.items.find((item) => item.id === id);
     if (!def) throw new Error(`item:${id}`);
-    const item: BattleItem = { id, kind: def.battle, power: def.power, consume: def.consume };
-    if (def.initialCharges != null) item.charges = state.charges[id] ?? 0;
+    const effect = def.battleEffect;
+    let kind: ItemKind = 'none';
+    let power = 0;
+    if (effect?.type === 'heal') {
+      kind = 'heal';
+      power = effect.power ?? 0;
+    } else if (effect?.type === 'flash') {
+      kind = 'flash';
+    }
+    const item: BattleItem = {
+      id,
+      kind,
+      power,
+      consume: def.consume === true || def.consumeOnUse === true,
+    };
     return item;
   });
 }
@@ -34,7 +47,7 @@ export function buildBattle(state: GameState, content: ContentDB, monsterIds: st
       def: def.def,
       spd: def.spd,
       boss: boss || def.boss === true,
-      ai: def.ai,
+      ai: def.pattern === 'butler' ? 'boss' : 'basic',
     };
   });
   return {

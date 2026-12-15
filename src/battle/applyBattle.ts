@@ -11,9 +11,7 @@ export function applyBattleResult(state: GameState, result: BattleResult, conten
     const signature = signatureOf(content, hero.id);
     let unique: string | null = null;
     const rest: string[] = [];
-    const charges = { ...next.charges };
     for (const item of hero.items) {
-      if (item.charges != null) charges[item.id] = item.charges;
       if (!unique && item.id === signature) unique = item.id;
       else rest.push(item.id);
     }
@@ -26,7 +24,6 @@ export function applyBattleResult(state: GameState, result: BattleResult, conten
       slots,
       alive: true,
     }));
-    next = { ...next, charges };
     if (!hero.alive) next = killHero(next, hero.id);
   }
   return next;

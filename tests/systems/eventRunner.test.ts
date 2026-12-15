@@ -75,7 +75,7 @@ describe('EventRunner', () => {
     const dropped = dropItem(state, 'lev', 'lighter');
     if (!dropped.ok) throw new Error('drop');
     state = dropped.state;
-    state = { ...state, floorItems: [] };
+    state = { ...state, floorItems: {} };
     const fake = io(true);
     state = await runEvent(
       state,

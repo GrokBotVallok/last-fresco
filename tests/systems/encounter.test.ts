@@ -5,33 +5,38 @@ import { rollEncounter } from '../../src/systems/EncounterSystem';
 import { content } from '../helpers';
 
 describe('EncounterSystem', () => {
-  it('waits for minSteps and then is reproducible', async () => {
+  it('rolls a seeded room chance reproducibly and respects the cooldown', async () => {
     const db = await content();
-    const encounter = db.rooms.find((room) => room.id === 'hall')?.encounter;
-    if (!encounter) throw new Error('hall encounter');
+    const room = db.rooms.find((entry) => entry.id === 'hall');
+    const encounter = room?.encounter;
+    if (!room || !encounter) throw new Error('hall encounter');
+    expect(encounter.chancePercent).toBe(6);
     expect(encounter.minSteps).toBe(12);
-    expect(encounter.rate).toBe(0.06);
-    const quiet = (seed: number) => {
+
+    const rolls = (seed: number, count = 120) => {
       let state = createNewGame(db, seed);
-      const rolls: (string[] | null)[] = [];
-      for (let i = 0; i < 20; i += 1) {
+      const out: (string[] | null)[] = [];
+      for (let i = 0; i < count; i += 1) {
         const rng = Rng.fromState(state.rngState);
-        const rolled = rollEncounter(state, encounter, db.encounters, rng);
+        const rolled = rollEncounter(state, encounter, db.encounters, rng, room.id);
         state = rolled.state;
-        rolls.push(rolled.monsters);
+        out.push(rolled.monsters);
       }
-      return rolls;
+      return out;
     };
-    const a = quiet(42);
-    const b = quiet(42);
-    expect(a.slice(0, 11).every((roll) => roll === null)).toBe(true);
-    expect(a).toEqual(b);
-    const found = [];
-    for (let seed = 1; seed < 80; seed += 1) {
-      const rolls = quiet(seed);
-      if (rolls[11]) found.push(seed);
-    }
+    expect(rolls(42)).toEqual(rolls(42));
+    const found = rolls(42).filter((roll): roll is string[] => roll !== null);
     expect(found.length).toBeGreaterThan(0);
-    expect(quiet(found[0] ?? 1)[11]?.length).toBeGreaterThan(0);
+    for (const monsters of found) {
+      expect(monsters.length).toBeGreaterThan(0);
+      for (const monsterId of monsters) {
+        expect(db.monsters.some((monster) => monster.id === monsterId)).toBe(true);
+      }
+    }
+
+    const cooling = { ...createNewGame(db, 1), counters: { truth_count: 0, encounter_cooldown: 2 } };
+    const waited = rollEncounter(cooling, encounter, db.encounters, Rng.fromState(cooling.rngState), room.id);
+    expect(waited.monsters).toBeNull();
+    expect(waited.state.counters.encounter_cooldown).toBe(1);
   });
 });

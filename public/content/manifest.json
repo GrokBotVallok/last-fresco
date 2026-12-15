@@ -1,5 +1,6 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "mode": "prototype",
   "titleKey": "game.title",
   "startRoom": "hall",
   "groups": [

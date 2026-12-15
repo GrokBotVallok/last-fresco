@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const TILE = 16;
 export const MAP_W = 24;
 export const MAP_H = 16;

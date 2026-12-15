@@ -1,0 +1,231 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { hash } from './hash.mjs';
+
+/**
+ * Tilemap generator core.
+ *
+ * A map source is a plain object. The prototype format is:
+ *   { id, width, height, rows: string[], objects: MapObject[], seed?, floor? }
+ * `rows` are ASCII rows of the same legend the old slice used. The legacy
+ * spec ({ floor, doors, cells, objects }) is still accepted so the output
+ * contract of the previous generator is unchanged.
+ *
+ * Output contract: one Tiled JSON map at `public/maps/<id>.tmj` with the
+ * layers `ground`, `walls`, `objects` and the `mansion` tileset.
+ */
+
+export const WALK = new Set(['.', ',', ';', 'w', 'r', 'd', 'x', 'u']);
+export const GROUND = { '.': 0, ',': 1, ';': 2, w: 3, r: 5, d: 12, x: 13, u: 15 };
+export const WALL = { '#': 6, W: 8, F: 16, P: 9, T: 10, B: 11, S: 17, R: 19, '=': 18 };
+export const COLLIDE = [6, 7, 8, 9, 10, 11, 16, 17, 18, 19];
+
+const KNOWN_OBJECT_KEYS = new Set(['name', 'type', 'x', 'y', 'untilFlag', 'trigger', 'props']);
+
+function blank(floorChar, width, height) {
+  const rows = [];
+  for (let y = 0; y < height; y += 1) {
+    const row = [];
+    for (let x = 0; x < width; x += 1) {
+      const border = x === 0 || y === 0 || x === width - 1 || y === height - 1;
+      row.push(border ? '#' : floorChar);
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+function crack(rows, seed, width, height) {
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      if (rows[y][x] !== '.' && rows[y][x] !== 'w') continue;
+      const n = hash(x, y, seed);
+      if (rows[y][x] === '.' && n > 0.9) rows[y][x] = ',';
+      else if (rows[y][x] === '.' && n > 0.84) rows[y][x] = ';';
+    }
+  }
+}
+
+function reach(rows, blocks, from, width, height) {
+  const seen = new Set();
+  const queue = [from];
+  while (queue.length) {
+    const [x, y] = queue.pop();
+    const key = `${x},${y}`;
+    if (seen.has(key)) continue;
+    if (x < 0 || y < 0 || x >= width || y >= height) continue;
+    if (!WALK.has(rows[y][x])) continue;
+    if (blocks.has(key)) continue;
+    seen.add(key);
+    queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  return seen;
+}
+
+function propertyFor(key, value) {
+  if (typeof value === 'number') return { name: key, type: 'int', value };
+  if (typeof value === 'boolean') return { name: key, type: 'bool', value };
+  return { name: key, type: 'string', value: String(value) };
+}
+
+function makeObject(id, obj) {
+  const properties = [
+    { name: 'tileX', type: 'int', value: obj.x },
+    { name: 'tileY', type: 'int', value: obj.y },
+  ];
+  if (obj.untilFlag) properties.push({ name: 'untilFlag', type: 'string', value: obj.untilFlag });
+  if (obj.trigger) properties.push({ name: 'trigger', type: 'string', value: obj.trigger });
+  if (obj.props && typeof obj.props === 'object') {
+    for (const [key, value] of Object.entries(obj.props)) {
+      if (value == null) continue;
+      properties.push(propertyFor(key, value));
+    }
+  }
+  for (const [key, value] of Object.entries(obj)) {
+    if (KNOWN_OBJECT_KEYS.has(key) || value == null) continue;
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
+    properties.push(propertyFor(key, value));
+  }
+  return {
+    id,
+    name: obj.name,
+    type: obj.type,
+    x: obj.x * 16,
+    y: obj.y * 16,
+    width: 16,
+    height: 16,
+    rotation: 0,
+    visible: true,
+    properties,
+  };
+}
+
+function sourceRows(source) {
+  if (Array.isArray(source.rows)) {
+    const rows = source.rows.map((row) => [...String(row)]);
+    const height = source.height ?? rows.length;
+    const width = source.width ?? (rows[0] ? rows[0].length : 0);
+    if (rows.length !== height) throw new Error(`${source.id} height ${rows.length} does not match ${height}`);
+    for (let y = 0; y < rows.length; y += 1) {
+      if (rows[y].length !== width) throw new Error(`${source.id} row ${y} width ${rows[y].length} does not match ${width}`);
+    }
+    if (source.crack) crack(rows, source.seed ?? 0, width, height);
+    return { rows, width, height, seed: source.seed ?? 0 };
+  }
+
+  const width = source.width ?? 24;
+  const height = source.height ?? 16;
+  const rows = blank(source.floor, width, height);
+  for (const door of source.doors ?? []) rows[door.y][door.x] = door.ch;
+  for (const cell of source.cells ?? []) rows[cell.y][cell.x] = cell.ch;
+  if (source.floor === '.') crack(rows, source.seed ?? 0, width, height);
+  return { rows, width, height, seed: source.seed ?? 0 };
+}
+
+export function buildMapObject(source) {
+  if (!source || typeof source.id !== 'string' || source.id.length === 0) {
+    throw new Error('map source requires a non-empty id');
+  }
+  const objects = Array.isArray(source.objects) ? source.objects : [];
+  const { rows, width: W, height: H, seed } = sourceRows(source);
+
+  for (const obj of objects) {
+    if (!Number.isInteger(obj.x) || !Number.isInteger(obj.y) || obj.x < 0 || obj.y < 0 || obj.x >= W || obj.y >= H) {
+      throw new Error(`${source.id} object ${obj.name} out of bounds (${obj.x},${obj.y})`);
+    }
+  }
+
+  for (let x = 1; x < W - 1; x += 3) {
+    if (rows[0][x] === '#') rows[0][x] = 'W';
+    if (rows[H - 1][x] === '#' && hash(x, 3, seed) > 0.4) rows[H - 1][x] = 'W';
+  }
+
+  const blocks = new Set(objects.filter((o) => o.untilFlag).map((o) => `${o.x},${o.y}`));
+  const spawns = objects.filter((o) => o.type === 'spawn');
+  const origin = spawns[0];
+  if (!origin) throw new Error(`${source.id} has no spawn object`);
+  const open = reach(rows, new Set(), [origin.x, origin.y], W, H);
+  const closed = reach(rows, blocks, [origin.x, origin.y], W, H);
+  for (const spawn of spawns) {
+    const key = `${spawn.x},${spawn.y}`;
+    if (!closed.has(key)) throw new Error(`${source.id} spawn ${spawn.name} unreachable (${key})`);
+  }
+  for (const obj of objects) {
+    if (obj.trigger === 'step' && !closed.has(`${obj.x},${obj.y}`)) {
+      throw new Error(`${source.id} step ${obj.name} unreachable`);
+    }
+    if (obj.type === 'exit' && !open.has(`${obj.x},${obj.y}`)) throw new Error(`${source.id} exit ${obj.name} not open`);
+  }
+
+  const under = source.floor === 'w' ? 3 : 0;
+  const ground = [];
+  const walls = [];
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < W; x += 1) {
+      const ch = rows[y][x];
+      let gid = GROUND[ch];
+      if (gid == null) gid = under;
+      ground.push(gid + 1);
+      let wall = WALL[ch] ?? 0;
+      if (ch === '#' && hash(x, y, 11) > 0.78) wall = 7;
+      walls.push(wall === 0 ? 0 : wall + 1);
+    }
+  }
+
+  const mapObjects = objects.map((obj, index) => makeObject(index + 1, obj));
+  return {
+    compressionlevel: -1,
+    width: W,
+    height: H,
+    tilewidth: 16,
+    tileheight: 16,
+    infinite: false,
+    orientation: 'orthogonal',
+    renderorder: 'right-down',
+    tiledversion: '1.10.2',
+    type: 'map',
+    version: '1.10',
+    nextlayerid: 4,
+    nextobjectid: mapObjects.length + 1,
+    layers: [
+      { id: 1, name: 'ground', type: 'tilelayer', width: W, height: H, x: 0, y: 0, opacity: 1, visible: true, data: ground },
+      { id: 2, name: 'walls', type: 'tilelayer', width: W, height: H, x: 0, y: 0, opacity: 1, visible: true, data: walls },
+      {
+        id: 3,
+        name: 'objects',
+        type: 'objectgroup',
+        draworder: 'topdown',
+        opacity: 1,
+        visible: true,
+        x: 0,
+        y: 0,
+        objects: mapObjects,
+      },
+    ],
+    tilesets: [
+      {
+        firstgid: 1,
+        name: 'mansion',
+        tilewidth: 16,
+        tileheight: 16,
+        tilecount: 32,
+        columns: 8,
+        image: '../tilesets/mansion.png',
+        imagewidth: 128,
+        imageheight: 64,
+        margin: 0,
+        spacing: 0,
+        tiles: COLLIDE.map((id) => ({ id, properties: [{ name: 'collides', type: 'bool', value: true }] })),
+      },
+    ],
+  };
+}
+
+export function writeMapTmj(source, root) {
+  const map = buildMapObject(source);
+  const dir = path.join(root, 'maps');
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${source.id}.tmj`);
+  writeFileSync(file, JSON.stringify(map));
+  return file;
+}

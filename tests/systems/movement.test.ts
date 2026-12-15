@@ -14,6 +14,7 @@ describe('MovementSystem', () => {
     expect(activeGroup(state)?.roomId).toBe('corridor');
     expect(activeGroup(state)?.x).toBe(2);
     expect(activeGroup(state)?.y).toBe(8);
+    expect('encounter_steps' in state.counters).toBe(false);
 
     state = createNewGame(db, 5);
     const front = walkTo(state, db, 12, 1);

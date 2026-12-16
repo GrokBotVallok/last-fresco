@@ -15,7 +15,6 @@ import { showEnding, showTitle } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
 import { expandEncounter } from '../systems/EncounterSystem';
 import { eventById, runEvent, type EventIO } from '../systems/EventRunner';
-import { setFlag } from '../systems/FlagSystem';
 import { createNewGame } from '../systems/GameFactory';
 import { dropItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
@@ -160,11 +159,6 @@ export class Session {
     this.pendingActive = null;
   }
 
-  /** Skip the opening lines. Used by screenshot hooks, not by a menu. */
-  markIntroSeen(): void {
-    this.state = setFlag(this.state, 'intro_seen', true);
-  }
-
   async bootRoom(): Promise<void> {
     if (this.booted || this.ended) return;
     this.booted = true;
@@ -260,6 +254,15 @@ export class Session {
     await this.occupy(async () => {
       const found = findInteract(this.state, this.content);
       if (!found) return;
+      if (found.floor) {
+        const group = activeGroup(this.state);
+        if (group) this.takeFloor(group.roomId, found.floor.x, found.floor.y);
+        return;
+      }
+      if (found.locked) {
+        this.toast(this.text('door.locked'));
+        return;
+      }
       if (found.exit) {
         this.adopt(transitionTo(this.state, this.content, found.exit.to, found.exit.spawn));
         await this.enterCurrent();
@@ -435,12 +438,18 @@ export class Session {
     });
   }
 
-  async debugBattle(): Promise<void> {
+  async debugBattle(monsterId?: string): Promise<void> {
     if (this.busyDepth > 0 || this.mode === 'battle' || this.ended) return;
+    const content = this.content;
+    const fallback =
+      content.monsters.find((monster) => !monster.boss && monster.pattern !== 'butler')?.id ??
+      content.monsters[0]?.id;
+    const id = monsterId ?? fallback;
+    if (!id) return;
+    const encounterId = this.encounterIdForMonster(id);
+    if (!encounterId) return;
     await this.occupy(async () => {
-      const encounter = this.content.encounters.find((entry) => entry.kind === 'random') ?? this.content.encounters[0];
-      if (!encounter) return;
-      const fought = await this.playBattle(this.state, encounter.id);
+      const fought = await this.playBattle(this.state, encounterId);
       this.adopt(fought.state);
     });
   }
@@ -454,7 +463,9 @@ export class Session {
   }
 
   previewFresco(): Promise<void> {
-    return this.showDoc({ kind: 'fresco', id: 'fresco_gallery', revealed: true });
+    const fresco = this.content.notes.find((entry) => entry.kind === 'fresco');
+    if (!fresco) return Promise.resolve();
+    return this.showDoc({ kind: 'fresco', id: fresco.id, revealed: true });
   }
 
   openNote(id: string): Promise<void> {
@@ -700,7 +711,11 @@ export class Session {
       const id = leaderId(this.state);
       return id ? this.heroName(id) : '';
     }
-    if (speaker === 'ghost') return this.text('monster.walled.name');
+    if (speaker.startsWith('monster:')) {
+      const id = speaker.slice('monster:'.length);
+      const monster = this.content.monsters.find((entry) => entry.id === id);
+      return monster ? this.text(monster.nameKey) : id;
+    }
     return this.heroName(speaker);
   }
 
@@ -731,12 +746,19 @@ export class Session {
     });
   }
 
-  /** Maps the expanded monster list from the legacy encounter roll to an encounter id. */
+  /** Maps the expanded monster list from the encounter roll to an encounter id. */
   private encounterIdFor(monsters: string[]): string {
     const signature = monsters.join('+');
     const found = this.content.encounters.find((entry) => expandEncounter(entry).join('+') === signature);
     if (!found) throw new Error(`encounter:${signature}`);
     return found.id;
+  }
+
+  /** Finds an encounter that contains the requested monster (debug battle). */
+  private encounterIdForMonster(monsterId: string): string | null {
+    const found = this.content.encounters.find((entry) => expandEncounter(entry).includes(monsterId));
+    if (found) return found.id;
+    return this.content.encounters[0]?.id ?? null;
   }
 
   private async playBattle(

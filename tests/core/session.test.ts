@@ -216,14 +216,57 @@ describe('Session owns GameState', () => {
     const { session } = await makeSession(db);
     try {
       let state = createNewGame(db, 5);
-      state = killHero(state, 'asya');
-      state = killHero(state, 'nina');
+      state = killHero(state, 'lera');
+      state = killHero(state, 'sonya');
       session.assume(state);
       session.killLeader();
       expect(session.state.activeGroupId).toBe('group_b');
-      expect(session.state.flags.hero_lev_dead).toBe(true);
+      expect(session.state.flags.hero_gleb_dead).toBe(true);
       expect(session.toastText).toBe('Связка A погибла…');
       await vi.waitFor(() => expect(session.state.flags.quiet_enter).toBe(true));
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('picks up floor items on interaction and reports locked exits', async () => {
+    const db = await content();
+    const lockedDb: ContentDB = {
+      ...db,
+      rooms: db.rooms.map((room) =>
+        room.id === 'z1_porch'
+          ? {
+              ...room,
+              exits: [
+                ...room.exits,
+                { object: 'party_b', to: 'z1_vestibule', spawn: 'from_porch', requires: { flag: 'locked_probe' } },
+              ],
+            }
+          : room,
+      ),
+    };
+    const { session } = await makeSession(lockedDb);
+    try {
+      session.newGame(5);
+      const group = activeGroup(session.state);
+      if (!group) throw new Error('group');
+      session.assume({
+        ...session.state,
+        floorItems: { [group.roomId]: [{ itemId: 'thermal_lamp', x: group.x, y: group.y }] },
+      });
+      await session.interact();
+      expect(session.state.storyBag).toContain('thermal_lamp');
+      expect(session.state.floorItems[group.roomId]).toBeUndefined();
+      expect(activeGroup(session.state)?.roomId).toBe(group.roomId);
+
+      session.assume({
+        ...session.state,
+        groups: session.state.groups.map((entry) =>
+          entry.id === group.id ? { ...entry, x: 1, y: 1, dir: 'e' as const } : entry,
+        ),
+      });
+      await session.interact();
+      expect(session.toastText).toBe(session.text('door.locked'));
     } finally {
       session.destroy();
     }
@@ -243,12 +286,12 @@ describe('Session owns GameState', () => {
       expect(session.toastText).toBe(session.text('party.now'));
 
       session.mode = 'party';
-      session.transferHero('nina', 'group_b');
-      expect(session.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
+      session.transferHero('sonya', 'group_b');
+      expect(session.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['gleb', 'lera']);
       expect(session.state.groups.find((group) => group.id === 'group_b')?.members).toEqual([
-        'gleb',
-        'mira',
-        'nina',
+        'timur',
+        'mark',
+        'sonya',
       ]);
       expect(session.state.activeGroupId).toBe('group_a');
     } finally {

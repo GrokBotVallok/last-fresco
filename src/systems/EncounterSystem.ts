@@ -33,7 +33,7 @@ export function encounterCooldown(state: GameState): number {
   return state.counters.encounter_cooldown ?? 0;
 }
 
-/** Called after any battle (victory, flee, retreat or group wipe). */
+/** Called after any battle (victory, flee or group wipe). */
 export function resetEncounterCooldown(state: GameState, value = ENCOUNTER_COOLDOWN): GameState {
   return { ...state, counters: { ...state.counters, encounter_cooldown: value } };
 }

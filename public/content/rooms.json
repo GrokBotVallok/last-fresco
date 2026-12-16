@@ -1,74 +1,10 @@
 [
   {
-    "id": "hall",
-    "nameKey": "room.hall",
-    "map": "maps/hall.tmj",
-    "onEnter": "ev_intro",
-    "encounter": { "chancePercent": 6, "minSteps": 12 },
-    "exits": [
-      { "object": "door_e", "to": "corridor", "spawn": "from_hall" },
-      { "object": "burnt_door", "to": "gallery", "spawn": "from_hall", "requires": { "flag": "hall_door_open" } }
-    ],
-    "interactables": [
-      { "object": "burnt_door", "event": "ev_burnt_door" },
-      { "object": "glass", "event": "ev_glass" },
-      { "object": "fresco_hall", "event": "ev_fresco_hall" },
-      { "object": "save_hall", "event": "ev_save" }
-    ]
-  },
-  {
-    "id": "corridor",
-    "nameKey": "room.corridor",
-    "map": "maps/corridor.tmj",
-    "onEnter": "ev_ambush",
-    "encounter": { "chancePercent": 12, "minSteps": 8 },
-    "exits": [
-      { "object": "door_w", "to": "hall", "spawn": "from_corridor" },
-      { "object": "door_n", "to": "study", "spawn": "from_corridor", "requires": { "flag": "study_door_open" } }
-    ],
-    "interactables": [
-      { "object": "door_n", "event": "ev_study_door" },
-      { "object": "note_corridor", "event": "ev_note_corridor" }
-    ]
-  },
-  {
-    "id": "gallery",
-    "nameKey": "room.gallery",
-    "map": "maps/gallery.tmj",
-    "encounter": { "chancePercent": 8, "minSteps": 10 },
-    "exits": [
-      { "object": "door_s", "to": "hall", "spawn": "from_gallery" }
-    ],
-    "interactables": [
-      { "object": "fresco_gallery", "event": "ev_fresco_gallery" },
-      { "object": "chandelier", "event": "ev_chandelier" }
-    ]
-  },
-  {
-    "id": "study",
-    "nameKey": "room.study",
-    "map": "maps/study.tmj",
-    "encounter": { "chancePercent": 5, "minSteps": 14 },
-    "exits": [
-      { "object": "door_s", "to": "corridor", "spawn": "from_study" },
-      { "object": "door_e", "to": "atelier", "spawn": "from_study", "requires": { "flag": "fresco_truth_seen" } }
-    ],
-    "interactables": [
-      { "object": "door_e", "event": "ev_atelier_door" },
-      { "object": "ledger", "event": "ev_ledger" },
-      { "object": "save_study", "event": "ev_save" }
-    ]
-  },
-  {
-    "id": "atelier",
-    "nameKey": "room.atelier",
-    "map": "maps/atelier.tmj",
-    "exits": [
-      { "object": "door_w", "to": "study", "spawn": "from_atelier" }
-    ],
-    "interactables": [
-      { "object": "boss_mark", "event": "ev_boss" },
-      { "object": "exit_stairs", "event": "ev_ending" }
-    ]
+    "id": "z1_porch",
+    "nameKey": "room.z1_porch",
+    "map": "maps/z1_porch.tmj",
+    "onEnter": "ev_arrival",
+    "exits": [],
+    "interactables": []
   }
 ]

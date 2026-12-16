@@ -2,20 +2,29 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ContentDB } from '../src/core/ContentLoader';
 import { loadContent } from '../src/core/ContentLoader';
-import { DIRS, DIR_VEC } from '../src/core/dir';
+import { DIRS } from '../src/core/dir';
 import { Rng } from '../src/core/Rng';
 import type { Dir, GameState } from '../src/core/schemas';
 import { activeGroup } from '../src/core/state';
-import { planMove, transitionTo } from '../src/systems/MovementSystem';
+import { findInteract, planMove, transitionTo } from '../src/systems/MovementSystem';
+import { fixtureContent } from './fixtures';
 
 const root = path.resolve('public');
 let cached: Promise<ContentDB> | null = null;
+let shipped: Promise<ContentDB> | null = null;
 
+/** In-memory content used by unit tests, independent of the shipped JSON files. */
 export function content(): Promise<ContentDB> {
-  if (!cached) {
-    cached = loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
-  }
+  if (!cached) cached = Promise.resolve(fixtureContent());
   return cached;
+}
+
+/** Loads the real `public/` content tree (used by content validation tests). */
+export function shippedContent(): Promise<ContentDB> {
+  if (!shipped) {
+    shipped = loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
+  }
+  return shipped;
 }
 
 export function walkTo(state: GameState, db: ContentDB, tx: number, ty: number): GameState {
@@ -32,13 +41,6 @@ export function walkTo(state: GameState, db: ContentDB, tx: number, ty: number):
       const rng = Rng.fromState(cur.state.rngState);
       const plan = planMove(cur.state, db, dir, rng, { encounters: false });
       if (!plan.moved || plan.blocked) continue;
-      const vec = DIR_VEC[dir];
-      const nx = cur.x + vec.x;
-      const ny = cur.y + vec.y;
-      if (plan.exit) {
-        if (nx === tx && ny === ty) return transitionTo(plan.state, db, plan.exit.to, plan.exit.spawn);
-        continue;
-      }
       const group = activeGroup(plan.state);
       if (!group || group.roomId !== room) continue;
       const key = `${group.x},${group.y}`;
@@ -48,6 +50,13 @@ export function walkTo(state: GameState, db: ContentDB, tx: number, ty: number):
     }
   }
   throw new Error(`no path to ${tx},${ty} in ${room} from ${start.x},${start.y}`);
+}
+
+/** Interacts with the current/front tile and follows the exit transition. */
+export function interactExit(state: GameState, db: ContentDB): GameState {
+  const found = findInteract(state, db);
+  if (!found?.exit) throw new Error('no exit to interact with');
+  return transitionTo(state, db, found.exit.to, found.exit.spawn);
 }
 
 export function face(state: GameState, dir: Dir): GameState {

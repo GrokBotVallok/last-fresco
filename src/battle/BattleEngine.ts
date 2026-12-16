@@ -415,7 +415,11 @@ export class BattleEngine {
       if (!target) return this.push({ key: 'battle.item_fail', actorId: actor.id, sfx: 'ui' });
 
       if (item.kind === 'flash') {
-        if (target.boss) return this.push({ key: 'battle.immune', actorId: actor.id, targetId: target.id, sfx: 'ui' });
+        // 02 §5.4: flash_camera only stuns ghosts (wet_shadow); bosses and non-ghosts are immune.
+        if (target.boss || !target.ghost) {
+          this.consumeItem(actor, index);
+          return this.push({ key: 'battle.immune', actorId: actor.id, targetId: target.id, sfx: 'ui' });
+        }
         target.stunned = true;
         this.consumeItem(actor, index);
         return this.push({ key: 'battle.flash', actorId: actor.id, targetId: target.id, sfx: 'ui' });

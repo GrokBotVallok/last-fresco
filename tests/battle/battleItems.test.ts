@@ -4,112 +4,25 @@ import { ItemSchema } from '../../src/core/schemas';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { content } from '../helpers';
 
-function item(raw: Parameters<typeof ItemSchema.parse>[0]) {
-  return ItemSchema.parse(raw);
-}
-
-const newItems = [
-  item({
-    id: 'restorer_kit',
-    nameKey: 'item.restorer_kit.name',
-    descKey: 'item.restorer_kit.desc',
-    icon: 0,
-    category: 'unique',
-    battleEffect: { type: 'none' },
-    passive: { kitWeakBonus: 4, opensSeams: true },
-  }),
-  item({
-    id: 'restorer_kit_spare',
-    nameKey: 'item.restorer_kit_spare.name',
-    descKey: 'item.restorer_kit_spare.desc',
-    icon: 0,
-    category: 'spare',
-    battleEffect: { type: 'none' },
-    passive: { kitWeakBonus: 2, opensSeams: true },
-  }),
-  item({
-    id: 'flash_camera',
-    nameKey: 'item.flash_camera.name',
-    descKey: 'item.flash_camera.desc',
-    icon: 0,
-    category: 'unique',
-    battleEffect: { type: 'flash', targets: 'enemy' },
-  }),
-  item({
-    id: 'lockpicks',
-    nameKey: 'item.lockpicks.name',
-    descKey: 'item.lockpicks.desc',
-    icon: 0,
-    category: 'unique',
-    battleEffect: { type: 'lockDown', lockAmount: 4, targets: 'enemy' },
-  }),
-  item({
-    id: 'lockpicks_spare',
-    nameKey: 'item.lockpicks_spare.name',
-    descKey: 'item.lockpicks_spare.desc',
-    icon: 0,
-    category: 'spare',
-    battleEffect: { type: 'lockDown', lockAmount: 2, targets: 'enemy' },
-  }),
-  item({
-    id: 'dictaphone',
-    nameKey: 'item.dictaphone.name',
-    descKey: 'item.dictaphone.desc',
-    icon: 0,
-    category: 'unique',
-    battleEffect: { type: 'dictaphone', prayerBonus: 2, targets: 'self' },
-  }),
-  item({
-    id: 'medkit',
-    nameKey: 'item.medkit.name',
-    descKey: 'item.medkit.desc',
-    icon: 0,
-    category: 'normal',
-    consume: true,
-    battleEffect: { type: 'heal', power: 15, targets: 'ally' },
-  }),
-  item({
-    id: 'galoshes',
-    nameKey: 'item.galoshes.name',
-    descKey: 'item.galoshes.desc',
-    icon: 0,
-    category: 'normal',
-    battleEffect: { type: 'none', targets: 'none' },
-    passive: { revealsWeakness: false },
-  }),
-  item({
-    id: 'thermal_lamp',
-    nameKey: 'item.thermal_lamp.name',
-    descKey: 'item.thermal_lamp.desc',
-    icon: 0,
-    category: 'unique',
-    battleEffect: { type: 'none' },
-    passive: { revealsWeakness: true },
-  }),
-];
-
 describe('battleItems contract mapping', () => {
   it('maps battleEffect/passive and tags unique, slot and storyBag sources', async () => {
     const db = await content();
-    const extended = { ...db, items: [...db.items.filter((entry) => entry.id !== 'medkit'), ...newItems] };
     const base = createNewGame(db, 1);
     const state = {
       ...base,
       storyBag: ['dictaphone', 'galoshes'],
-      heroes: base.heroes.map((entry) => {
-        if (entry.id === 'lev') {
-          return {
-            ...entry,
-            uniqueItem: 'restorer_kit',
-            slots: ['lockpicks', 'medkit'] as [string | null, string | null],
-          };
-        }
-        if (entry.id === 'asya') return { ...entry, uniqueItem: 'flash_camera' };
-        return entry;
-      }),
+      heroes: base.heroes.map((entry) =>
+        entry.id === 'gleb'
+          ? {
+              ...entry,
+              uniqueItem: 'restorer_kit',
+              slots: ['lockpicks', 'medkit'] as [string | null, string | null],
+            }
+          : entry,
+      ),
     };
 
-    expect(battleItems(state, extended, 'lev')).toEqual([
+    expect(battleItems(state, db, 'gleb')).toEqual([
       {
         id: 'restorer_kit',
         kind: 'none',
@@ -150,17 +63,15 @@ describe('battleItems contract mapping', () => {
         power: 0,
         consume: false,
         source: 'bag',
-        targets: 'none',
-        passive: { revealsWeakness: false },
       },
     ]);
-    expect(battleItems(state, extended, 'asya')[0]).toMatchObject({
+    expect(battleItems(state, db, 'lera')[0]).toMatchObject({
       id: 'flash_camera',
       kind: 'flash',
       source: 'unique',
     });
     expect(
-      battleItems(state, extended, 'nina')
+      battleItems(state, db, 'lera')
         .filter((entry) => entry.source === 'bag')
         .map((entry) => entry.id),
     ).toEqual(['dictaphone', 'galoshes']);
@@ -168,9 +79,25 @@ describe('battleItems contract mapping', () => {
 
   it('does not derive battle effects from deprecated ItemBattle.battle/power', async () => {
     const db = await content();
-    const state = createNewGame(db, 1);
-    expect(battleItems(state, db, 'lev')[0]).toMatchObject({
-      id: 'lighter',
+    const legacy = ItemSchema.parse({
+      id: 'test_legacy',
+      nameKey: 'item.restorer_kit.name',
+      descKey: 'item.restorer_kit.desc',
+      icon: 0,
+      category: 'unique',
+      battle: 'burn',
+      power: 10,
+    });
+    const extended = { ...db, items: [...db.items, legacy] };
+    const base = createNewGame(db, 1);
+    const state = {
+      ...base,
+      heroes: base.heroes.map((entry) =>
+        entry.id === 'gleb' ? { ...entry, uniqueItem: 'test_legacy' } : entry,
+      ),
+    };
+    expect(battleItems(state, extended, 'gleb')[0]).toMatchObject({
+      id: 'test_legacy',
       kind: 'none',
       power: 0,
       source: 'unique',

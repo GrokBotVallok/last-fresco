@@ -5,7 +5,7 @@ import { Session } from '../core/Session';
 import { t } from '../core/i18n';
 import { DrawList, isConfirm, menuDir, panel } from '../ui/widgets';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { debugFlag, peekShot, querySeed } from './shot';
+import { debugFlag, querySeed } from './shot';
 
 type Page = 'root' | 'load';
 
@@ -119,7 +119,6 @@ export class TitleScene extends Phaser.Scene {
     if (loaded) session.assume(loaded);
     else {
       session.newGame(querySeed());
-      if (peekShot()) session.markIntroSeen();
       if (debugFlag('god')) session.god = true;
       if (debugFlag('noenc')) session.noEncounters = true;
     }
@@ -135,12 +134,13 @@ export class TitleScene extends Phaser.Scene {
     this.backdrop = null;
     this.draw.clear();
     const tree = i18nOf(this);
-    if (this.cache.tilemap.exists('hall')) {
-      const map = this.make.tilemap({ key: 'hall' });
+    const startRoom = contentOf(this).manifest.startRoom;
+    if (this.cache.tilemap.exists(startRoom)) {
+      const map = this.make.tilemap({ key: startRoom });
       const tiles = map.addTilesetImage('mansion', 'mansion');
       if (tiles) {
-        map.createLayer('ground', tiles, 48, 0)?.setAlpha(0.45);
-        map.createLayer('walls', tiles, 48, 0)?.setAlpha(0.45);
+        map.createLayer('ground', tiles, 0, 0)?.setAlpha(0.45);
+        map.createLayer('walls', tiles, 0, 0)?.setAlpha(0.45);
         this.backdrop = map;
       }
     }

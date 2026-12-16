@@ -8,6 +8,49 @@ function sessionOf(game: Phaser.Game): Session | null {
   return (game.registry.get('session') as Session | null | undefined) ?? null;
 }
 
+function contentOf(game: Phaser.Game): ContentDB | null {
+  return (game.registry.get('content') as ContentDB | null | undefined) ?? null;
+}
+
+/**
+ * Pick a non-boss monster for the debug battle from the loaded content.
+ * Canonical Z1–Z3 data yields `wet_shadow`; the old slice yields its own first
+ * random enemy. No entity id is hardcoded in the panel.
+ */
+export function debugBattleMonster(content: ContentDB): string | null {
+  const monsters = new Map(content.monsters.map((monster) => [monster.id, monster]));
+  const encounters = [
+    ...content.encounters.filter((encounter) => encounter.tutorial === true),
+    ...content.encounters.filter((encounter) => encounter.kind === 'scripted' && encounter.tutorial !== true),
+    ...content.encounters.filter((encounter) => encounter.kind === 'random'),
+  ];
+  for (const encounter of encounters) {
+    for (const enemy of encounter.enemies) {
+      const monster = monsters.get(enemy.monsterId);
+      if (monster && !monster.boss && monster.pattern !== 'butler') return monster.id;
+    }
+  }
+  const fallback = content.monsters.find((monster) => !monster.boss && monster.pattern !== 'butler') ?? content.monsters[0];
+  return fallback?.id ?? null;
+}
+
+export interface DebugOption {
+  value: string;
+  label: string;
+}
+
+export function debugRoomOptions(content: ContentDB, tree: I18nTree): DebugOption[] {
+  return content.rooms.map((room) => ({ value: room.id, label: t(tree, room.nameKey) }));
+}
+
+export function debugEndingOptions(content: ContentDB, tree: I18nTree): DebugOption[] {
+  return content.testSaves.map((spec) => {
+    const ending = content.endings.find((item) => item.id === spec.endingId);
+    const title = ending ? t(tree, ending.titleKey) : spec.id;
+    return { value: spec.id, label: title === ending?.titleKey ? spec.id : title };
+  });
+}
+
 export function mountDebug(game: Phaser.Game): void {
   if (typeof window === 'undefined') return;
   if (new URLSearchParams(window.location.search).get('debug') !== '1') return;
@@ -18,6 +61,7 @@ export function mountDebug(game: Phaser.Game): void {
     <button type="button" id="debug-toggle"></button>
     <div id="debug-panel" hidden>
       <p id="debug-title"></p>
+      <p id="debug-mode"></p>
       <button type="button" data-act="god"></button>
       <button type="button" data-act="enc"></button>
       <button type="button" data-act="heal"></button>
@@ -35,6 +79,7 @@ export function mountDebug(game: Phaser.Game): void {
     if (!panel) return;
     panel.hidden = !panel.hidden;
     paintFlags(game);
+    paintToggles(game);
   });
   root.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -49,7 +94,11 @@ export function mountDebug(game: Phaser.Game): void {
       if (act === 'enc') session.noEncounters = !session.noEncounters;
       if (act === 'heal') session.healAll();
       if (act === 'kill') session.killLeader();
-      if (act === 'battle') void session.debugBattle();
+      if (act === 'battle') {
+        const content = contentOf(game);
+        const monster = content ? debugBattleMonster(content) : null;
+        void session.debugBattle(monster ?? undefined);
+      }
       if (act === 'warp') {
         const id = (document.getElementById('debug-warp') as HTMLSelectElement | null)?.value;
         if (id) void session.warp(id);
@@ -91,13 +140,13 @@ export function bindDebug(content: ContentDB, tree: I18nTree): void {
   const warp = document.getElementById('debug-warp');
   const ending = document.getElementById('debug-end');
   if (warp) {
-    warp.innerHTML = content.rooms
-      .map((room) => `<option value="${room.id}">${t(tree, room.nameKey)}</option>`)
+    warp.innerHTML = debugRoomOptions(content, tree)
+      .map((option) => `<option value="${option.value}">${option.label}</option>`)
       .join('');
   }
   if (ending) {
-    ending.innerHTML = content.testSaves
-      .map((spec) => `<option value="${spec.id}">${t(tree, content.endings.find((item) => item.id === spec.endingId)?.titleKey ?? spec.id)}</option>`)
+    ending.innerHTML = debugEndingOptions(content, tree)
+      .map((option) => `<option value="${option.value}">${option.label}</option>`)
       .join('');
   }
 }
@@ -120,4 +169,7 @@ function paintToggles(game: Phaser.Game): void {
   const enc = document.querySelector<HTMLButtonElement>('[data-act="enc"]');
   if (god) god.classList.toggle('on', session.god);
   if (enc) enc.classList.toggle('on', session.noEncounters);
+  const mode = document.getElementById('debug-mode');
+  if (mode) mode.textContent = session.mode;
+  paintFlags(game);
 }

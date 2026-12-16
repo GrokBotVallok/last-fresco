@@ -5,6 +5,7 @@ import { heroAttackDamage } from '../../src/battle/formulas';
 import { battleItems, buildBattle } from '../../src/battle/setup';
 import type {
   BattleItem,
+  BattleResult,
   Command,
   EngineConfig,
   EngineEnemy,
@@ -176,6 +177,54 @@ describe('BattleEngine v2', () => {
     twoHeroes.submit({ type: 'attack', targetIndex: 0 });
     // Enemy acts first: one target pick (2 living heroes) + one variance draw.
     expect(twoHeroes.rngState()).toBe(advance(seed, 2));
+  });
+
+  it('draws RNG for butler steps exactly per 02 §5.10: tray pick+variance, dust/raise/creak zero', () => {
+    const seed = 73;
+    const galoshes = item('galoshes', { source: 'slot', kind: 'none' });
+    const engine = new BattleEngine({
+      rngState: seed,
+      heroes: [
+        hero('h1', { hp: 500, maxHp: 500, spd: 10, items: [galoshes] }),
+        hero('h2', { hp: 500, maxHp: 500, spd: 9, items: [galoshes] }),
+      ],
+      enemies: [
+        enemy('boss_butler', {
+          hp: 5000,
+          maxHp: 5000,
+          atk: 1,
+          def: 4,
+          spd: 1,
+          boss: true,
+          pattern: 'butler',
+          prayImmune: true,
+          noFlee: true,
+        }),
+      ],
+    });
+    const inert: Command = { type: 'item', itemId: 'galoshes', targetIndex: 0 };
+    const policy = (): Command => inert;
+
+    // Round 1 tray: 2 living heroes -> 1 target pick + 1 variance draw = 2 draws.
+    playRound(engine, policy);
+    expect(engine.bossActIndex).toBe(1);
+    expect(engine.rngState()).toBe(advance(seed, 2));
+    // Round 2 dust: 0 draws.
+    playRound(engine, policy);
+    expect(engine.bossActIndex).toBe(2);
+    expect(engine.rngState()).toBe(advance(seed, 2));
+    // Round 3 raise: 0 draws.
+    playRound(engine, policy);
+    expect(engine.bossActIndex).toBe(3);
+    expect(engine.rngState()).toBe(advance(seed, 2));
+    // Round 4 creak: 0 draws.
+    playRound(engine, policy);
+    expect(engine.bossActIndex).toBe(0);
+    expect(engine.rngState()).toBe(advance(seed, 2));
+    // Round 5 tray: last tray target is excluded, so only 1 eligible target (0 pick draws) + 1 variance.
+    playRound(engine, policy);
+    expect(engine.bossActIndex).toBe(1);
+    expect(engine.rngState()).toBe(advance(seed, 3));
   });
 
   it('prays: damage formula, stun roll, immunity without RNG draw, and kill skips the stun roll', () => {
@@ -490,7 +539,7 @@ describe('BattleEngine v2', () => {
     expect(bossEngine.logTail(1)[0]?.key).toBe('battle.thick_skin');
   });
 
-  it('flash_camera stuns a non-boss enemy for its next turn, does not stack, and fails on bosses', () => {
+  it('flash_camera stuns only ghosts (wet_shadow), has no effect on non-ghosts or bosses, and does not stack', () => {
     const flash = item('flash_camera', { source: 'unique', kind: 'flash' });
     const seed = 59;
     const engine = new BattleEngine({
@@ -507,6 +556,20 @@ describe('BattleEngine v2', () => {
     expect(engine.logTail(1)[0]?.actorId).toBe('wet_shadow');
     expect(engine.combatant('h').hp).toBe(50); // skipped turn dealt no damage
     engine.ack(); // round 2
+
+    // 02 §5.4: non-ghosts (mold_rat, rag_doll, ...) are not stunned; the action is still spent.
+    const nonGhost = new BattleEngine({
+      rngState: seed,
+      heroes: [hero('h', { items: [flash] })],
+      enemies: [enemy('rag_doll', { hp: 100, maxHp: 100, atk: 7, spd: 1, ghost: false, kitWeak: true, prayImmune: true })],
+    });
+    nonGhost.submit({ type: 'item', itemId: 'flash_camera', targetIndex: 0 });
+    expect(nonGhost.rngState()).toBe(seed);
+    expect(nonGhost.combatant('rag_doll').stunned).toBe(false);
+    expect(nonGhost.logTail(1)[0]?.key).toBe('battle.immune');
+    nonGhost.ack(); // hero action is spent; the rag_doll acts normally on its turn
+    expect(nonGhost.status().kind).toBe('anim');
+    expect(nonGhost.combatant('h').hp).toBeLessThan(50);
 
     const bossEngine = new BattleEngine({
       rngState: seed,
@@ -597,32 +660,6 @@ describe('BattleEngine v2', () => {
     const base = createNewGame(db, 90);
     const extended = {
       ...db,
-      monsters: [
-        ...db.monsters,
-        {
-          id: 'wet_shadow',
-          nameKey: 'monster.wet_shadow.name',
-          hp: 12,
-          atk: 5,
-          def: 1,
-          spd: 4,
-          pattern: 'basic' as const,
-          ghost: true,
-        },
-        {
-          id: 'boss_butler',
-          nameKey: 'monster.boss_butler.name',
-          hp: 100,
-          atk: 9,
-          def: 4,
-          spd: 4,
-          boss: true,
-          pattern: 'butler' as const,
-          kitWeak: true,
-          prayImmune: true,
-          noFlee: true,
-        },
-      ],
       encounters: [
         ...db.encounters,
         {
@@ -633,13 +670,6 @@ describe('BattleEngine v2', () => {
           tutorial: true,
           enemies: [{ monsterId: 'wet_shadow', count: 1 }],
         },
-        {
-          id: 'enc_butler',
-          kind: 'boss' as const,
-          rooms: ['z3_dining'],
-          noFlee: true,
-          enemies: [{ monsterId: 'boss_butler', count: 1 }],
-        },
       ],
     };
 
@@ -647,6 +677,8 @@ describe('BattleEngine v2', () => {
     expect(tutorial.encounterId).toBe('enc_tutorial_shadow');
     expect(tutorial.noFlee).toBe(false);
     expect(tutorial.tutorial).toBe(true);
+    expect(tutorial.heroes.map((h) => h.id)).toEqual(['gleb', 'lera', 'sonya']);
+    // n = 3 living heroes: wet_shadow 12/5 stays at full values, DEF/SPD untouched.
     expect(tutorial.enemies[0]).toMatchObject({
       id: 'wet_shadow',
       hp: 12,
@@ -657,24 +689,25 @@ describe('BattleEngine v2', () => {
       ghost: true,
       pattern: 'basic',
     });
-    expect(tutorial.heroes.map((h) => h.id)).toEqual(['lev', 'asya', 'nina']);
+    expect(tutorial.enemies[0]?.boss).toBe(false);
 
     const withDead = {
       ...base,
-      heroes: base.heroes.map((entry) => (entry.id === 'asya' ? { ...entry, alive: false, hp: 0 } : entry)),
+      heroes: base.heroes.map((entry) => (entry.id === 'lera' ? { ...entry, alive: false, hp: 0 } : entry)),
     };
-    const butler = buildBattle(withDead, extended, 'enc_butler');
+    const butler = buildBattle(withDead, db, 'enc_butler');
     expect(butler.encounterId).toBe('enc_butler');
     expect(butler.noFlee).toBe(true);
-    expect(butler.heroes.map((h) => h.id)).toEqual(['lev', 'nina']);
-    // n = 2 living heroes: boss HP ceil(0.70 * 100) = 70, ATK ceil(0.90 * 9) = 9.
+    expect(butler.tutorial).toBeUndefined();
+    expect(butler.heroes.map((h) => h.id)).toEqual(['gleb', 'sonya']);
+    // n = 2 living heroes: fixture boss_butler 60/7 -> HP ceil(0.70 * 60) = 42, ATK ceil(0.90 * 7) = 7.
     expect(butler.enemies[0]).toMatchObject({
       id: 'boss_butler',
       defId: 'boss_butler',
-      hp: 70,
-      maxHp: 70,
-      atk: 9,
-      def: 4,
+      hp: 42,
+      maxHp: 42,
+      atk: 7,
+      def: 2,
       spd: 4,
       boss: true,
       pattern: 'butler',
@@ -689,10 +722,10 @@ describe('BattleEngine v2', () => {
     const base = createNewGame(db, 11);
     const withKit = {
       ...base,
-      storyBag: ['bandage'],
+      storyBag: ['medkit'],
       heroes: base.heroes.map((entry) =>
-        entry.id === 'lev'
-          ? { ...entry, slots: ['medkit', 'camera'] as [string | null, string | null], hp: 20 }
+        entry.id === 'gleb'
+          ? { ...entry, slots: ['medkit', 'galoshes'] as [string | null, string | null], hp: 20 }
           : entry,
       ),
     };
@@ -700,125 +733,247 @@ describe('BattleEngine v2', () => {
       withKit,
       {
         outcome: 'victory',
-        encounterId: 'enc_z2_shadow',
+        encounterId: 'enc_porch_shadow',
         noFlee: false,
         heroes: [
           {
-            id: 'lev',
+            id: 'gleb',
             hp: 35,
             prayer: 2,
             alive: true,
             items: [
-              { id: 'lighter', source: 'unique' },
-              { id: 'camera', source: 'slot' },
+              { id: 'thermal_lamp', source: 'unique' },
+              { id: 'galoshes', source: 'slot' },
             ],
           },
-          { id: 'asya', hp: 60, prayer: 2, alive: true, items: [{ id: 'vacuum', source: 'unique' }] },
+          { id: 'lera', hp: 32, prayer: 4, alive: true, items: [{ id: 'flash_camera', source: 'unique' }] },
           {
-            id: 'nina',
+            id: 'sonya',
             hp: 0,
             prayer: 0,
             alive: false,
-            items: [
-              { id: 'medkit', source: 'unique' },
-              { id: 'lockpick', source: 'slot' },
-            ],
+            items: [{ id: 'lockpicks', source: 'unique' }],
           },
         ],
         log: [],
         rngState: 1234,
-        consumedFromBag: ['bandage'],
+        consumedFromBag: ['medkit'],
       },
       db,
-      { roomId: 'gallery' },
+      { roomId: 'z3_dining' },
     );
     expect(next.rngState).toBe(1234);
     expect(next.storyBag).toEqual([]);
     expect(next.counters.encounter_cooldown).toBe(20);
-    const lev = next.heroes.find((h) => h.id === 'lev');
-    expect(lev).toMatchObject({ hp: 35, prayer: 2, alive: true, uniqueItem: 'lighter', slots: ['camera', null] });
-    expect(next.heroes.find((h) => h.id === 'nina')).toMatchObject({
+    const gleb = next.heroes.find((h) => h.id === 'gleb');
+    expect(gleb).toMatchObject({
+      hp: 35,
+      prayer: 2,
+      alive: true,
+      uniqueItem: 'thermal_lamp',
+      slots: ['galoshes', null],
+    });
+    expect(next.heroes.find((h) => h.id === 'sonya')).toMatchObject({
       alive: false,
       hp: 0,
       uniqueItem: null,
       slots: [null, null],
     });
-    expect(next.flags.hero_nina_dead).toBe(true);
-    expect(next.floorItems.gallery?.map((entry) => entry.itemId).sort()).toEqual(['lockpick', 'medkit']);
-    expect(next.groups.find((g) => g.id === 'group_a')?.members).toEqual(['lev', 'asya']);
+    expect(next.flags.hero_sonya_dead).toBe(true);
+    expect(next.floorItems.z3_dining?.map((entry) => entry.itemId).sort()).toEqual(['lockpicks']);
+    expect(next.groups.find((g) => g.id === 'group_a')?.members).toEqual(['gleb', 'lera']);
   });
 
   it('a fallen kit hero drops restorer_kit and the survivors lose the kit bonus/seams', async () => {
+    const db = await content();
+    const base = createNewGame(db, 11);
+    const next = applyBattleResult(
+      base,
+      {
+        outcome: 'victory',
+        encounterId: 'enc_butler',
+        noFlee: true,
+        heroes: [
+          { id: 'timur', hp: 0, prayer: 0, alive: false, items: [{ id: 'restorer_kit', source: 'unique' }] },
+          { id: 'mark', hp: 28, prayer: 10, alive: true, items: [{ id: 'dictaphone', source: 'unique' }] },
+        ],
+        log: [],
+        rngState: base.rngState,
+        consumedFromBag: [],
+      },
+      db,
+      { roomId: 'z3_dining' },
+    );
+    expect(next.flags.hero_timur_dead).toBe(true);
+    expect(next.floorItems.z3_dining?.map((entry) => entry.itemId)).toContain('restorer_kit');
+    expect(next.groups.find((g) => g.id === 'group_b')?.members).toEqual(['mark']);
+    expect(battleItems(next, db, 'mark').some((entry) => entry.id === 'restorer_kit')).toBe(false);
+
+    const mark = next.heroes.find((entry) => entry.id === 'mark');
+    if (!mark) throw new Error('hero');
+    const seed = 99;
+    const engine = new BattleEngine({
+      rngState: seed,
+      heroes: [
+        {
+          id: 'mark',
+          nameKey: 'hero.mark.name',
+          hp: mark.hp,
+          maxHp: mark.maxHp,
+          atk: mark.atk,
+          def: mark.def,
+          spd: mark.spd,
+          prayer: mark.prayer,
+          items: battleItems(next, db, 'mark'),
+        },
+      ],
+      enemies: [enemy('boss_butler', { hp: 500, maxHp: 500, def: 4, atk: 1, spd: 1, boss: true, kitWeak: true })],
+    });
+    engine.submit({ type: 'attack', targetIndex: 0 });
+    const expected = heroAttackDamage(mark.atk, 4, new Rng(seed), { kitBonus: 0 });
+    expect(engine.combatant('boss_butler').hp).toBe(500 - expected.damage);
+    expect(engine.combatant('boss_butler').seamsUntilRound).toBe(0);
+    expect(engine.logTail(5).some((entry) => entry.key === 'battle.seams_open')).toBe(false);
+  });
+
+  it('Timur death keeps already opened seams; another hero extends them with restorer_kit_spare from storyBag', async () => {
     const db = await content();
     const extended = {
       ...db,
       items: [
         ...db.items,
         {
-          id: 'restorer_kit',
-          nameKey: 'item.restorer_kit.name',
-          descKey: 'item.restorer_kit.desc',
+          id: 'restorer_kit_spare',
+          nameKey: 'item.restorer_kit_spare.name',
+          descKey: 'item.restorer_kit_spare.desc',
           icon: 0,
-          category: 'unique' as const,
+          category: 'spare' as const,
           battleEffect: { type: 'none' as const },
-          passive: { kitWeakBonus: 4, opensSeams: true },
+          passive: { kitWeakBonus: 2, opensSeams: true },
         },
       ],
     };
-    const base = createNewGame(db, 11);
-    const withKit = {
-      ...base,
-      heroes: base.heroes.map((entry) =>
-        entry.id === 'lev' ? { ...entry, uniqueItem: 'restorer_kit' } : entry,
-      ),
-    };
-    const next = applyBattleResult(
-      withKit,
-      {
-        outcome: 'victory',
-        encounterId: 'enc_boss',
-        noFlee: true,
-        heroes: [
-          { id: 'lev', hp: 0, prayer: 0, alive: false, items: [{ id: 'restorer_kit', source: 'unique' }] },
-          { id: 'asya', hp: 60, prayer: 2, alive: true, items: [{ id: 'vacuum', source: 'unique' }] },
-          { id: 'nina', hp: 58, prayer: 5, alive: true, items: [{ id: 'medkit', source: 'unique' }] },
-        ],
-        log: [],
-        rngState: base.rngState,
-        consumedFromBag: [],
-      },
-      extended,
-      { roomId: 'gallery' },
-    );
-    expect(next.flags.hero_lev_dead).toBe(true);
-    expect(next.floorItems.gallery?.map((entry) => entry.itemId)).toContain('restorer_kit');
-    expect(battleItems(next, extended, 'asya').some((entry) => entry.id === 'restorer_kit')).toBe(false);
+    const base = createNewGame(db, 21);
+    const state = { ...base, storyBag: ['restorer_kit_spare'] };
+    expect(battleItems(state, extended, 'gleb').find((entry) => entry.id === 'restorer_kit_spare')).toMatchObject({
+      source: 'bag',
+      passive: { kitWeakBonus: 2, opensSeams: true },
+    });
+    const timur = state.heroes.find((entry) => entry.id === 'timur');
+    const gleb = state.heroes.find((entry) => entry.id === 'gleb');
+    if (!timur || !gleb) throw new Error('hero');
 
-    const asya = next.heroes.find((entry) => entry.id === 'asya');
-    if (!asya) throw new Error('hero');
-    const seed = 99;
+    const seed = 83;
     const engine = new BattleEngine({
       rngState: seed,
       heroes: [
         {
-          id: 'asya',
-          nameKey: 'hero.asya.name',
-          hp: asya.hp,
-          maxHp: asya.maxHp,
-          atk: asya.atk,
-          def: asya.def,
-          spd: asya.spd,
-          prayer: asya.prayer,
-          items: battleItems(next, extended, 'asya'),
+          id: 'timur',
+          nameKey: 'hero.timur.name',
+          hp: timur.hp,
+          maxHp: timur.maxHp,
+          atk: timur.atk,
+          def: timur.def,
+          spd: timur.spd,
+          prayer: timur.prayer,
+          items: battleItems(state, extended, 'timur'),
+        },
+        {
+          id: 'gleb',
+          nameKey: 'hero.gleb.name',
+          hp: gleb.hp,
+          maxHp: gleb.maxHp,
+          atk: gleb.atk,
+          def: gleb.def,
+          spd: gleb.spd,
+          prayer: gleb.prayer,
+          items: battleItems(state, extended, 'gleb'),
         },
       ],
-      enemies: [enemy('boss_butler', { hp: 500, maxHp: 500, def: 4, atk: 1, spd: 1, boss: true, kitWeak: true })],
+      enemies: [
+        enemy('boss_butler', {
+          hp: 1000,
+          maxHp: 1000,
+          atk: 1,
+          def: 4,
+          spd: 1,
+          boss: true,
+          pattern: 'butler',
+          kitWeak: true,
+          prayImmune: true,
+          noFlee: true,
+        }),
+      ],
     });
+    playRound(engine, attackPolicy); // Timur's kit opens seams; Gleb's spare hit does not extend past round 2 yet.
+    expect(engine.round).toBe(2);
+    const boss = engine.combatant('boss_butler');
+    expect(boss.seamsUntilRound).toBe(2);
+    expect(engine.effectiveDef('boss_butler')).toBe(1);
+
+    // Timur dies after the seams are opened: the opened seams are not reset.
+    engine.combatant('timur').alive = false;
+    engine.combatant('timur').hp = 0;
+    expect(boss.seamsUntilRound).toBe(2);
+    expect(engine.effectiveDef('boss_butler')).toBe(1);
+
+    const hpBefore = boss.hp;
+    const seed2 = engine.rngState();
+    const status = engine.status();
+    expect(status.kind).toBe('input');
+    if (status.kind === 'input') expect(status.heroId).toBe('gleb');
     engine.submit({ type: 'attack', targetIndex: 0 });
-    const expected = heroAttackDamage(asya.atk, 4, new Rng(seed), { kitBonus: 0 });
-    expect(engine.combatant('boss_butler').hp).toBe(500 - expected.damage);
-    expect(engine.combatant('boss_butler').seamsUntilRound).toBe(0);
-    expect(engine.logTail(5).some((entry) => entry.key === 'battle.seams_open')).toBe(false);
+    const expected = heroAttackDamage(gleb.atk, 1, new Rng(seed2), { kitBonus: 2 });
+    expect(boss.hp).toBe(hpBefore - expected.damage); // struck against current DEF 1
+    expect(boss.seamsUntilRound).toBe(3); // spare from storyBag extended seams in round 2
+    expect(engine.effectiveDef('boss_butler')).toBe(1);
+    expect(engine.logTail(5).some((entry) => entry.key === 'battle.seams_open')).toBe(true);
+  });
+
+  it('a new battle after GroupWipe starts the boss at full HP/state (no battle state carry-over)', async () => {
+    const db = await content();
+    const base = createNewGame(db, 11);
+    const withGroupB = { ...base, activeGroupId: 'group_b' };
+    const firstConfig = buildBattle(withGroupB, db, 'enc_butler');
+    expect(firstConfig.heroes.map((entry) => entry.id)).toEqual(['timur', 'mark']);
+    // n = 2 living heroes: boss HP ceil(0.70 * 60) = 42, ATK ceil(0.90 * 7) = 7.
+    expect(firstConfig.enemies[0]).toMatchObject({ id: 'boss_butler', hp: 42, maxHp: 42, atk: 7 });
+
+    const engine = new BattleEngine(firstConfig);
+    playRound(engine, attackPolicy); // Timur opens seams and damages the boss.
+    const foughtBoss = engine.combatant('boss_butler');
+    expect(foughtBoss.hp).toBeLessThan(42);
+    expect(foughtBoss.seamsUntilRound).toBeGreaterThan(0);
+
+    const wipeResult: BattleResult = {
+      outcome: 'groupWipe',
+      encounterId: 'enc_butler',
+      noFlee: true,
+      heroes: [
+        { id: 'timur', hp: 0, prayer: 0, alive: false, items: [{ id: 'restorer_kit', source: 'unique' }] },
+        { id: 'mark', hp: 0, prayer: 0, alive: false, items: [{ id: 'dictaphone', source: 'unique' }] },
+      ],
+      log: [],
+      rngState: engine.rngState(),
+      consumedFromBag: [],
+    };
+    const next = applyBattleResult(withGroupB, wipeResult, db, { roomId: 'z3_dining' });
+    expect(next.groups.map((entry) => entry.id)).toEqual(['group_a']);
+    expect(next.activeGroupId).toBe('group_a');
+
+    const secondConfig = buildBattle(next, db, 'enc_butler');
+    expect(secondConfig.heroes.map((entry) => entry.id)).toEqual(['gleb', 'lera', 'sonya']);
+    // n = 3: the boss is rebuilt from MonsterDef at full 60/7/2/4, not from the previous fight.
+    expect(secondConfig.enemies[0]).toMatchObject({ hp: 60, maxHp: 60, atk: 7, def: 2, spd: 4 });
+    const fresh = new BattleEngine(secondConfig);
+    const freshBoss = fresh.combatant('boss_butler');
+    expect(freshBoss.hp).toBe(60);
+    expect(freshBoss.seamsUntilRound).toBe(0);
+    expect(freshBoss.lockDown).toBeUndefined();
+    expect(freshBoss.stunned).toBe(false);
+    expect(freshBoss.dazed).toBe(false);
+    expect(fresh.bossActIndex).toBe(0);
+    expect(fresh.round).toBe(1);
   });
 
   it('applyBattleResult resolves a full group wipe with boss hooks and switches group', async () => {
@@ -841,7 +996,7 @@ describe('BattleEngine v2', () => {
       state,
       {
         outcome: 'groupWipe',
-        encounterId: 'enc_boss',
+        encounterId: 'enc_butler',
         noFlee: true,
         heroes,
         log: [],
@@ -855,12 +1010,12 @@ describe('BattleEngine v2', () => {
     expect(next.activeGroupId).toBe('group_b');
     expect(next.counters.encounter_cooldown).toBe(20);
     expect(next.floorItems.gallery?.map((entry) => entry.itemId).sort()).toEqual(
-      ['lighter', 'medkit', 'vacuum'].sort(),
+      ['flash_camera', 'lockpicks', 'thermal_lamp'].sort(),
     );
     expect(next.floorItems[group.roomId]).toBeUndefined();
-    expect(next.flags.hero_lev_dead).toBe(true);
-    expect(next.flags.hero_asya_dead).toBe(true);
-    expect(next.flags.hero_nina_dead).toBe(true);
+    expect(next.flags.hero_gleb_dead).toBe(true);
+    expect(next.flags.hero_lera_dead).toBe(true);
+    expect(next.flags.hero_sonya_dead).toBe(true);
     expect(onGroupWipe).toHaveBeenCalledWith(
       expect.objectContaining({ groupId: 'group_a', activatedGroupId: 'group_b' }),
     );

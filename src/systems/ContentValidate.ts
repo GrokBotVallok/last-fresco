@@ -171,6 +171,9 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
   ids(content.testSaves, 'test-save');
 
   const itemIds = new Set(content.items.map((item) => item.id));
+  /** Full-version ids reserved by PLAN §2.4: allowed in conditions, absent in prototype content. */
+  const reservedItemIds = new Set(['flash_camera_spare', 'crowbar', 'dictaphone_spare']);
+  const knownItem = (item: string): boolean => itemIds.has(item) || reservedItemIds.has(item);
   const eventIds = new Set(content.events.map((event) => event.id));
   const roomIds = new Set(content.rooms.map((room) => room.id));
   const monsterIds = new Set(content.monsters.map((monster) => monster.id));
@@ -183,11 +186,11 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
   const checkCondition = (condition: Condition, label: string): void => {
     if ('flag' in condition || 'flagNot' in condition || 'groupHasFreeSlot' in condition) return;
     if ('hasItem' in condition) {
-      if (!itemIds.has(condition.hasItem.item)) fail(`${label} condition item ${condition.hasItem.item}`);
+      if (!knownItem(condition.hasItem.item)) fail(`${label} condition item ${condition.hasItem.item}`);
       return;
     }
     if ('groupHasItem' in condition) {
-      if (!itemIds.has(condition.groupHasItem)) fail(`${label} condition item ${condition.groupHasItem}`);
+      if (!knownItem(condition.groupHasItem)) fail(`${label} condition item ${condition.groupHasItem}`);
       return;
     }
     if ('heroAlive' in condition) {
@@ -314,8 +317,8 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
         }
       }
       if ('runEvent' in action && !eventIds.has(action.runEvent.event)) fail(`runEvent ${action.runEvent.event}`);
-      if ('removeItem' in action && !itemIds.has(action.removeItem.item)) fail(`remove item ${action.removeItem.item}`);
-      if ('pickupFloor' in action && action.pickupFloor.item && !itemIds.has(action.pickupFloor.item)) {
+      if ('removeItem' in action && !knownItem(action.removeItem.item)) fail(`remove item ${action.removeItem.item}`);
+      if ('pickupFloor' in action && action.pickupFloor.item && !knownItem(action.pickupFloor.item)) {
         fail(`pickup item ${action.pickupFloor.item}`);
       }
       if ('if' in action) {

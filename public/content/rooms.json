@@ -1,10 +1,366 @@
 [
   {
     "id": "z1_porch",
+    "zone": "Z1",
     "nameKey": "room.z1_porch",
     "map": "maps/z1_porch.tmj",
-    "onEnter": "ev_arrival",
+    "onEnter": "ev_intro_porch",
     "exits": [],
+    "interactables": [
+      {
+        "object": "front_door",
+        "event": "ev_enter_house"
+      }
+    ]
+  },
+  {
+    "id": "z1_vestibule",
+    "zone": "Z1",
+    "nameKey": "room.z1_vestibule",
+    "map": "maps/z1_vestibule.tmj",
+    "onEnter": "ev_intro_vestibule",
+    "savePoint": true,
+    "exits": [
+      {
+        "object": "door_cloak",
+        "to": "z1_cloakroom",
+        "spawn": "from_vestibule"
+      },
+      {
+        "object": "door_corridor",
+        "to": "z2_corridor",
+        "spawn": "from_vestibule",
+        "requires": {
+          "flag": "z1_corridor_open"
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "object": "plan_wall",
+        "event": "ev_plan_wall"
+      },
+      {
+        "object": "fresco_01",
+        "event": "ev_fresco_01"
+      },
+      {
+        "object": "save_z1",
+        "event": "ev_save_z1"
+      },
+      {
+        "object": "equipment_box",
+        "event": "ev_box_equipment"
+      },
+      {
+        "object": "note_01",
+        "event": "ev_note_01"
+      },
+      {
+        "object": "door_corridor",
+        "event": "ev_z1_corridor_door"
+      },
+      {
+        "object": "front_door",
+        "event": "ev_front_door_sealed"
+      }
+    ]
+  },
+  {
+    "id": "z1_cloakroom",
+    "zone": "Z1",
+    "nameKey": "room.z1_cloakroom",
+    "map": "maps/z1_cloakroom.tmj",
+    "onEnter": "ev_cloakroom_first",
+    "encounter": {
+      "chancePercent": 5,
+      "when": [
+        {
+          "flag": "tutorial_shadow_done"
+        }
+      ]
+    },
+    "exits": [
+      {
+        "object": "door_e",
+        "to": "z1_vestibule",
+        "spawn": "from_cloakroom"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "wardrobe",
+        "event": "ev_cloakroom_wardrobe"
+      },
+      {
+        "object": "mirror",
+        "event": "ev_cloakroom_mirror"
+      }
+    ]
+  },
+  {
+    "id": "z2_corridor",
+    "zone": "Z2",
+    "nameKey": "room.z2_corridor",
+    "map": "maps/z2_corridor.tmj",
+    "onEnter": "ev_z2_corridor_first",
+    "exits": [
+      {
+        "object": "door_w",
+        "to": "z1_vestibule",
+        "spawn": "from_corridor"
+      },
+      {
+        "object": "door_kitchen",
+        "to": "z2_kitchen",
+        "spawn": "from_corridor"
+      },
+      {
+        "object": "door_parlor",
+        "to": "z3_parlor",
+        "spawn": "from_corridor",
+        "requires": {
+          "flag": "lock_parlor_open"
+        }
+      },
+      {
+        "object": "door_service",
+        "to": "z2_pantry",
+        "spawn": "from_corridor",
+        "requires": {
+          "flag": "z2_pantry_to_corridor_open"
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "object": "beam",
+        "event": "ev_z2_beam"
+      },
+      {
+        "object": "note_02",
+        "event": "ev_note_02"
+      },
+      {
+        "object": "hook_spare",
+        "event": "ev_z2_hook_spare"
+      },
+      {
+        "object": "door_parlor",
+        "event": "ev_z2_parlor_door"
+      },
+      {
+        "object": "door_service",
+        "event": "ev_z2_pantry_service_door"
+      }
+    ]
+  },
+  {
+    "id": "z2_kitchen",
+    "zone": "Z2",
+    "nameKey": "room.z2_kitchen",
+    "map": "maps/z2_kitchen.tmj",
+    "onEnter": "ev_z2_kitchen_first",
+    "encounter": {
+      "chancePercent": 8
+    },
+    "exits": [
+      {
+        "object": "door_corridor",
+        "to": "z2_corridor",
+        "spawn": "from_kitchen"
+      },
+      {
+        "object": "wall_kitchen",
+        "to": "z2_pantry",
+        "spawn": "from_kitchen",
+        "requires": {
+          "flag": "z2_wall_found"
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "object": "hatch_cellar",
+        "event": "ev_kitchen_hatch"
+      },
+      {
+        "object": "wall_kitchen",
+        "event": "ev_kitchen_wall"
+      }
+    ]
+  },
+  {
+    "id": "z2_pantry",
+    "zone": "Z2",
+    "nameKey": "room.z2_pantry",
+    "map": "maps/z2_pantry.tmj",
+    "onEnter": "ev_z2_pantry_first",
+    "encounter": {
+      "chancePercent": 8
+    },
+    "exits": [
+      {
+        "object": "door_corridor",
+        "to": "z2_corridor",
+        "spawn": "from_pantry",
+        "requires": {
+          "flag": "z2_pantry_to_corridor_open"
+        }
+      },
+      {
+        "object": "door_kitchen",
+        "to": "z2_kitchen",
+        "spawn": "from_pantry",
+        "requires": {
+          "flag": "z2_wall_found"
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "object": "pantry_key",
+        "event": "ev_pantry_key"
+      },
+      {
+        "object": "door_corridor",
+        "event": "ev_pantry_exit"
+      }
+    ]
+  },
+  {
+    "id": "z3_parlor",
+    "zone": "Z3",
+    "nameKey": "room.z3_parlor",
+    "map": "maps/z3_parlor.tmj",
+    "onEnter": "ev_z3_parlor_first",
+    "savePoint": true,
+    "exits": [
+      {
+        "object": "door_w",
+        "to": "z2_corridor",
+        "spawn": "from_parlor"
+      },
+      {
+        "object": "door_dining",
+        "to": "z3_dining",
+        "spawn": "from_parlor"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "fresco_02",
+        "event": "ev_fresco_02"
+      },
+      {
+        "object": "box_restorer_spare",
+        "event": "ev_box_restorer_spare"
+      },
+      {
+        "object": "note_03",
+        "event": "ev_note_03"
+      },
+      {
+        "object": "save_z3",
+        "event": "ev_save_z3"
+      }
+    ]
+  },
+  {
+    "id": "z3_dining",
+    "zone": "Z3",
+    "nameKey": "room.z3_dining",
+    "map": "maps/z3_dining.tmj",
+    "onEnter": "ev_z3_dining_enter",
+    "encounter": {
+      "chancePercent": 10,
+      "when": [
+        {
+          "flagNot": "z3_chandelier_down"
+        }
+      ]
+    },
+    "exits": [
+      {
+        "object": "door_w",
+        "to": "z3_parlor",
+        "spawn": "from_dining"
+      },
+      {
+        "object": "door_e",
+        "to": "z3_east_hall",
+        "spawn": "from_dining",
+        "requires": {
+          "flag": "boss_butler_dead"
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "object": "buffet_knife",
+        "event": "ev_kitchen_knife"
+      },
+      {
+        "object": "chandelier_rope",
+        "event": "ev_chandelier_rope"
+      },
+      {
+        "object": "boss_spawn",
+        "event": "ev_galoshes_pickup"
+      },
+      {
+        "object": "door_e",
+        "event": "ev_z3_to_easthall"
+      }
+    ]
+  },
+  {
+    "id": "z3_east_hall",
+    "zone": "Z3",
+    "nameKey": "room.z3_east_hall",
+    "map": "maps/z3_east_hall.tmj",
+    "onEnter": "ev_z3_easthall_first",
+    "exits": [
+      {
+        "object": "door_w",
+        "to": "z3_dining",
+        "spawn": "from_easthall"
+      },
+      {
+        "object": "door_e",
+        "to": "z4_corridor",
+        "spawn": "from_east_hall",
+        "requires": {
+          "flag": "lock_east_open"
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "object": "service_window",
+        "event": "ev_service_window"
+      },
+      {
+        "object": "door_e",
+        "event": "ev_lock_east"
+      }
+    ]
+  },
+  {
+    "id": "z4_corridor",
+    "nameKey": "room.z4_corridor",
+    "map": "maps/z4_corridor.tmj",
+    "onEnter": "ev_proto_end",
+    "exits": [
+      {
+        "object": "door_w",
+        "to": "z3_east_hall",
+        "spawn": "from_z4",
+        "requires": {
+          "flag": "lock_east_open"
+        }
+      }
+    ],
     "interactables": []
   }
 ]

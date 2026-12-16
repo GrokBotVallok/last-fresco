@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { I18nTree } from '../../src/core/schemas';
 import { TOUCH_ACTIONS, touchLabels } from '../../src/ui/touchControls';
-import { shippedContent } from '../helpers';
 
 describe('touchControls prototype layout', () => {
   it('maps the new action buttons to the prototype keys', () => {
@@ -51,9 +52,9 @@ describe('touchControls prototype layout', () => {
     expect(labels.qte).toBe('Жми');
   });
 
-  it('ships the prototype captions in the current ru.json', async () => {
-    const db = await shippedContent();
-    expect(touchLabels(db.i18n)).toEqual({
+  it('ships the prototype captions in the current ru.json', () => {
+    const tree = JSON.parse(readFileSync(path.resolve('public/i18n/ru.json'), 'utf8')) as I18nTree;
+    expect(touchLabels(tree)).toEqual({
       action: 'Действие',
       party: 'Связка',
       inventory: 'Инвентарь',

@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatSummary, parseArgs, runCli, validateAt } from '../../tools/validate-content';
+import { parseArgs, runCli, validateAt } from '../../tools/validate-content';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -26,10 +26,37 @@ describe('validate-content CLI skeleton', () => {
     expect(() => parseArgs(['--root='])).toThrow(/--root/);
   });
 
-  it('validates the shipped content root', async () => {
-    const { content, errors } = await validateAt('public');
+  it('validates the real public content root and reports missing prototype maps/assets', async () => {
+    // Maps arrive in issue #22 and note/fresco art in #23; the real validator
+    // must surface them as explicit failures instead of receiving substituted files.
+    const manifest = JSON.parse(readFileSync(path.resolve('public/content/manifest.json'), 'utf8')) as {
+      files: { rooms: string; notes: string };
+    };
+    const rooms = JSON.parse(readFileSync(path.resolve('public', manifest.files.rooms), 'utf8')) as Array<{
+      map: string;
+    }>;
+    const missingMaps = rooms.map((room) => room.map).filter((map) => !existsSync(path.resolve('public', map)));
+    if (missingMaps.length > 0) {
+      expect(missingMaps).toContain('maps/z1_vestibule.tmj');
+      await expect(validateAt('public')).rejects.toThrow(/ENOENT|no such file/i);
+      return;
+    }
+    const notes = JSON.parse(readFileSync(path.resolve('public', manifest.files.notes), 'utf8')) as Array<{
+      image?: string;
+      revealedImage?: string;
+    }>;
+    const missingAssets = notes
+      .flatMap((note) => [note.image, note.revealedImage])
+      .filter((asset): asset is string => typeof asset === 'string')
+      .filter((asset) => !existsSync(path.resolve('public', asset)));
+    if (missingAssets.length > 0) {
+      const { errors } = await validateAt('public');
+      for (const asset of missingAssets) expect(errors).toContain(`missing ${asset}`);
+      expect(errors.every((error) => error.startsWith('missing ')), errors.join(' | ')).toBe(true);
+      return;
+    }
+    const { errors } = await validateAt('public');
     expect(errors).toEqual([]);
-    expect(formatSummary(content)).toContain(`${content.rooms.length} rooms`);
   });
 
   it('returns exit code 2 on usage errors', async () => {

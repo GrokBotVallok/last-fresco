@@ -1,7 +1,7 @@
 import type { ContentDB } from '../core/ContentLoader';
 import { Rng } from '../core/Rng';
-import type { Action, EventDef, GameState } from '../core/schemas';
-import { activeGroup, groupMembers, heroById, mapHero } from '../core/state';
+import type { Action, EventDef, GameState, HeroState } from '../core/schemas';
+import { groupMembers, heroById, mapHero } from '../core/state';
 import type { BattleOutcome } from '../battle/types';
 import { conditionsOk } from './Conditions';
 import { clearFlag, setFlag } from './FlagSystem';
@@ -14,7 +14,7 @@ import {
   pickupFloorAction,
   removeOne,
 } from './InventorySystem';
-import { transitionTo } from './MovementSystem';
+import { teleportGroups } from './MovementSystem';
 import { killHero, type PartyHooks } from './PartySystem';
 
 export type { BattleOutcome };
@@ -31,8 +31,14 @@ export interface LongActionSpec {
 
 export type LongActionResult = LongActionOutcome | { result: LongActionOutcome; state?: GameState };
 
+/** Event-level scene options (`EventDef.autoMs`/`skippable`) forwarded to `io.say`. */
+export interface SayOptions {
+  autoMs?: number;
+  skippable?: boolean;
+}
+
 export interface EventIO {
-  say(speaker: string, textKey: string): Promise<void>;
+  say(speaker: string, textKey: string, opts?: SayOptions): Promise<void>;
   qte(spec: { id: string; keys: string[]; windowMs: number }): Promise<boolean>;
   openNote(id: string): Promise<void>;
   openFresco(id: string, revealed: boolean): Promise<void>;
@@ -81,13 +87,43 @@ function hasSecondLivingGroupInRoom(state: GameState, groupId: string): boolean 
   );
 }
 
+/** `say` with a dead hero id is skipped (PLAN §2.6). */
+function isDeadSpeaker(state: GameState, ctx: EventCtx, speaker: string): boolean {
+  if (!ctx.content.heroes.some((hero) => hero.id === speaker)) return false;
+  const hero = state.heroes.find((entry) => entry.id === speaker);
+  return !hero || !hero.alive;
+}
+
+function groupWiped(state: GameState, groupId: string): boolean {
+  return !state.groups.some((entry) => entry.id === groupId);
+}
+
+function sceneOptions(event: EventDef): SayOptions | undefined {
+  if (event.autoMs === undefined && event.skippable === undefined) return undefined;
+  const scene: SayOptions = {};
+  if (event.autoMs !== undefined) scene.autoMs = event.autoMs;
+  if (event.skippable !== undefined) scene.skippable = event.skippable;
+  return scene;
+}
+
+interface ActionOutcome {
+  state: GameState;
+  stopped: boolean;
+}
+
 async function applyDamage(state: GameState, ctx: EventCtx, target: string, amount: number): Promise<GameState> {
   const members = groupMembers(state, ctx.groupId).filter((hero) => hero.alive);
-  const first = members[0];
-  if (!first) return state;
-  let hero = first;
-  if (target === 'randomMember') hero = members[ctx.rng.int(0, members.length - 1)] ?? hero;
-  else if (target !== 'leader' && target !== 'firstAlive') hero = members.find((entry) => entry.id === target) ?? hero;
+  if (members.length === 0) return state;
+  let hero: HeroState | null;
+  if (target === 'randomMember') {
+    hero = members[ctx.rng.int(0, members.length - 1)] ?? null;
+  } else if (target === 'leader' || target === 'firstAlive') {
+    hero = members[0] ?? null;
+  } else {
+    // Named hero target: a dead/absent hero is not silently replaced by the leader.
+    hero = members.find((entry) => entry.id === target) ?? null;
+  }
+  if (!hero) return state;
   const dealt = ctx.god ? 0 : amount;
   const hp = hero.hp - dealt;
   let next = mapHero(state, hero.id, (current) => ({ ...current, hp: Math.max(0, hp) }));
@@ -95,22 +131,42 @@ async function applyDamage(state: GameState, ctx: EventCtx, target: string, amou
   return syncRng(next, ctx.rng);
 }
 
-async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io: EventIO): Promise<GameState> {
+async function runActions(
+  state: GameState,
+  actions: Action[],
+  ctx: EventCtx,
+  io: EventIO,
+  scene?: SayOptions,
+): Promise<ActionOutcome> {
   let current = state;
   const conditionCtx = { groupId: ctx.groupId };
   for (const action of actions) {
     if ('say' in action) {
-      await io.say(action.say.speaker, action.say.text);
+      if (!isDeadSpeaker(current, ctx, action.say.speaker)) {
+        await io.say(action.say.speaker, action.say.text, scene);
+      }
     } else if ('qte' in action) {
       const ok = await io.qte({ id: action.qte.id, keys: action.qte.keys, windowMs: action.qte.windowMs });
-      if (ok && action.qte.onPass) current = await runActions(current, action.qte.onPass, ctx, io);
-      if (!ok && action.qte.onFail) current = await runActions(current, action.qte.onFail, ctx, io);
+      const branch = ok ? action.qte.onPass : action.qte.onFail;
+      if (branch) {
+        const nested = await runActions(current, branch, ctx, io, scene);
+        current = nested.state;
+        if (nested.stopped) return nested;
+      }
     } else if ('if' in action) {
       const branch = conditionsOk(current, action.if.if, conditionCtx) ? action.if.then : action.if.else;
-      if (branch) current = await runActions(current, branch, ctx, io);
+      if (branch) {
+        const nested = await runActions(current, branch, ctx, io, scene);
+        current = nested.state;
+        if (nested.stopped) return nested;
+      }
     } else if ('runEvent' in action) {
       const nested = ctx.content.events.find((entry) => entry.id === action.runEvent.event);
-      if (nested) current = await runEvent(current, nested, ctx, io);
+      if (nested) {
+        const outcome = await runEventInternal(current, nested, ctx, io);
+        current = outcome.state;
+        if (outcome.stopped) return outcome;
+      }
     } else if ('setFlag' in action) {
       current = setFlag(current, action.setFlag, true);
     } else if ('clearFlag' in action) {
@@ -151,9 +207,9 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
           current = addFloorItem(current, roomId, action.giveItem.item, action.giveItem.x ?? group?.x ?? 0, action.giveItem.y ?? group?.y ?? 0);
         }
       } else {
+        // `to: 'slot'`: first living member with a free slot; otherwise nothing is given.
         const granted = grantItem(current, ctx.groupId, action.giveItem.item, ctx.signatureOf);
         if (granted.ok) current = granted.state;
-        else if (group) current = addFloorItem(current, group.roomId, action.giveItem.item, group.x, group.y);
       }
     } else if ('removeItem' in action) {
       const from = action.removeItem.from;
@@ -187,7 +243,7 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
         if (result.picked.length === 0) {
           current = syncRng(current, ctx.rng);
           io.sync(current);
-          return current;
+          return { state: current, stopped: true };
         }
       }
     } else if ('addNote' in action) {
@@ -199,7 +255,7 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
     } else if ('openFresco' in action) {
       await io.openFresco(action.openFresco.id, action.openFresco.revealed);
     } else if ('teleport' in action) {
-      current = transitionTo(current, ctx.content, action.teleport.room, action.teleport.spawn);
+      current = teleportGroups(current, ctx.content, action.teleport, ctx.groupId);
     } else if ('startBattle' in action) {
       const encounter = ctx.content.encounters.find((entry) => entry.id === action.startBattle.encounter);
       if (!encounter) throw new Error(`encounter:${action.startBattle.encounter}`);
@@ -209,13 +265,15 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
       current = fought.state;
       ctx.rng = Rng.fromState(current.rngState);
       io.sync(current);
-      if (fought.outcome !== 'victory') return current;
+      if (fought.outcome !== 'victory') return { state: current, stopped: true };
     } else if ('autosave' in action) {
       current = syncRng(current, ctx.rng);
       await io.autosave(current);
     } else if ('ending' in action) {
       current = syncRng(current, ctx.rng);
+      io.sync(current);
       await io.ending(current);
+      return { state: current, stopped: true };
     } else if ('longAction' in action) {
       const spec: LongActionSpec = { ...action.longAction };
       if (
@@ -226,19 +284,22 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
         spec.durationMs = spec.fastDurationMs;
       }
       const raw = io.longAction ? await io.longAction(spec, current) : undefined;
-      if (raw && typeof raw === 'object' && 'state' in raw && raw.state) current = raw.state;
+      if (raw && typeof raw === 'object' && 'state' in raw && raw.state) {
+        current = raw.state;
+        ctx.rng = Rng.fromState(current.rngState);
+      }
       const outcome: LongActionOutcome =
         typeof raw === 'string' ? raw : raw && typeof raw === 'object' && 'result' in raw ? raw.result : 'done';
       if (outcome !== 'done') {
         current = syncRng(current, ctx.rng);
         io.sync(current);
-        return current;
+        return { state: current, stopped: true };
       }
     } else if ('prototypeEnd' in action) {
       current = syncRng(current, ctx.rng);
       io.sync(current);
       if (io.prototypeEnd) await io.prototypeEnd(current);
-      return current;
+      return { state: current, stopped: true };
     } else if ('openMap' in action) {
       if (io.openMap) await io.openMap();
     } else if ('openSave' in action) {
@@ -248,18 +309,27 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
     }
     current = syncRng(current, ctx.rng);
     io.sync(current);
-    if (!current.groups.some((entry) => entry.id === ctx.groupId)) return current;
-    if (!activeGroup(current) && current.groups.length === 0) return current;
+    // GroupWipe of the acting group stops the event immediately.
+    if (groupWiped(current, ctx.groupId)) return { state: current, stopped: true };
   }
-  return syncRng(current, ctx.rng);
+  return { state: syncRng(current, ctx.rng), stopped: false };
+}
+
+async function runEventInternal(
+  state: GameState,
+  event: EventDef,
+  ctx: EventCtx,
+  io: EventIO,
+): Promise<ActionOutcome> {
+  const group = state.groups.find((entry) => entry.id === ctx.groupId);
+  if (!group) return { state, stopped: true };
+  const actions = branchActions(state, event, ctx);
+  if (!actions || actions.length === 0) return { state, stopped: false };
+  return runActions(state, actions, ctx, io, sceneOptions(event));
 }
 
 export async function runEvent(state: GameState, event: EventDef, ctx: EventCtx, io: EventIO): Promise<GameState> {
-  const group = state.groups.find((entry) => entry.id === ctx.groupId);
-  if (!group) return state;
-  const actions = branchActions(state, event, ctx);
-  if (!actions || actions.length === 0) return state;
-  return runActions(state, actions, ctx, io);
+  return (await runEventInternal(state, event, ctx, io)).state;
 }
 
 export function eventById(content: ContentDB, id: string): EventDef {

@@ -119,6 +119,10 @@ describe('Session owns GameState', () => {
     const { session } = await makeSession();
     try {
       session.newGame(5);
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, intro_vestibule_seen: true },
+      });
       if (session.state.groups.length > 1) {
         const first = session.state.activeGroupId;
         session.cycleGroup();

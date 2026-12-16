@@ -1,69 +1,373 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { GameState } from '../../src/core/schemas';
 import { activeGroup, heroById } from '../../src/core/state';
 import { createNewGame } from '../../src/systems/GameFactory';
-import { killHero, mergeGroups, splitGroup, switchGroup } from '../../src/systems/PartySystem';
+import {
+  assertPartyInvariants,
+  groupWipe,
+  killHero,
+  mergeGroups,
+  onBecomeActive,
+  regroupAt,
+  splitGroup,
+  switchGroup,
+  transferHero,
+  validatePartyInvariants,
+} from '../../src/systems/PartySystem';
 import { content } from '../helpers';
 
+async function newGame(seed = 3): Promise<GameState> {
+  const db = await content();
+  return createNewGame(db, seed);
+}
+
+function withFlag(state: GameState, flag: string): GameState {
+  return { ...state, flags: { ...state.flags, [flag]: true } };
+}
+
+function withoutGroup(state: GameState, groupId: string): GameState {
+  let next = state;
+  const group = state.groups.find((entry) => entry.id === groupId);
+  for (const id of group?.members ?? []) next = killHero(next, id);
+  return next;
+}
+
 describe('PartySystem', () => {
-  it('starts as two groups of at most three', async () => {
-    const db = await content();
-    const state = createNewGame(db, 3);
-    expect(state.groups.map((group) => group.members.length).sort()).toEqual([2, 3]);
-    expect(state.groups.every((group) => group.members.length <= 3 && group.members.length >= 1)).toBe(true);
-    expect(activeGroup(state)?.id).toBe('group_a');
+  it('starts with canonical group_a/group_b ids and satisfies invariants', async () => {
+    const state = await newGame();
+    expect(state.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
+    expect(state.activeGroupId).toBe('group_a');
+    expect(state.groups.every((group) => group.id === 'group_a' || group.id === 'group_b')).toBe(true);
+    expect(state.groups.some((group) => /^g\d+$/.test(group.id))).toBe(false);
+    expect(validatePartyInvariants(state)).toEqual([]);
+    expect(() => assertPartyInvariants(state)).not.toThrow();
   });
 
-  it('splits, merges, and refuses a fourth member', async () => {
-    const db = await content();
-    let state = createNewGame(db, 3);
-    const split = splitGroup(state, 'group_a', ['nina']);
+  it('switches groups only after intro_vestibule_seen and with two living groups', async () => {
+    const state = await newGame();
+    const gated = switchGroup(state, 'group_b');
+    expect(gated.ok).toBe(false);
+    if (!gated.ok) expect(gated.error).toBe('party.no_second');
+
+    const missing = switchGroup(state, 'group_c');
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error).toBe('party.missing');
+
+    const opened = withFlag(state, 'intro_vestibule_seen');
+    const switched = switchGroup(opened, 'group_b');
+    expect(switched.ok).toBe(true);
+    if (!switched.ok) return;
+    expect(switched.state.activeGroupId).toBe('group_b');
+
+    let alone = await newGame();
+    alone = killHero(alone, 'lev');
+    alone = killHero(alone, 'asya');
+    alone = killHero(alone, 'nina');
+    alone = withFlag(alone, 'intro_vestibule_seen');
+    const refused = switchGroup(alone, 'group_b');
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error).toBe('party.no_second');
+  });
+
+  it('transfers a hero inside the same room without moving groups or changing the active group', async () => {
+    const state = withFlag(await newGame(), 'intro_vestibule_seen');
+    const from = state.groups.find((group) => group.id === 'group_a');
+    const to = state.groups.find((group) => group.id === 'group_b');
+    if (!from || !to) throw new Error('groups');
+
+    const moved = transferHero(state, 'nina', 'group_a', 'group_b');
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(moved.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
+    expect(moved.state.groups.find((group) => group.id === 'group_b')?.members).toEqual([
+      'gleb',
+      'mira',
+      'nina',
+    ]);
+    expect(heroById(moved.state, 'nina').groupId).toBe('group_b');
+    expect(moved.state.activeGroupId).toBe('group_a');
+    expect(moved.state.groups.find((group) => group.id === 'group_a')).toMatchObject({
+      roomId: from.roomId,
+      x: from.x,
+      y: from.y,
+      dir: from.dir,
+    });
+    expect(moved.state.groups.find((group) => group.id === 'group_b')).toMatchObject({
+      roomId: to.roomId,
+      x: to.x,
+      y: to.y,
+      dir: to.dir,
+    });
+    expect(validatePartyInvariants(moved.state)).toEqual([]);
+  });
+
+  it('refuses invalid transfers: full target, last member, different room, wrong group', async () => {
+    const state = withFlag(await newGame(), 'intro_vestibule_seen');
+
+    const full = transferHero(state, 'nina', 'group_a', 'group_b');
+    if (!full.ok) throw new Error('unexpected');
+    const max = transferHero(full.state, 'asya', 'group_a', 'group_b');
+    expect(max.ok).toBe(false);
+    if (!max.ok) expect(max.error).toBe('party.max');
+
+    const one = killHero(state, 'mira');
+    const last = transferHero(one, 'gleb', 'group_b', 'group_a');
+    expect(last.ok).toBe(false);
+    if (!last.ok) expect(last.error).toBe('party.keep_one');
+
+    const remote = {
+      ...state,
+      groups: state.groups.map((group) =>
+        group.id === 'group_b' ? { ...group, roomId: 'corridor' } : group,
+      ),
+    };
+    const different = transferHero(remote, 'nina', 'group_a', 'group_b');
+    expect(different.ok).toBe(false);
+    if (!different.ok) expect(different.error).toBe('party.different_room');
+
+    expect(transferHero(state, 'nina', 'group_a', 'group_a').ok).toBe(false);
+    expect(transferHero(state, 'gleb', 'group_a', 'group_b').ok).toBe(false);
+    expect(transferHero(state, 'nope', 'group_a', 'group_b').ok).toBe(false);
+  });
+
+  it('splits only a single living group, assigning the free canonical id and leaving the active group unchanged', async () => {
+    const two = withFlag(await newGame(), 'intro_vestibule_seen');
+    const refused = splitGroup(two, 'group_a', ['nina']);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error).toBe('party.now');
+
+    const alone = withoutGroup(two, 'group_b');
+    const split = splitGroup(alone, 'group_a', ['nina']);
     expect(split.ok).toBe(true);
     if (!split.ok) return;
-    state = split.state;
-    expect(state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
-    const created = state.groups.find((group) => group.members.includes('nina'));
+    const created = split.state.groups.find((group) => group.id === 'group_b');
     expect(created?.members).toEqual(['nina']);
-    expect(splitGroup(state, 'group_a', ['lev', 'asya']).ok).toBe(false);
-    expect(splitGroup(state, 'group_a', []).ok).toBe(false);
-    const merged = mergeGroups(state, 'group_b', created?.id ?? '');
-    expect(merged.ok).toBe(true);
-    if (!merged.ok) return;
-    state = merged.state;
-    expect(state.groups.find((group) => group.id === 'group_b')?.members.length).toBe(3);
+    expect(created).toMatchObject({
+      roomId: alone.groups[0]?.roomId,
+      x: alone.groups[0]?.x,
+      y: alone.groups[0]?.y,
+      dir: alone.groups[0]?.dir,
+    });
+    expect(split.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
+    expect(heroById(split.state, 'nina').groupId).toBe('group_b');
+    expect(split.state.activeGroupId).toBe('group_a');
+    expect(validatePartyInvariants(split.state)).toEqual([]);
+
+    const aloneB = withoutGroup(two, 'group_a');
+    const splitB = splitGroup(aloneB, 'group_b', ['mira']);
+    expect(splitB.ok).toBe(true);
+    if (!splitB.ok) return;
+    expect(splitB.state.groups.map((group) => group.id).sort()).toEqual(['group_a', 'group_b']);
+    expect(splitB.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['mira']);
+    expect(splitB.state.activeGroupId).toBe('group_b');
+    expect(validatePartyInvariants(splitB.state)).toEqual([]);
+
+    expect(splitGroup(alone, 'group_a', []).ok).toBe(false);
+    const all = splitGroup(alone, 'group_a', ['lev', 'asya', 'nina']);
+    expect(all.ok).toBe(false);
+    if (!all.ok) expect(all.error).toBe('party.keep_one');
+    expect(splitGroup(alone, 'group_a', ['lev', 'lev']).ok).toBe(false);
+    expect(splitGroup(alone, 'group_a', ['gleb']).ok).toBe(false);
+  });
+
+  it('merges only after intro, in the same room, within three heroes, always into the active group', async () => {
+    const base = await newGame();
+    const beforeIntro = mergeGroups(base, 'group_a', 'group_b');
+    expect(beforeIntro.ok).toBe(false);
+    if (!beforeIntro.ok) expect(beforeIntro.error).toBe('party.now');
+
+    const state = withFlag(base, 'intro_vestibule_seen');
+    const inBattle = mergeGroups(state, 'group_a', 'group_b', 'battle');
+    expect(inBattle.ok).toBe(false);
+    if (!inBattle.ok) expect(inBattle.error).toBe('party.now');
+
     const tooBig = mergeGroups(state, 'group_a', 'group_b');
     expect(tooBig.ok).toBe(false);
-    if (tooBig.ok) return;
-    expect(tooBig.error).toBe('party.max');
+    if (!tooBig.ok) expect(tooBig.error).toBe('party.max');
+
+    // Move nina to group_b, kill gleb/mira, make group_b active: then merge
+    // with swapped keep/absorb ids — the result must stay in active group_b.
+    const moved = transferHero(state, 'nina', 'group_a', 'group_b');
+    if (!moved.ok) throw new Error('transfer');
+    let prepared = killHero(moved.state, 'gleb');
+    prepared = killHero(prepared, 'mira');
+    const switched = switchGroup(prepared, 'group_b');
+    if (!switched.ok) throw new Error('switch');
+    const beforeB = switched.state.groups.find((group) => group.id === 'group_b');
+    const merged = mergeGroups(switched.state, 'group_a', 'group_b');
+    expect(merged.ok).toBe(true);
+    if (!merged.ok) return;
+    expect(merged.state.groups.map((group) => group.id)).toEqual(['group_b']);
+    expect(merged.state.groups[0]?.members).toEqual(['nina', 'lev', 'asya']);
+    expect(merged.state.groups[0]).toMatchObject({
+      roomId: beforeB?.roomId,
+      x: beforeB?.x,
+      y: beforeB?.y,
+      dir: beforeB?.dir,
+    });
+    expect(merged.state.activeGroupId).toBe('group_b');
+    expect(heroById(merged.state, 'lev').groupId).toBe('group_b');
+    expect(heroById(merged.state, 'asya').groupId).toBe('group_b');
+    expect(validatePartyInvariants(merged.state)).toEqual([]);
   });
 
-  it('refuses to merge groups that are in different rooms', async () => {
-    const db = await content();
-    let state = createNewGame(db, 3);
+  it('refuses merges from different rooms and when both groups in same room with keep active', async () => {
+    const state = withFlag(await newGame(), 'intro_vestibule_seen');
+    const remote: GameState = {
+      ...state,
+      groups: state.groups.map((group) =>
+        group.id === 'group_b' ? { ...group, roomId: 'corridor' } : group,
+      ),
+    };
+    const different = mergeGroups(remote, 'group_a', 'group_b');
+    expect(different.ok).toBe(false);
+    if (!different.ok) expect(different.error).toBe('party.different_room');
+
+    let small = killHero(state, 'asya');
+    small = killHero(small, 'nina');
+    const beforeA = small.groups.find((group) => group.id === 'group_a');
+    const merged = mergeGroups(small, 'group_a', 'group_b');
+    expect(merged.ok).toBe(true);
+    if (!merged.ok) return;
+    expect(merged.state.groups).toHaveLength(1);
+    expect(merged.state.groups[0]).toMatchObject({
+      id: 'group_a',
+      roomId: beforeA?.roomId,
+      x: beforeA?.x,
+      y: beforeA?.y,
+      dir: beforeA?.dir,
+    });
+    expect(merged.state.groups[0]?.members).toEqual(['lev', 'gleb', 'mira']);
+    expect(merged.state.activeGroupId).toBe('group_a');
+    for (const id of ['lev', 'gleb', 'mira']) expect(heroById(merged.state, id).groupId).toBe('group_a');
+    expect(validatePartyInvariants(merged.state)).toEqual([]);
+  });
+
+  it('killHero sets hero_<id>_dead, drops tools (not *_spare) on the group tile, and keeps the story bag', async () => {
+    let state = await newGame();
     state = {
       ...state,
-      groups: state.groups.map((group) => (group.id === 'group_b' ? { ...group, roomId: 'corridor' } : group)),
+      storyBag: ['key_parlor'],
+      heroes: state.heroes.map((hero) =>
+        hero.id === 'lev'
+          ? { ...hero, slots: ['thermal_lamp_spare', 'medkit'] }
+          : hero,
+      ),
     };
-    const merged = mergeGroups(state, 'group_a', 'group_b');
-    expect(merged.ok).toBe(false);
-    if (merged.ok) return;
-    expect(merged.error).toBe('party.different_room');
-  });
-
-  it('drops a dead hero tools on the room floor and leaves the group', async () => {
-    const db = await content();
-    let state = createNewGame(db, 3);
     const group = activeGroup(state);
     if (!group) throw new Error('group');
     state = killHero(state, 'lev');
     const lev = heroById(state, 'lev');
     expect(lev.alive).toBe(false);
+    expect(lev.hp).toBe(0);
     expect(lev.uniqueItem).toBeNull();
-    expect(state.floorItems.hall).toContainEqual({ itemId: 'lighter', x: group.x, y: group.y });
-    expect(state.groups.find((entry) => entry.id === 'group_a')?.members.includes('lev')).toBe(false);
+    expect(lev.slots).toEqual([null, null]);
+    expect(lev.groupId).toBe('');
+    expect(state.flags.hero_lev_dead).toBe(true);
+    expect(state.storyBag).toEqual(['key_parlor']);
+    expect(state.floorItems[group.roomId]).toEqual(
+      expect.arrayContaining([
+        { itemId: 'lighter', x: group.x, y: group.y },
+        { itemId: 'medkit', x: group.x, y: group.y },
+      ]),
+    );
+    expect(state.floorItems[group.roomId]?.some((item) => item.itemId === 'thermal_lamp_spare')).toBe(false);
+    expect(state.groups.find((entry) => entry.id === 'group_a')?.members).toEqual(['asya', 'nina']);
+    expect(state.activeGroupId).toBe('group_a');
+    expect(validatePartyInvariants(state)).toEqual([]);
+  });
+
+  it('removes an emptied group, switches active and fires onBecomeActive, and leaves no groups when everyone is dead', async () => {
+    let state = await newGame();
+    const onBecomeActiveHook = vi.fn();
+    const onGroupWipeHook = vi.fn();
+    state = killHero(state, 'lev', { hooks: { onBecomeActive: onBecomeActiveHook, onGroupWipe: onGroupWipeHook } });
     state = killHero(state, 'asya');
-    state = killHero(state, 'nina');
-    expect(state.groups.some((entry) => entry.id === 'group_a')).toBe(false);
+    expect(onBecomeActiveHook).not.toHaveBeenCalled();
+    state = killHero(state, 'nina', { hooks: { onBecomeActive: onBecomeActiveHook, onGroupWipe: onGroupWipeHook } });
+    expect(state.groups.map((group) => group.id)).toEqual(['group_b']);
     expect(state.activeGroupId).toBe('group_b');
-    expect(switchGroup(state, 'group_b').ok).toBe(true);
+    expect(onGroupWipeHook).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_a', activatedGroupId: 'group_b' }),
+    );
+    expect(onBecomeActiveHook).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_b', previousGroupId: 'group_a' }),
+    );
+    expect(state.counters.encounter_cooldown).toBe(20);
+    expect(validatePartyInvariants(state)).toEqual([]);
+
+    state = killHero(state, 'gleb');
+    state = killHero(state, 'mira');
+    expect(state.groups).toEqual([]);
+    expect(state.activeGroupId).toBe('');
+    expect(state.heroes.every((hero) => !hero.alive)).toBe(true);
+    for (const id of ['lev', 'asya', 'nina', 'gleb', 'mira']) {
+      expect(state.flags[`hero_${id}_dead`]).toBe(true);
+    }
+    expect(validatePartyInvariants(state)).toEqual([]);
+  });
+
+  it('groupWipe kills the whole group, switches active, resets cooldown and handles the last group', async () => {
+    let state = await newGame();
+    const room = state.groups.find((group) => group.id === 'group_a')?.roomId;
+    state = groupWipe(state, 'group_a');
+    expect(state.groups.map((group) => group.id)).toEqual(['group_b']);
+    expect(state.activeGroupId).toBe('group_b');
+    expect(state.counters.encounter_cooldown).toBe(20);
+    for (const id of ['lev', 'asya', 'nina']) {
+      expect(heroById(state, id).alive).toBe(false);
+      expect(state.flags[`hero_${id}_dead`]).toBe(true);
+    }
+    expect(state.floorItems[room ?? '']?.map((item) => item.itemId).sort()).toEqual(
+      ['lighter', 'medkit', 'vacuum'].sort(),
+    );
+    expect(validatePartyInvariants(state)).toEqual([]);
+
+    const last = groupWipe(state, 'group_b');
+    expect(last.groups).toEqual([]);
+    expect(last.activeGroupId).toBe('');
+    expect(last.heroes.every((hero) => !hero.alive)).toBe(true);
+    expect(validatePartyInvariants(last)).toEqual([]);
+  });
+
+  it('onBecomeActive reports the active group room and normalizes a stale active id', async () => {
+    const state = withFlag(await newGame(), 'intro_vestibule_seen');
+    const switched = switchGroup(state, 'group_b');
+    if (!switched.ok) throw new Error('switch');
+    const info = onBecomeActive(switched.state, 'group_a');
+    expect(info.groupId).toBe('group_b');
+    expect(info.roomId).toBe(activeGroup(switched.state)?.roomId);
+    expect(info.becameActive).toBe(true);
+
+    const stale = { ...switched.state, activeGroupId: 'group_missing' };
+    const normalized = onBecomeActive(stale);
+    expect(normalized.groupId).toBe('group_a');
+    expect(normalized.state.activeGroupId).toBe('group_a');
+  });
+
+  it('regroupAt uses canonical ids and clears dead heroes', async () => {
+    let state = await newGame();
+    state = killHero(state, 'lev');
+    state = regroupAt(state, 'gallery', { x: 2, y: 3 });
+    expect(state.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
+    expect(state.activeGroupId).toBe('group_a');
+    expect(state.groups.every((group) => group.roomId === 'gallery' && group.x === 2 && group.y === 3)).toBe(true);
+    expect(heroById(state, 'lev').groupId).toBe('');
+    expect(validatePartyInvariants(state)).toEqual([]);
+  });
+
+  it('validatePartyInvariants detects legacy/empty/dead-group states', async () => {
+    const state = await newGame();
+    const broken: GameState = {
+      ...state,
+      groups: [
+        { ...state.groups[0]!, id: 'g1' },
+        { ...state.groups[1]!, members: [] as unknown as string[] },
+      ],
+      activeGroupId: 'g1',
+    };
+    const errors = validatePartyInvariants(broken);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some((error) => error.includes('non-canonical group id'))).toBe(true);
   });
 });

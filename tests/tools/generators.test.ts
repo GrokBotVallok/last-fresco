@@ -124,11 +124,13 @@ describe('generator entry points', () => {
     expect(listFiles(out)).toEqual([]);
   });
 
-  it('keeps the legacy map spec and Tiled output contract', () => {
+  it('keeps the legacy map spec with explicit 30x14 dimensions and Tiled output contract', () => {
     const out = tempDir('maps-legacy');
     const src = tempDir('maps-legacy-src');
     writeSource(src, {
       id: 'legacy_fixture',
+      width: 30,
+      height: 14,
       floor: '.',
       seed: 2,
       doors: [{ x: 7, y: 2, ch: 'd' }],
@@ -141,9 +143,9 @@ describe('generator entry points', () => {
     const result = runTool('build-maps.mjs', ['--src', src, '--out', out]);
     expect(result.status).toBe(0);
     const map = JSON.parse(readFileSync(path.join(out, 'maps/legacy_fixture.tmj'), 'utf8'));
-    expect(map.width).toBe(24);
-    expect(map.height).toBe(16);
-    expect(map.layers[0].data).toHaveLength(24 * 16);
+    expect(map.width).toBe(30);
+    expect(map.height).toBe(14);
+    expect(map.layers[0].data).toHaveLength(30 * 14);
     expect(map.tilesets[0]).toMatchObject({
       firstgid: 1,
       name: 'mansion',
@@ -172,6 +174,20 @@ describe('generator entry points', () => {
       'layers',
       'tilesets',
     ]);
+  });
+
+  it('rejects the legacy map spec without explicit width and height', () => {
+    const out = tempDir('maps-legacy-no-size');
+    const src = tempDir('maps-legacy-no-size-src');
+    writeSource(src, {
+      id: 'legacy_no_size',
+      floor: '.',
+      objects: [{ name: 'party', type: 'spawn', x: 2, y: 2 }],
+    });
+    const result = runTool('build-maps.mjs', ['--src', src, '--out', out]);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('legacy_no_size requires explicit positive integer width and height');
+    expect(listFiles(out)).toEqual([]);
   });
 
   it('accepts a door exit in a wall and separated spawn areas when the source allows it', () => {

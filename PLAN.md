@@ -33,18 +33,18 @@
 ### 0.2. Статус реализации (на 16.12.2026)
 
 **Влито в `main` (W1 и часть W2; Issues):**
-- **W1:** #1 (стек/CLI), #2 (core-каркас), #6 (`schemas.ts`: `GameState` v2 и контракты, `systems/Conditions.ts`), #8 (`SaveSystem` v2), #9 (`GameFactory`).
+- **W1:** #1 (стек/CLI), #2 (core-каркас), #5 (константы карт 30×14, `MAP_OX=0`, реэкспорт геометрии в `ui/theme.ts`, удаление старых карт 24×16), #6 (`schemas.ts`: `GameState` v2 и контракты, `systems/Conditions.ts`), #8 (`SaveSystem` v2), #9 (`GameFactory`).
 - **Смежные/подготовительные:** #7 (разделение генераторов: `tools/build-maps.mjs` + `tools/gen-assets.mjs` + `tools/lib/{maps,image,hash,audio}.mjs`, подготовка W4), #13 (`EncounterSystem` v2, часть W2), #3 (UI-каркас и `Session`, каркас W6), баг-фиксы #25, #26.
 
-**Осталось (открытые Issues: #4, #5, #10–#12, #14–#24):**
-- остаток W1/контрактов — #4, #5 (в т. ч. перевод `constants.ts`, см. ниже);
+**Осталось (открытые Issues: #4, #10–#12, #14–#24):**
+- остаток W1/контрактов — #4;
 - системы исследования W2 (кроме `EncounterSystem`), бой W3, контент и карты W4, валидатор W5, сцены/UI W6, интеграция/тесты/документация W7. Точная привязка номеров Issues к пунктам — по формулировкам самих Issues; покрытие волн зафиксировано в §7.
 
 **W1 закрыта не полностью — явные остатки:**
-- `src/core/constants.ts` всё ещё содержит старые значения (`MAP_W=24`, `MAP_H=16`, `SCREEN_H=320`, `MAP_OX=48`); `src/ui/theme.ts` дублирует `SCREEN_H=320`, `HUD_Y=256`. Целевые 480×270 / 30×14 / `HUD_Y=224` / `MAP_OX=0` — это **контракт §2.1**, а не текущее состояние; перевод констант разнесён по открытым **#5** (значения `core/constants.ts`), **#18** и **#19** (раскладка HUD/сцен и карт 30×14). Ни #6, ни #8, ни #9 его не закрывают.
+- `src/core/constants.ts`: карты переведены на `MAP_W=30`, `MAP_H=14`, `MAP_OX/MAP_OY=0` (**#5 закрыт**), `src/ui/theme.ts` больше не дублирует геометрию (реэкспорт из `core/constants.ts`). В `constants.ts` ещё остаются `SCREEN_H=320` и `HUD_Y=256` (`HUD_H=64`): перевод на 480×270 / `HUD_Y=224` / HUD 46 px и раскладка HUD/сцен — открытые **#18**, **#19**.
 - `src/systems/PrototypeSpec.ts` не создан; закреплён за **W5** (см. §1.2, §4.1, §7 W5). До W5 канонические списки проверяются существующим `ContentValidate` и тестами.
 - `PlanSchema` и загрузка `content/plan.json` в `ContentLoader` отсутствуют: файл `public/content/plan.json` — W4, `PlanSchema` + `ContentLoader.plan` + проверки — W5.
-- Текущие `public/content/*` и `public/maps/*` — всё ещё старый вертикальный срез (5 комнат 24×16), подлежит замене в W4.
+- `public/maps/*` переведены на 10 карт прототипа 30×14 (#22), старые карты 24×16 удалены (#5); `public/content/*` — контент прототипа Z1–Z3, остатки контента/плана — по W4/W5.
 
 ---
 
@@ -90,7 +90,7 @@ content-src/               # NEW: исходники для генерации (
   map-legend.md
 src/
   core/
-    constants.ts           # ЦЕЛЬ: SCREEN_W=480, SCREEN_H=270, TILE=16, MAP_W=30, MAP_H=14, MAP_OX=0, MAP_OY=0, HUD_Y=224; СЕЙЧАС ещё 24×16/320/MAP_OX=48 — перевод закрывают #5, #18, #19 (см. §0.2, §2.1)
+    constants.ts           # СДЕЛАНО (#5): TILE=16, MAP_W=30, MAP_H=14, MAP_OX=0, MAP_OY=0; остаётся переход на SCREEN_H=270/HUD_Y=224 — открытые #18, #19 (см. §0.2, §2.1)
     schemas.ts             # GameState v2, Action, Condition, Item/Monster/Encounter/Room/Note/Manifest; PlanSchema — W5 (остаток W1)
     ContentLoader.ts       # + plan.json (W5), новые поля; ContentDB.plan
     state.ts               # хелперы состояния (storyBag/floorItems/counters)
@@ -158,7 +158,7 @@ PLAN.md (корень репозитория)
 
 `src/ui/theme.ts` перестаёт дублировать `SCREEN_W/H/HUD_Y` — импортирует из `core/constants.ts`.
 
-> **Статус констант (на 16.12.2026):** таблица выше — целевой контракт. В коде `src/core/constants.ts` ещё старые `MAP_W=24`, `MAP_H=16`, `SCREEN_H=320`, `MAP_OX=48`, а `ui/theme.ts` дублирует `SCREEN_H=320`/`HUD_Y=256`. Перевод констант на 480×270 / 30×14 / `HUD_Y=224` / `MAP_OX=0` и снятие дублей закрываются открытыми **#5** (значения `core/constants.ts`), **#18** и **#19** (раскладка HUD/сцен и карт 30×14), а не закрытыми #6/#8/#9. До закрытия #5/#18/#19 сцены и тесты используют старые значения.
+> **Статус констант (на 16.12.2026):** `TILE=16`, `MAP_W/MAP_H=30×14`, `MAP_OX/MAP_OY=0` и реэкспорт геометрии в `ui/theme.ts` из `core/constants.ts` сделаны (**#5 закрыт**). В `core/constants.ts` ещё остаются `SCREEN_H=320` и `HUD_Y=256` (`HUD_H=64`): перевод на 480×270 / `HUD_Y=224` / HUD 46 px и раскладка сцен/карт — открытые **#18** и **#19**.
 
 ### 2.2. `GameState` v2
 
@@ -730,16 +730,16 @@ npm.cmd exec -- tsx tools/validate-content.ts --mode prototype
 Зависимости: `W1 → W2 → W3` и `W1 → W4`; `W2–W4 → W5`; `W5 → W6`; `W6 → W7`. Волны можно вести параллельно там, где нет общих файлов; контент (W4) — после стабилизации контрактов W1–W3.
 
 ### Волна W1 — Контракты, состояние v2, константы и сохранение
-**Статус (16.12.2026):** закрыта частично — влиты #1, #2, #6, #8, #9 (см. §0.2). Открыты #4, #5; контрактные хвосты (`PrototypeSpec.ts`, `PlanSchema` + загрузка `plan.json`) перенесены в W5.
+**Статус (16.12.2026):** закрыта частично — влиты #1, #2, #5, #6, #8, #9 (см. §0.2). Открыт #4; контрактные хвосты (`PrototypeSpec.ts`, `PlanSchema` + загрузка `plan.json`) перенесены в W5.
 
 **Содержание:**
-- `core/constants.ts` + `ui/theme.ts`: перевод на 480×270, 30×14, `HUD_Y=224`, `MAP_OX/OY=0` и снятие дублей — **не закрыт**; разнесён по открытым **#5** (значения `core/constants.ts`), **#18**, **#19** (раскладка HUD/сцен и карт 30×14). До их закрытия в коде остаются 24×16 / 320 / `MAP_OX=48` / `HUD_Y=256`.
+- `core/constants.ts` + `ui/theme.ts`: 30×14, `MAP_OX/OY=0` и снятие дублей `theme.ts` — **сделано (#5)**; перевод на 480×270, `HUD_Y=224` (HUD 46 px) и раскладка HUD/сцен — открытые **#18**, **#19** (в коде пока `SCREEN_H=320`, `HUD_Y=256`).
 - `core/schemas.ts`: `GameState` v2 (`storyBag`, `counters`, `floorItems: Record`, `timers/repaint/finalChoice`, `schemaVersion:2`), `HeroDef.startSlots`, `ItemDef` (категории/эффекты), `MonsterDef` (флаги/pattern), `EncounterDef` (плоский), `RoomDef.encounter` (новый), `NoteDef.truth`, `Action`/`Condition` (§2.6), `Manifest.mode/files.plan` — **сделано (#6)**; `PlanSchema` — **не сделано, перенесено в W5**.
 - `systems/Conditions.ts`: общий вычислитель условий `conditionOk`/`conditionsOk` для `EventRunner` и `EncounterSystem.when` — **сделано (#6)**.
 - `ContentLoader` (+ `plan.json`, новые поля — загрузка `plan.json` не сделана, W5), `GameFactory` (группы `group_a/group_b`, `GROUP_IDS`, `START_COUNTERS`, стартовые слоты, `storyBag`, `counters`) — **сделано (#9)**; `SaveSystem` (ключи `game.save.v2.*`, `errors` отдельно, миграция v1→v2, отклонение несовместимых героев, legacy как резерв) — **сделано (#8)**; `state.ts` (хелперы `truthCount`, `bag`, `floorItemsByRoom`).
 - `PrototypeSpec.ts` — канонические списки id — **перенесено в W5** (в W1 файл не создавался).
 **Зависимости:** нет.
-**Критерии приёмки:** `npm.cmd run build` и `npm.cmd test` зелёные на новых unit-тестах схем/фабрики/миграции; `SCHEMA_VERSION = 2`; `createNewGame` даёт ожидаемое стартовое состояние 02 §1.2; старые v1-тесты либо обновлены под v2, либо явно удалены/заменены. Для остатка W1 (#4, #5): `constants.ts`/`theme.ts` переведены на 480×270/30×14, `build`/`test` зелёные.
+**Критерии приёмки:** `npm.cmd run build` и `npm.cmd test` зелёные на новых unit-тестах схем/фабрики/миграции; `SCHEMA_VERSION = 2`; `createNewGame` даёт ожидаемое стартовое состояние 02 §1.2; старые v1-тесты либо обновлены под v2, либо явно удалены/заменены. Для остатка W1 (#4): контрактные хвосты (`PrototypeSpec.ts`, `PlanSchema`) — в W5; #5 закрыт — `constants.ts`/`theme.ts` переведены на 30×14/`MAP_OX=0`, `build`/`test` зелёные.
 
 ### Волна W2 — Системы исследования: Party, Inventory, EventRunner, Encounter, Movement, Ending, Save-логика
 **Статус (16.12.2026):** влит `EncounterSystem` (#13); `PartySystem`, `InventorySystem`, `EventRunner`, `MovementSystem`, `EndingSystem` — ещё открыты (Issues #10–#12, #14–#24, см. §0.2).

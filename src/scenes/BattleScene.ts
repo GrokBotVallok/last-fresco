@@ -24,6 +24,14 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Phaser keeps the scene instance, so fields set during the previous battle survive.
+    this.done = false;
+    this.waiting = false;
+    this.phase = 'command';
+    this.cmd = 0;
+    this.target = 0;
+    this.item = 0;
+    this.ally = 0;
     this.cameras.main.setBackgroundColor('#121614');
     const session = sessionOf(this);
     const config = session.battleConfig;

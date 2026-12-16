@@ -10,7 +10,6 @@ import { activeGroup, survivors } from './state';
 import type { AudioBus } from '../ui/audio';
 import type { InputAdapter } from '../ui/InputAdapter';
 import { DIRS, DIR_VEC } from './dir';
-import { heldDir } from '../ui/InputAdapter';
 import { isConfirm } from '../ui/widgets';
 import { showEnding, showTitle } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
@@ -96,7 +95,7 @@ export class Session {
   private qteResolve: ((ok: boolean) => void) | null = null;
   private docResolve: (() => void) | null = null;
   private battleResolve: ((result: BattleResult) => void) | null = null;
-  private timer = 0;
+  private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private game: GameLike,
@@ -106,14 +105,15 @@ export class Session {
     private input: InputAdapter,
   ) {
     this.state = createNewGame(content, 1);
-    this.timer = window.setInterval(() => {
+    this.timer = setInterval(() => {
       if (this.ended || this.mode === 'title') return;
       this.state = { ...this.state, playTimeSec: this.state.playTimeSec + 1 };
     }, 1000);
   }
 
   destroy(): void {
-    window.clearInterval(this.timer);
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
     this.bus.clear();
   }
 
@@ -151,7 +151,7 @@ export class Session {
   holdMove(dt: number): void {
     if (this.mode !== 'explore' || this.busyDepth > 0 || this.ended) return;
     this.cooldown -= dt;
-    const dir = heldDir(this.input.held, this.input.lastDir);
+    const dir = this.input.currentDir();
     if (!dir) {
       this.cooldown = 0;
       return;
@@ -361,7 +361,7 @@ export class Session {
     this.audio.stop();
     this.destroy();
     this.game.registry.set('session', null);
-    if (window.__FRESKA__) window.__FRESKA__.session = null;
+    if (typeof window !== 'undefined' && window.__FRESKA__) window.__FRESKA__.session = null;
     showTitle(this.game);
   }
 
@@ -613,7 +613,7 @@ export class Session {
         this.bus.emit('longAction:start', { id: spec.id, durationMs: spec.durationMs, labelKey: spec.labelKey });
         if (this.autoplay) return 'done';
         return new Promise((resolve) => {
-          window.setTimeout(() => {
+          setTimeout(() => {
             this.bus.emit('longAction:end', { id: spec.id });
             resolve('done');
           }, Math.max(0, spec.durationMs));
@@ -630,7 +630,7 @@ export class Session {
     this.refresh();
     return new Promise((resolve) => {
       this.sayResolve = resolve;
-      if (this.autoplay) window.setTimeout(() => this.advance(), 30);
+      if (this.autoplay) setTimeout(() => this.advance(), 30);
     });
   }
 
@@ -654,7 +654,7 @@ export class Session {
     this.game.scene.bringToTop('QTE');
     return new Promise((resolve) => {
       this.qteResolve = resolve;
-      if (this.autoplay) window.setTimeout(() => this.completeQte(true), 120);
+      if (this.autoplay) setTimeout(() => this.completeQte(true), 120);
     });
   }
 
@@ -667,7 +667,7 @@ export class Session {
     this.game.scene.bringToTop('Document');
     return new Promise((resolve) => {
       this.docResolve = resolve;
-      if (this.autoplay) window.setTimeout(() => this.completeDoc(), 80);
+      if (this.autoplay) setTimeout(() => this.completeDoc(), 80);
     });
   }
 

@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { FONT, INK } from './theme';
 
 export function panel(

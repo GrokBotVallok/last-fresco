@@ -32,7 +32,7 @@ function makeIo(qteOk = true, overrides: Partial<EventIO> = {}): TestIo {
   return { ...base, ...overrides, calls, says, longSpecs } as TestIo;
 }
 
-function ctx(state: GameState, db: ContentDB, groupId = 'g1') {
+function ctx(state: GameState, db: ContentDB, groupId = 'group_a') {
   return {
     groupId,
     content: db,
@@ -214,7 +214,7 @@ describe('EventRunner v2 contracts', () => {
     expect(interruptedIo.longSpecs[0]?.durationMs).toBe(1200);
     expect(interrupted.flags.after_long).toBeUndefined();
 
-    const alone: GameState = { ...createNewGame(db, 1), groups: createNewGame(db, 1).groups.filter((entry) => entry.id === 'g1') };
+    const alone: GameState = { ...createNewGame(db, 1), groups: createNewGame(db, 1).groups.filter((entry) => entry.id === 'group_a') };
     const doneIo = makeIo(true, {
       longAction: async (spec): Promise<LongActionOutcome> => {
         doneIo.longSpecs.push(spec);
@@ -274,12 +274,12 @@ describe('EventRunner v2 contracts', () => {
         },
       },
     ]);
-    const fromB = await runEvent(state, scoped, ctx(state, db, 'g2'), makeIo());
+    const fromB = await runEvent(state, scoped, ctx(state, db, 'group_b'), makeIo());
     expect(fromB.flags.group_has).toBe(true);
     expect(fromB.flags.group_missing).toBeUndefined();
     expect(fromB.flags.any_has).toBe(true);
 
-    const fromA = await runEvent(state, scoped, ctx(state, db, 'g1'), makeIo());
+    const fromA = await runEvent(state, scoped, ctx(state, db, 'group_a'), makeIo());
     expect(fromA.flags.group_missing).toBe(true);
     expect(fromA.flags.group_has).toBeUndefined();
     expect(fromA.flags.any_has).toBe(true);

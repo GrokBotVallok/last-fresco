@@ -49,3 +49,48 @@ export function burst(seconds, freq, rate = 22050) {
   }
   return out;
 }
+
+/** Deterministic soft noise bed (rain, wind, room tone); zero at loop edges. */
+export function noise(seconds, gain = 0.1, seed = 1, rate = 22050) {
+  const n = Math.floor(seconds * rate);
+  const out = new Float32Array(n);
+  let acc = (seed >>> 0) || 1;
+  let low = 0;
+  const fade = Math.min(Math.floor(0.02 * rate), Math.floor(n / 2));
+  for (let i = 0; i < n; i += 1) {
+    acc = (Math.imul(acc, 1664525) + 1013904223) >>> 0;
+    const raw = (acc / 4294967296) * 2 - 1;
+    low += (raw - low) * 0.18;
+    const env = fade > 0 ? Math.min(1, i / fade, (n - 1 - i) / fade) : 1;
+    out[i] = low * gain * env;
+  }
+  return out;
+}
+
+/** Gliding tone with a quick attack and smooth decay (flash, death, stingers). */
+export function sweep(seconds, fromFreq, toFreq, gain = 0.25, rate = 22050) {
+  const n = Math.floor(seconds * rate);
+  const out = new Float32Array(n);
+  const attack = Math.max(1, Math.floor(0.01 * rate));
+  let phase = 0;
+  for (let i = 0; i < n; i += 1) {
+    const ratio = n <= 1 ? 0 : i / (n - 1);
+    const freq = fromFreq * Math.pow(toFreq / fromFreq, ratio);
+    phase += (2 * Math.PI * freq) / rate;
+    const env = Math.min(1, i / attack) * (1 - ratio * 0.75);
+    out[i] = Math.sin(phase) * gain * env;
+  }
+  return out;
+}
+
+/** Sum layers, keeping the longest one and soft-clipping the result. */
+export function mix(tracks) {
+  let n = 0;
+  for (const track of tracks) if (track.length > n) n = track.length;
+  const out = new Float32Array(n);
+  for (const track of tracks) {
+    for (let i = 0; i < track.length; i += 1) out[i] += track[i];
+  }
+  for (let i = 0; i < n; i += 1) out[i] = Math.tanh(out[i]);
+  return out;
+}

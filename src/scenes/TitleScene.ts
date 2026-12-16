@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { emptyStore, loadAutosave, loadSlot, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
+import { activeGroup } from '../core/state';
+import { ambienceForRoom } from '../ui/audio';
 import { audioOf, contentOf, i18nOf, inputOf } from '../ui/registry';
 import { Session } from '../core/Session';
 import { t } from '../core/i18n';
@@ -42,12 +44,17 @@ export class TitleScene extends Phaser.Scene {
     audioOf(this).unlock();
     const rows = this.rows();
     const dir = menuDir(code);
-    if (dir === 'up') this.cursor = (this.cursor - 1 + rows.length) % rows.length;
-    else if (dir === 'down') this.cursor = (this.cursor + 1) % rows.length;
-    else if (code === 'Escape' && this.page !== 'root') {
+    if (dir === 'up' || dir === 'down') {
+      this.cursor = dir === 'up' ? (this.cursor - 1 + rows.length) % rows.length : (this.cursor + 1) % rows.length;
+      audioOf(this).play('sfx_ui_move');
+    } else if (code === 'Escape' && this.page !== 'root') {
       this.page = 'root';
       this.cursor = 0;
-    } else if (isConfirm(code) || code === 'KeyE') rows[this.cursor]?.run();
+      audioOf(this).play('sfx_ui_deny');
+    } else if (isConfirm(code) || code === 'KeyE') {
+      audioOf(this).play('sfx_ui_confirm');
+      rows[this.cursor]?.run();
+    }
     if (this.scene.isActive()) this.redraw();
   }
 
@@ -125,7 +132,8 @@ export class TitleScene extends Phaser.Scene {
     this.registry.set('session', session);
     if (typeof window !== 'undefined') window.__FRESKA__ = { session, ready: true };
     audioOf(this).unlock();
-    audioOf(this).loopPlay('explore');
+    const roomId = loaded ? activeGroup(loaded)?.roomId : contentOf(this).manifest.startRoom;
+    audioOf(this).loopPlay(ambienceForRoom(roomId));
     this.scene.start('Explore');
   }
 

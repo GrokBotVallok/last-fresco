@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { FONT, INK } from './theme';
+import { FONT, GOLD, INK, SCREEN_W } from './theme';
 
 export function panel(
   g: Phaser.GameObjects.Graphics,
@@ -89,6 +89,22 @@ export class DrawList {
   }
 }
 
+/** Toast strip shared by the HUD and modal screens (03 §3.4). */
+export function toastOverlay(draw: DrawList, text: string, until: number, y = 30): void {
+  if (!text || Date.now() > until) return;
+  const width = Math.min(SCREEN_W - 160, 300);
+  const x = (SCREEN_W - width) / 2;
+  const g = draw.gfx();
+  panel(g, x, y, width, 20, 0x0e1116, 0.95);
+  const labelNode = draw.text(SCREEN_W / 2, y + 5, text, {
+    size: 9,
+    color: GOLD,
+    align: 'center',
+    width: width - 8,
+  });
+  labelNode.setOrigin(0.5, 0);
+}
+
 export function clock(seconds: number): string {
   const min = Math.floor(seconds / 60);
   const sec = seconds % 60;
@@ -96,7 +112,11 @@ export function clock(seconds: number): string {
 }
 
 export function isConfirm(code: string): boolean {
-  return code === 'Enter' || code === 'Space' || code === 'NumpadEnter';
+  return code === 'Enter' || code === 'Space' || code === 'NumpadEnter' || code === 'KeyZ';
+}
+
+export function isCancel(code: string): boolean {
+  return code === 'Escape' || code === 'KeyX';
 }
 
 export function menuDir(code: string): 'up' | 'down' | 'left' | 'right' | null {

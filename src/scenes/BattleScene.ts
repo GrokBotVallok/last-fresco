@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { BattleEngine } from '../battle/BattleEngine';
-import type { Command, EngineStatus } from '../battle/types';
+import type { BattleItem, Command, EngineStatus } from '../battle/types';
 import { audioOf, sessionOf } from '../ui/registry';
-import { DANGER, GOLD, GOOD, INK, MUTED } from '../ui/theme';
+import { DANGER, GOLD, GOOD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, bar, isConfirm, menuDir, panel } from '../ui/widgets';
 
 const COMMANDS = ['ui.attack', 'ui.item', 'ui.pray', 'ui.flee'] as const;
@@ -34,7 +34,7 @@ export class BattleScene extends Phaser.Scene {
     this.target = 0;
     this.item = 0;
     this.ally = 0;
-    this.cameras.main.setBackgroundColor('#121614');
+    this.cameras.main.setBackgroundColor('#0e1116');
     const session = sessionOf(this);
     const config = session.battleConfig;
     if (!config) {
@@ -59,9 +59,13 @@ export class BattleScene extends Phaser.Scene {
     if (this.waiting) return;
     const status = this.engine.status();
     if (status.kind !== 'input') return;
-    if (code === 'Escape' && this.phase !== 'command') {
-      this.phase = 'command';
-      this.present();
+    if (code === 'Escape' || code === 'KeyX') {
+      if (this.phase !== 'command') {
+        this.phase = 'command';
+        this.present();
+      } else {
+        sessionOf(this).openBattlePause();
+      }
       return;
     }
     const dir = menuDir(code);
@@ -140,6 +144,11 @@ export class BattleScene extends Phaser.Scene {
     else if (isConfirm(code) || code === 'KeyE') {
       const chosen = items[this.item];
       if (!chosen) return;
+      if (chosen.kind === 'none') {
+        audioOf(this).play('sfx_ui_deny');
+        this.present();
+        return;
+      }
       if (chosen.kind === 'heal') {
         this.ally = 0;
         this.phase = 'ally';
@@ -244,65 +253,139 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private targetEnemyIndex(): number {
+    const living = this.livingEnemyIndexes();
+    if (this.phase === 'target' && living.includes(this.target)) return this.target;
+    return living[0] ?? 0;
+  }
+
+  private statusLabels(actorId: string): string[] {
+    const labels: string[] = [];
+    const actor = this.engine.combatant(actorId);
+    const session = sessionOf(this);
+    if (actor.stunned) labels.push(session.text('battle.status.stunned'));
+    if (actor.lockDown) labels.push(session.text('battle.status.lockDown', { n: actor.lockDown.amount, round: actor.lockDown.untilRound }));
+    if (actor.dazed) labels.push(session.text('battle.status.dazed'));
+    if (actor.boss && actor.seamsUntilRound > 0) labels.push(session.text('battle.status.seams_open'));
+    return labels;
+  }
+
   private render(status: EngineStatus): void {
     this.draw.clear();
     const session = sessionOf(this);
     const config = session.battleConfig;
     if (!config) return;
     const g = this.draw.gfx();
-    g.fillStyle(0x121614, 1);
-    g.fillRect(0, 0, 480, 320);
-    config.enemies.forEach((enemy, index) => {
+    g.fillStyle(0x0e1116, 1);
+    g.fillRect(0, 0, SCREEN_W, SCREEN_H);
+
+    // Turn order strip (heroes before enemies on equal SPD).
+    const order = [
+      ...config.heroes.map((hero) => ({ id: hero.id, hero: true, spd: this.engine.combatant(hero.id).spd })),
+      ...config.enemies.map((enemy) => ({ id: enemy.id, hero: false, spd: this.engine.combatant(enemy.id).spd })),
+    ].sort((a, b) => (b.spd - a.spd) || (Number(b.hero) - Number(a.hero)));
+    panel(g, 0, 0, SCREEN_W, 20, 0x1c232b, 0.9);
+    const activeId = status.kind === 'input' ? status.heroId : '';
+    order.forEach((entry, index) => {
+      const live = this.engine.combatant(entry.id);
+      const current = entry.id === activeId;
+      this.draw.text(6 + index * 54, 5, this.nameOf(entry.id), {
+        size: 8,
+        color: !live.alive ? MUTED : current ? GOLD : INK,
+        width: 52,
+      });
+    });
+
+    // Target plate.
+    const enemyIndex = this.targetEnemyIndex();
+    const enemy = config.enemies[enemyIndex];
+    panel(g, 0, 20, SCREEN_W, 20, 0x1c232b, 0.85);
+    if (enemy) {
       const live = this.engine.combatant(enemy.id);
-      const x = 240 + (index - (config.enemies.length - 1) / 2) * 90;
-      if (this.phase === 'target' && index === this.target) {
-        g.lineStyle(1, 0xe2b14a, 1);
-        g.strokeRect(x - 28, 28, 56, 78);
+      const label = this.draw.text(8, 25, `${this.nameOf(enemy.id)}  ${live.hp}/${live.maxHp}`, {
+        size: 8,
+        color: live.alive ? INK : MUTED,
+      });
+      const statuses = this.statusLabels(enemy.id).join(' · ');
+      if (statuses) {
+        this.draw.text(label.x + label.width + 10, 25, statuses, { size: 8, color: GOLD, width: 240 });
       }
-      if (this.textures.exists(enemy.defId)) {
-        const sprite = this.draw.image(x, 100, enemy.defId);
+    }
+
+    // Enemies.
+    config.enemies.forEach((entry, index) => {
+      const live = this.engine.combatant(entry.id);
+      const x = SCREEN_W / 2 + (index - (config.enemies.length - 1) / 2) * 80;
+      const size = live.boss ? 80 : 64;
+      if (this.phase === 'target' && index === this.target) {
+        g.lineStyle(1, 0xd9b36a, 1);
+        g.strokeRect(x - size / 2 - 2, 122 - size - 2, size + 4, size + 4);
+      }
+      if (this.textures.exists(entry.defId)) {
+        const sprite = this.draw.image(x, 122, entry.defId);
         sprite.setOrigin(0.5, 1);
+        sprite.setDisplaySize(size, size);
         if (!live.alive) sprite.setAlpha(0.25);
       }
-      this.draw.text(x, 104, this.nameOf(enemy.id), { size: 12, color: live.alive ? INK : MUTED }).setOrigin(0.5, 0);
-      bar(g, x - 24, 120, 48, 4, live.maxHp === 0 ? 0 : live.hp / live.maxHp, 0xc4503a);
+      this.draw.text(x, 126, this.nameOf(entry.id), { size: 8, color: live.alive ? INK : MUTED }).setOrigin(0.5, 0);
+      bar(g, x - 22, 138, 44, 4, live.maxHp === 0 ? 0 : live.hp / live.maxHp, 0xd9433a);
     });
-    panel(g, 16, 136, 300, 52);
-    const lines = this.recent();
-    lines.forEach((line, index) => {
-      this.draw.text(24, 140 + index * 16, line, { size: 12, color: INK, width: 284 });
+
+    // Battle log.
+    panel(g, 8, 146, 286, 42, 0x0e1116, 0.94);
+    this.recent().forEach((line, index) => {
+      this.draw.text(14, 151 + index * 15, line, { size: 9, color: INK, width: 274 });
     });
     if (status.kind === 'input') {
-      this.draw.text(16, 192, session.text('battle.your', { name: this.nameOf(status.heroId) }), { size: 13, color: GOLD });
+      this.draw.text(8, 192, session.text('battle.your', { name: this.nameOf(status.heroId) }), {
+        size: 8,
+        color: GOLD,
+      });
     }
+
+    // Hero cards.
     config.heroes.forEach((hero, index) => {
       const live = this.engine.combatant(hero.id);
-      const y = 214 + index * 18;
+      const y = 204 + index * 17;
       const current = status.kind === 'input' && status.heroId === hero.id;
-      this.draw.text(16, y, this.nameOf(hero.id), { size: 12, color: current ? GOLD : live.alive ? INK : MUTED, width: 90 });
-      bar(g, 110, y + 4, 70, 5, live.maxHp === 0 ? 0 : live.hp / live.maxHp, live.alive ? 0x7dba6a : 0x5a4038);
-      this.draw.text(184, y, `${live.hp}`, { size: 12, color: live.hp > 0 ? GOOD : DANGER });
+      this.draw.text(8, y, this.nameOf(hero.id), { size: 8, color: current ? GOLD : live.alive ? INK : MUTED, width: 72 });
+      bar(g, 84, y + 3, 60, 4, live.maxHp === 0 ? 0 : live.hp / live.maxHp, live.alive ? 0x9aa394 : 0x5a4038);
+      this.draw.text(150, y, `${live.hp}/${live.maxHp}`, { size: 8, color: live.hp > 0 ? GOOD : DANGER });
+      const heroStatuses = this.statusLabels(hero.id).join(' · ');
+      if (heroStatuses) this.draw.text(200, y, heroStatuses, { size: 8, color: GOLD, width: 92 });
     });
+
     if (status.kind === 'over') {
       this.done = true;
       const key =
         status.outcome === 'victory' ? 'battle.win' : status.outcome === 'fled' ? 'battle.escape' : 'battle.wipe';
-      panel(g, 150, 200, 310, 70);
-      this.draw.text(166, 214, session.text(key), { size: 14, color: GOLD, width: 280 });
-      this.draw.text(166, 246, session.text('ui.confirm'), { size: 12, color: MUTED });
+      panel(g, 140, 160, SCREEN_W - 280, 74, 0x1c232b, 0.98);
+      this.draw.text(156, 172, session.text(key), { size: 12, color: GOLD, width: SCREEN_W - 312 });
+      this.draw.text(156, 206, session.text('ui.confirm'), { size: 8, color: MUTED });
       return;
     }
     if (status.kind !== 'input') return;
-    panel(g, 300, 192, 164, 112);
+
+    // Command / item / ally panel.
+    panel(g, 300, 146, 172, 116, 0x1c232b, 0.96);
     if (this.phase === 'item' || this.phase === 'ally') {
       const items = this.engine.combatant(status.heroId).items;
       const list = this.phase === 'ally' ? this.livingHeroes() : items.map((entry) => entry.id);
-      list.forEach((id, index) => {
-        const selected = this.phase === 'ally' ? index === this.ally : index === this.item;
+      const selected = this.phase === 'ally' ? this.ally : this.item;
+      const visible = 7;
+      const start = Math.max(0, Math.min(selected - visible + 1, list.length - visible));
+      list.slice(start, start + visible).forEach((id, offset) => {
+        const index = start + offset;
+        const isSelected = index === selected;
+        const passive = this.phase === 'item' && this.isPassive(items[index]);
         const label = this.phase === 'ally' ? this.nameOf(id) : session.itemName(id);
-        const y = 200 + index * 18;
-        this.draw.text(312, y, label, { size: 13, color: selected ? GOLD : INK, width: 140 });
-        this.draw.zone(304, y, 150, 18, () => {
+        const y = 150 + offset * 14;
+        this.draw.text(312, y, passive ? `${label} · ${session.text('ui.passive')}` : label, {
+          size: 8,
+          color: isSelected ? GOLD : passive ? MUTED : INK,
+          width: 154,
+        });
+        this.draw.zone(304, y, 160, 14, () => {
           if (this.phase === 'item') this.item = index;
           else this.ally = index;
           this.onKey('Enter');
@@ -311,14 +394,21 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     this.commands().forEach((key, index) => {
-      const y = 200 + index * 22;
-      this.draw.text(312, y, session.text(key), { size: 14, color: this.phase === 'command' && index === this.cmd ? GOLD : INK });
-      this.draw.zone(304, y, 150, 20, () => {
+      const y = 156 + index * 20;
+      this.draw.text(312, y, session.text(key), {
+        size: 10,
+        color: this.phase === 'command' && index === this.cmd ? GOLD : INK,
+      });
+      this.draw.zone(304, y, 160, 18, () => {
         this.phase = 'command';
         this.cmd = index;
         this.onKey('Enter');
       });
     });
+  }
+
+  private isPassive(item: BattleItem | undefined): boolean {
+    return item?.kind === 'none' || item?.passive !== undefined;
   }
 
   private recent(): string[] {

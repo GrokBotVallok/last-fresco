@@ -3,6 +3,7 @@ import '@fontsource/pt-sans/cyrillic-700.css';
 import '@fontsource/pt-sans/latin-400.css';
 import '@fontsource/pt-sans/latin-700.css';
 import Phaser from 'phaser';
+import { SCREEN_H, SCREEN_W } from './core/constants';
 import { AudioBus } from './ui/audio';
 import { mountDebug } from './ui/debugPanel';
 import { InputAdapter } from './ui/InputAdapter';
@@ -12,7 +13,15 @@ import { BootScene } from './scenes/BootScene';
 import { DocumentScene } from './scenes/DocumentScene';
 import { EndingScene } from './scenes/EndingScene';
 import { ExploreScene } from './scenes/ExploreScene';
+import { GroupScene } from './scenes/GroupScene';
+import { InventoryScene } from './scenes/InventoryScene';
+import { JournalScene } from './scenes/JournalScene';
+import { MapScene } from './scenes/MapScene';
+import { PauseScene } from './scenes/PauseScene';
+import { PrototypeEndScene } from './scenes/PrototypeEndScene';
 import { QTEScene } from './scenes/QTEScene';
+import { SaveScene } from './scenes/SaveScene';
+import { SettingsScene } from './scenes/SettingsScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
 import './styles.css';
@@ -23,10 +32,11 @@ const audio = new AudioBus();
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'app',
-  width: 480,
-  height: 320,
-  backgroundColor: '#100c0a',
+  width: SCREEN_W,
+  height: SCREEN_H,
+  backgroundColor: '#0e1116',
   pixelArt: true,
+  roundPixels: true,
   banner: false,
   render: { preserveDrawingBuffer: true, antialias: false },
   audio: { noAudio: true },
@@ -34,7 +44,24 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, TitleScene, ExploreScene, UIScene, BattleScene, QTEScene, DocumentScene, EndingScene],
+  scene: [
+    BootScene,
+    TitleScene,
+    ExploreScene,
+    UIScene,
+    BattleScene,
+    QTEScene,
+    DocumentScene,
+    MapScene,
+    JournalScene,
+    GroupScene,
+    InventoryScene,
+    SaveScene,
+    PauseScene,
+    SettingsScene,
+    PrototypeEndScene,
+    EndingScene,
+  ],
   callbacks: {
     preBoot: (booting) => {
       booting.registry.set('input', input);

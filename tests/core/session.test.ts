@@ -5,7 +5,7 @@ import { Session, type GameLike } from '../../src/core/Session';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { killHero } from '../../src/systems/PartySystem';
-import { activeGroup } from '../../src/core/state';
+import { activeGroup, heroById } from '../../src/core/state';
 import { content } from '../helpers';
 
 interface FakeGame {
@@ -151,7 +151,7 @@ describe('Session owns GameState', () => {
 
       session.mode = 'explore';
       session.handleKey('Escape');
-      expect(session.mode).toBe('menu');
+      expect(session.mode).toBe('pause');
       expect(game.registry.get('session')).toBeUndefined();
     } finally {
       session.destroy();
@@ -389,7 +389,7 @@ describe('Session owns GameState', () => {
       expect(session.state.groups).toHaveLength(2);
       expect(session.toastText).toBe(session.text('party.now'));
 
-      session.mode = 'party';
+      session.mode = 'groups';
       session.transferHero('sonya', 'group_b');
       expect(session.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['gleb', 'lera']);
       expect(session.state.groups.find((group) => group.id === 'group_b')?.members).toEqual([
@@ -398,6 +398,188 @@ describe('Session owns GameState', () => {
         'sonya',
       ]);
       expect(session.state.activeGroupId).toBe('group_a');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('routes prototype screen modes and gates map/groups by flags', async () => {
+    const { session, game } = await makeSession();
+    try {
+      session.newGame(5);
+      session.mode = 'explore';
+      session.handleKey('KeyM');
+      expect(session.mode).toBe('explore');
+      expect(session.toastText).toBe(session.text('ui.map_unavailable'));
+
+      session.handleKey('KeyG');
+      expect(session.mode).toBe('explore');
+      expect(session.toastText).toBe(session.text('ui.groups_unavailable'));
+
+      session.handleKey('KeyJ');
+      expect(session.mode).toBe('journal');
+      expect(game.started).toContain('Journal');
+      session.closeScreen();
+      expect(session.mode).toBe('explore');
+
+      session.handleKey('KeyX');
+      expect(session.mode).toBe('pause');
+      expect(game.started).toContain('Pause');
+      session.closeScreen();
+
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, map_opened: true, intro_vestibule_seen: true },
+      });
+      session.handleKey('KeyM');
+      expect(session.mode).toBe('map');
+      expect(game.started).toContain('Map');
+      session.closeScreen();
+      expect(session.mode).toBe('explore');
+
+      session.handleKey('KeyG');
+      expect(session.mode).toBe('groups');
+      expect(game.started).toContain('Group');
+      session.closeScreen();
+      expect(session.mode).toBe('explore');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('keeps the groups screen open on switchTo and defers room onEnter until it closes', async () => {
+    const db = await quietContent();
+    const { session } = await makeSession(db);
+    try {
+      session.newGame(5);
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, intro_vestibule_seen: true },
+      });
+      session.mode = 'groups';
+      session.switchTo('group_b');
+      expect(session.state.activeGroupId).toBe('group_b');
+      expect(session.mode).toBe('groups');
+      expect(session.state.flags.quiet_enter).toBeUndefined();
+      await Promise.resolve();
+      expect(session.state.flags.quiet_enter).toBeUndefined();
+      session.closeScreen();
+      expect(session.mode).toBe('explore');
+      await vi.waitFor(() => expect(session.state.flags.quiet_enter).toBe(true));
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('applies a medkit from the inventory scene and toasts a full-health refusal', async () => {
+    const { session } = await makeSession();
+    try {
+      session.newGame(5);
+      const wounded = {
+        ...session.state,
+        heroes: session.state.heroes.map((hero) => {
+          if (hero.id === 'gleb') return { ...hero, hp: 10, slots: ['medkit', null] as [string | null, string | null] };
+          if (hero.id === 'lera') return { ...hero, hp: 20, slots: ['medkit', null] as [string | null, string | null] };
+          return hero;
+        }),
+      };
+      session.assume(wounded);
+      session.mode = 'inventory';
+      session.useItem('gleb', 'medkit', 'gleb');
+      expect(heroById(session.state, 'gleb').hp).toBe(25);
+      expect(heroById(session.state, 'gleb').slots[0]).toBeNull();
+
+      session.useItem('lera', 'medkit', 'sonya');
+      expect(heroById(session.state, 'lera').slots[0]).toBe('medkit');
+      expect(session.state.heroes.find((hero) => hero.id === 'sonya')?.hp).toBe(
+        session.state.heroes.find((hero) => hero.id === 'sonya')?.maxHp,
+      );
+      expect(session.toastText).toBe(session.text('ui.full_hp'));
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('returns from a journal document to the journal screen', async () => {
+    const db = await content();
+    const withNote: ContentDB = {
+      ...db,
+      notes: [
+        {
+          id: 'note_01',
+          kind: 'note',
+          titleKey: 'note.note_01.title',
+          bodyKey: 'note.note_01.body',
+          truth: 0,
+        },
+      ],
+    };
+    const { session, game } = await makeSession(withNote);
+    try {
+      session.newGame(5);
+      void session.openScreen('journal');
+      expect(session.mode).toBe('journal');
+      expect(game.started).toContain('Journal');
+      session.openJournalDoc('note_01');
+      expect(session.mode).toBe('doc');
+      expect(game.started).toContain('Document');
+      session.completeDoc();
+      await vi.waitFor(() => expect(session.mode).toBe('journal'));
+      expect(game.started.filter((key) => key === 'Journal').length).toBeGreaterThanOrEqual(2);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('pauses battle with a reduced menu and resumes the Battle scene', async () => {
+    const { session, game } = await makeSession();
+    try {
+      session.newGame(5);
+      session.mode = 'battle';
+      game.active.add('Battle');
+      session.openBattlePause();
+      expect(session.mode).toBe('pause');
+      expect(game.started).toContain('Pause');
+      expect(game.paused.has('Battle')).toBe(true);
+      expect(session.isBattlePause()).toBe(true);
+
+      session.openSettings('pause');
+      expect(session.mode).toBe('settings');
+      expect(session.isBattlePause()).toBe(true);
+      session.closeSettings();
+      expect(session.mode).toBe('pause');
+      expect(session.isBattlePause()).toBe(true);
+
+      session.closeScreen();
+      expect(session.mode).toBe('battle');
+      expect(game.paused.has('Battle')).toBe(false);
+      expect(game.stopped).not.toContain('Battle');
+      expect(session.isBattlePause()).toBe(false);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('cancels a longAction with Esc/X and stops the rest of the event branch', async () => {
+    const db = withInteractEvent(await content(), {
+      id: 'ev_long_probe',
+      trigger: 'interact',
+      then: [
+        { longAction: { id: 'knock_wall', durationMs: 5000, interruptOnEncounter: false, labelKey: 'long_action.knock_wall' } },
+        { setFlag: 'long_probe_done' },
+      ],
+    });
+    const { session } = await makeSession(db);
+    try {
+      session.newGame(5);
+      const pending = session.interact();
+      await vi.waitFor(() => expect(session.mode).toBe('longAction'));
+      expect(session.longAction?.spec.id).toBe('knock_wall');
+      session.handleKey('Escape');
+      await pending;
+      expect(session.mode).toBe('explore');
+      expect(session.longAction).toBeNull();
+      expect(session.state.flags.long_probe_done).toBeUndefined();
     } finally {
       session.destroy();
     }

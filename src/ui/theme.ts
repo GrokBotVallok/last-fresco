@@ -1,4 +1,4 @@
-import { HUD_Y, SCREEN_H, SCREEN_W } from '../core/constants';
+import { HUD_H, HUD_Y, SCREEN_H, SCREEN_W } from '../core/constants';
 
 export const FONT = '"PT Sans", sans-serif';
 export const DISPLAY_FONT = '"Pixelify Sans", "PT Sans", sans-serif';
@@ -16,4 +16,4 @@ export const PANEL = '#1c1412';
 
 // Screen geometry lives in core/constants.ts so scenes, touch controls and
 // tests share one contract (480x270 target; see PLAN §2.1 / #5).
-export { HUD_Y, SCREEN_H, SCREEN_W };
+export { HUD_H, HUD_Y, SCREEN_H, SCREEN_W };

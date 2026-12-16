@@ -69,12 +69,23 @@ body.show-touch #app {
 
 .acts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(64px, 1fr));
   gap: 6px;
 }
 
-.acts button:last-child {
+.acts button.qte {
+  display: none;
   grid-column: 1 / -1;
+  min-height: 64px;
+  font-size: 22px;
+}
+
+body[data-mode="qte"] #touch .acts button:not(.qte) {
+  display: none;
+}
+
+body[data-mode="qte"] #touch .acts button.qte {
+  display: block;
 }
 
 #debug {

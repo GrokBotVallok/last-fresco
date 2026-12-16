@@ -84,15 +84,19 @@ describe('EncounterSystem', () => {
     expect(allowed.state.counters.encounter_cooldown).toBe(ENCOUNTER_COOLDOWN);
   });
 
-  it('evaluates encounter.when with the shared groupHasItem (including room floor)', async () => {
+  it('evaluates encounter.when with the shared group scope without room floor', async () => {
     const db = await content();
     const gated: RoomEncounterDef = { chancePercent: 100, when: [{ groupHasItem: 'lighter' }] };
 
     const state = createNewGame(db, 1);
+    const carried = step(state, gated, db, 'hall');
+    expect(carried.monsters).not.toBeNull();
+
     const dropped = dropItem(state, 'lev', 'lighter');
     if (!dropped.ok) throw new Error('drop');
     const withFloor = step(dropped.state, gated, db, 'hall');
-    expect(withFloor.monsters).not.toBeNull();
+    expect(withFloor.monsters).toBeNull();
+    expect(withFloor.state.rngState).toBe(dropped.state.rngState);
 
     const without = {
       ...createNewGame(db, 1),
@@ -102,6 +106,9 @@ describe('EncounterSystem', () => {
     const missing = step(without, gated, db, 'hall');
     expect(missing.monsters).toBeNull();
     expect(missing.state.rngState).toBe(without.rngState);
+
+    const fromBag = step({ ...without, storyBag: ['lighter'] }, gated, db, 'hall');
+    expect(fromBag.monsters).not.toBeNull();
   });
 
   it('picks a weighted random encounter for the room from encounters.json deterministically', async () => {

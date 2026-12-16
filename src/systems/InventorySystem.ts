@@ -1,13 +1,29 @@
 import type { ContentDB } from '../core/ContentLoader';
 import type { GameState, HeroState, ItemScope } from '../core/schemas';
-import { groupById, heroById, mapHero } from '../core/state';
+import { activeGroup, groupById, heroById, mapHero } from '../core/state';
 
 export type ItemResult =
   | { ok: true; state: GameState }
   | { ok: false; state: GameState; error: string };
 
+export interface PickupResult {
+  state: GameState;
+  picked: string[];
+  left: string[];
+}
+
 export function carriedItems(hero: HeroState): string[] {
   return [hero.uniqueItem, hero.slots[0], hero.slots[1]].filter((id): id is string => !!id);
+}
+
+/**
+ * Items a dying hero leaves on the floor: `uniqueItem` plus non-empty slots.
+ * Spare items (`*_spare`) never drop; the story bag is handled separately.
+ */
+export function deathDropItems(hero: HeroState): string[] {
+  return [hero.uniqueItem, hero.slots[0], hero.slots[1]].filter(
+    (id): id is string => typeof id === 'string' && id.length > 0 && !id.endsWith('_spare'),
+  );
 }
 
 export function bagHasItem(state: GameState, itemId: string): boolean {
@@ -37,15 +53,14 @@ export function hasItem(state: GameState, itemId: string, scope: ItemScope, grou
   return pool.some((hero) => hero.alive && carriedItems(hero).includes(itemId));
 }
 
-export function groupHasItem(state: GameState, groupId: string, itemId: string): boolean {
-  const group = state.groups.find((g) => g.id === groupId);
+/** True when a living member of the group has a free normal slot. */
+export function groupHasFreeSlot(state: GameState, groupId = state.activeGroupId): boolean {
+  const group = state.groups.find((entry) => entry.id === groupId);
   if (!group) return false;
-  for (const id of group.members) {
+  return group.members.some((id) => {
     const hero = heroById(state, id);
-    if (hero.alive && carriedItems(hero).includes(itemId)) return true;
-  }
-  // Legacy vertical-slice behaviour: same-room floor loot still solves the puzzle.
-  return (state.floorItems[group.roomId] ?? []).some((item) => item.itemId === itemId);
+    return hero.alive && hero.slots.some((slot) => slot == null);
+  });
 }
 
 export function grantToHero(state: GameState, heroId: string, itemId: string, signature: string): ItemResult {
@@ -111,6 +126,25 @@ export function addFloorItem(state: GameState, roomId: string, itemId: string, x
   };
 }
 
+/** Adds several loose items to one tile in a single immutable update. */
+export function dropItemsAt(
+  state: GameState,
+  roomId: string,
+  x: number,
+  y: number,
+  itemIds: string[],
+): GameState {
+  if (itemIds.length === 0) return state;
+  const list = state.floorItems[roomId] ?? [];
+  return {
+    ...state,
+    floorItems: {
+      ...state.floorItems,
+      [roomId]: [...list, ...itemIds.map((itemId) => ({ itemId, x, y }))],
+    },
+  };
+}
+
 export function dropItem(state: GameState, heroId: string, itemId: string): ItemResult {
   const hero = heroById(state, heroId);
   if (!hero.alive) return { ok: false, state, error: 'item.dead' };
@@ -137,48 +171,21 @@ export function transferItem(
   return granted;
 }
 
-export function pickupAt(
-  state: GameState,
-  groupId: string,
-  roomId: string,
-  x: number,
-  y: number,
-  signatureOf: (heroId: string) => string,
-): { state: GameState; picked: string[]; left: string[] } {
-  const all = state.floorItems[roomId] ?? [];
-  const here = all.filter((item) => item.x === x && item.y === y);
-  const rest = all.filter((item) => !(item.x === x && item.y === y));
-  const floorItems: Record<string, typeof all> = { ...state.floorItems };
-  if (rest.length > 0) floorItems[roomId] = rest;
-  else delete floorItems[roomId];
-  let next: GameState = { ...state, floorItems };
-  const picked: string[] = [];
-  const left: string[] = [];
-  for (const item of here) {
-    const granted = grantItem(next, groupId, item.itemId, signatureOf);
-    if (granted.ok) {
-      next = granted.state;
-      picked.push(item.itemId);
-    } else {
-      left.push(item.itemId);
-      next = addFloorItem(next, roomId, item.itemId, item.x, item.y);
-    }
-  }
-  return { state: next, picked, left };
-}
-
 /**
- * Interaction-driven floor pickup used by the `pickupFloor` event action.
- * unique/spare/story -> storyBag; normal -> first living group member with a free slot.
+ * Interaction-driven floor pickup (Enter/Z on the group's tile, or the
+ * `pickupFloor` event action). There is no automatic pickup on movement.
+ * - `unique` / `spare` / `story` -> `storyBag` (`bagAdd` is idempotent);
+ * - `normal` -> first living member of the group (in `members` order) with a
+ *   free slot; when nobody has a free slot the item stays on the floor (`left`).
  */
-export function pickupFloorAction(
+export function pickupFloor(
   state: GameState,
   content: ContentDB,
   groupId: string,
   x: number,
   y: number,
   itemFilter?: string,
-): { state: GameState; picked: string[]; left: string[] } {
+): PickupResult {
   const group = state.groups.find((entry) => entry.id === groupId);
   if (!group) return { state, picked: [], left: [] };
   const list = state.floorItems[group.roomId] ?? [];
@@ -202,7 +209,9 @@ export function pickupFloorAction(
       continue;
     }
     const currentGroup = next.groups.find((entry) => entry.id === groupId);
-    const hero = currentGroup?.members.map((id) => heroById(next, id)).find((entry) => entry.alive && entry.slots.some((slot) => slot == null));
+    const hero = currentGroup?.members
+      .map((id) => heroById(next, id))
+      .find((entry) => entry.alive && entry.slots.some((slot) => slot == null));
     if (!hero) {
       left.push(item.itemId);
       continue;
@@ -228,6 +237,14 @@ export function pickupFloorAction(
   return { state: next, picked, left };
 }
 
+/** Backwards-compatible alias used by EventRunner's `pickupFloor` action. */
+export const pickupFloorAction = pickupFloor;
+
+/**
+ * Uses a held item outside combat. Healing items (the medkit) heal any living
+ * hero of the active group, clamped to `maxHp`, and are consumed. At full HP
+ * the item is not spent.
+ */
 export function useFieldItem(
   state: GameState,
   content: ContentDB,
@@ -235,13 +252,18 @@ export function useFieldItem(
   itemId: string,
   targetId: string,
 ): { state: GameState; error?: string; textKey?: string; vars?: Record<string, string | number> } {
-  const hero = heroById(state, heroId);
-  if (!hero.alive || !carriedItems(hero).includes(itemId)) return { state, error: 'item.missing' };
+  const hero = state.heroes.find((entry) => entry.id === heroId);
+  if (!hero || !hero.alive || !carriedItems(hero).includes(itemId)) return { state, error: 'item.missing' };
   const item = content.items.find((entry) => entry.id === itemId);
   const target = state.heroes.find((entry) => entry.id === targetId && entry.alive);
   if (!item || !target) return { state, error: 'item.missing' };
   const effect = item.battleEffect;
   if (!effect || effect.type !== 'heal') return { state, error: 'item.not_now' };
+  const active = activeGroup(state);
+  if (!active || hero.groupId !== active.id || target.groupId !== active.id) {
+    return { state, error: 'item.not_now' };
+  }
+  if (target.hp >= target.maxHp) return { state, error: 'item.not_now' };
   let next = state;
   if (item.consume === true || item.consumeOnUse === true) next = removeOne(next, heroId, itemId);
   const power = effect.power ?? 0;

@@ -16,7 +16,7 @@ import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
 import { eventById, runEvent, type EventIO } from '../systems/EventRunner';
 import { setFlag } from '../systems/FlagSystem';
 import { createNewGame } from '../systems/GameFactory';
-import { dropItem, pickupAt, transferItem, useFieldItem } from '../systems/InventorySystem';
+import { dropItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
 import {
   killHero,
@@ -356,8 +356,8 @@ export class Session {
 
   takeFloor(roomId: string, x: number, y: number): void {
     const group = activeGroup(this.state);
-    if (!group) return;
-    const result = pickupAt(this.state, group.id, roomId, x, y, (id) => signatureOf(this.content, id));
+    if (!group || group.roomId !== roomId) return;
+    const result = pickupFloor(this.state, this.content, group.id, x, y);
     this.adopt(result.state);
     for (const id of result.picked) this.toast(this.text('item.picked', { name: this.itemName(id) }));
     if (result.left.length > 0) this.toast(this.text('item.full'));

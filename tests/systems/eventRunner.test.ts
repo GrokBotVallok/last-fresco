@@ -52,13 +52,15 @@ describe('EventRunner', () => {
 
     const dropped = dropItem(createNewGame(db, 4), 'lev', 'lighter');
     if (!dropped.ok) throw new Error('drop');
+    const floorIo = io(true);
     const fromFloor = await runEvent(
       dropped.state,
       event,
       { groupId: 'group_a', content: db, rng: Rng.fromState(dropped.state.rngState), god: false, signatureOf: (id) => signatureOf(db, id) },
-      io(true),
+      floorIo,
     );
-    expect(fromFloor.flags.hall_door_open).toBe(true);
+    expect(fromFloor.flags.hall_door_open).toBeUndefined();
+    expect(floorIo.says).toEqual(['door.locked_hint']);
 
     const fail = io(false);
     const before = createNewGame(db, 8);

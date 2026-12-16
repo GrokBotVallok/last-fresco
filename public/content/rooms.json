@@ -59,6 +59,10 @@
       {
         "object": "door_corridor",
         "event": "ev_z1_corridor_door"
+      },
+      {
+        "object": "front_door",
+        "event": "ev_front_door_sealed"
       }
     ]
   },

@@ -35,7 +35,8 @@
     "id": "fresco_02",
     "kind": "fresco",
     "titleKey": "note.fresco_02.title",
-    "bodyKey": "note.fresco_02.body",
+    "bodyKey": "note.fresco_02.body_unrevealed",
+    "revealedKey": "note.fresco_02.revealed",
     "image": "art/frescoes/fresco_02.png",
     "revealedImage": "art/frescoes/fresco_02_revealed.png",
     "truth": 1

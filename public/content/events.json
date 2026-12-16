@@ -11,61 +11,61 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.intro_porch.rain"
+          "text": "ev.intro_porch.1"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.intro_porch.plan"
+          "text": "ev.intro_porch.2"
         }
       },
       {
         "say": {
           "speaker": "timur",
-          "text": "ev.intro_porch.roof"
+          "text": "ev.intro_porch.3"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.intro_porch.photo"
+          "text": "ev.intro_porch.4"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.intro_porch.letter"
+          "text": "ev.intro_porch.5"
         }
       },
       {
         "say": {
           "speaker": "mark",
-          "text": "ev.intro_porch.recorder"
+          "text": "ev.intro_porch.6"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.intro_porch.groups"
+          "text": "ev.intro_porch.7"
         }
       },
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.intro_porch.climb"
+          "text": "ev.intro_porch.8"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.intro_porch.open"
+          "text": "ev.intro_porch.9"
         }
       },
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.intro_porch.door"
+          "text": "ev.intro_porch.10"
         }
       },
       {
@@ -91,6 +91,18 @@
     ]
   },
   {
+    "id": "ev_front_door_sealed",
+    "trigger": "interact",
+    "then": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "door.sealed"
+        }
+      }
+    ]
+  },
+  {
     "id": "ev_intro_vestibule",
     "trigger": "enter",
     "if": [
@@ -105,55 +117,49 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.intro_vestibule.door_slam"
+          "text": "ev.intro_vestibule.1"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.intro_vestibule.not_me"
+          "text": "ev.intro_vestibule.2"
         }
       },
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.intro_vestibule.figure"
+          "text": "ev.intro_vestibule.3"
         }
       },
       {
         "say": {
           "speaker": "npc:figure",
-          "text": "ev.intro_vestibule.figure_line"
+          "text": "ev.intro_vestibule.4"
         }
       },
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.intro_vestibule.vanish"
+          "text": "ev.intro_vestibule.5"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.intro_vestibule.layer"
+          "text": "ev.intro_vestibule.6"
         }
       },
       {
         "say": {
           "speaker": "mark",
-          "text": "ev.intro_vestibule.record"
+          "text": "ev.intro_vestibule.7"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.intro_vestibule.calm"
-        }
-      },
-      {
-        "say": {
-          "speaker": "narrator",
-          "text": "ev.intro_vestibule.hint"
+          "text": "ev.intro_vestibule.8"
         }
       },
       {
@@ -195,9 +201,6 @@
         "setFlag": "read_fresco_01"
       },
       {
-        "setFlag": "record_fresco_01"
-      },
-      {
         "incCounter": {
           "name": "truth_count",
           "by": 1,
@@ -205,27 +208,30 @@
         }
       },
       {
+        "setFlag": "record_fresco_01"
+      },
+      {
         "say": {
           "speaker": "lera",
-          "text": "ev.fresco_01.together"
+          "text": "ev.fresco_01.1"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.fresco_01.signature"
+          "text": "ev.fresco_01.2"
         }
       },
       {
         "say": {
           "speaker": "mark",
-          "text": "ev.fresco_01.afraid"
+          "text": "ev.fresco_01.3"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.fresco_01.unfinished"
+          "text": "ev.fresco_01.4"
         }
       }
     ],
@@ -259,13 +265,13 @@
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.note_01.hall"
+          "text": "ev.note_01.1"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.note_01.door"
+          "text": "ev.note_01.2"
         }
       }
     ],
@@ -283,63 +289,114 @@
         "if": {
           "if": [
             {
-              "flagNot": "box_medkit_taken"
-            },
-            {
-              "groupHasFreeSlot": true
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "flagNot": "box_medkit_taken"
+                    },
+                    {
+                      "groupHasFreeSlot": true
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "flag": "hero_gleb_dead"
+                    },
+                    {
+                      "flagNot": "box_spare_taken"
+                    }
+                  ]
+                }
+              ]
             }
           ],
           "then": [
             {
-              "giveItem": {
-                "item": "medkit",
-                "to": "slot"
+              "if": {
+                "if": [
+                  {
+                    "flagNot": "box_medkit_taken"
+                  },
+                  {
+                    "groupHasFreeSlot": true
+                  }
+                ],
+                "then": [
+                  {
+                    "giveItem": {
+                      "item": "medkit",
+                      "to": "slot"
+                    }
+                  },
+                  {
+                    "setFlag": "box_medkit_taken"
+                  },
+                  {
+                    "say": {
+                      "speaker": "narrator",
+                      "text": "ev.box_equipment.1"
+                    }
+                  }
+                ]
               }
             },
             {
-              "setFlag": "box_medkit_taken"
-            },
-            {
-              "say": {
-                "speaker": "narrator",
-                "text": "ev.box_equipment.medkit"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "if": {
-          "if": [
-            {
-              "flag": "hero_gleb_dead"
-            },
-            {
-              "flagNot": "box_spare_taken"
-            }
-          ],
-          "then": [
-            {
-              "giveItem": {
-                "item": "thermal_lamp_spare",
-                "to": "bag"
-              }
-            },
-            {
-              "setFlag": "box_spare_taken"
-            },
-            {
-              "say": {
-                "speaker": "narrator",
-                "text": "ev.box_equipment.spare"
+              "if": {
+                "if": [
+                  {
+                    "flag": "hero_gleb_dead"
+                  },
+                  {
+                    "flagNot": "box_spare_taken"
+                  }
+                ],
+                "then": [
+                  {
+                    "giveItem": {
+                      "item": "thermal_lamp_spare",
+                      "to": "bag"
+                    }
+                  },
+                  {
+                    "setFlag": "box_spare_taken"
+                  },
+                  {
+                    "say": {
+                      "speaker": "narrator",
+                      "text": "ev.box_equipment.2"
+                    }
+                  }
+                ]
               }
             }
           ],
           "else": [
             {
-              "say": {
-                "speaker": "narrator",
-                "text": "ev.box_equipment.dust"
+              "if": {
+                "if": [
+                  {
+                    "flagNot": "box_medkit_taken"
+                  }
+                ],
+                "then": [
+                  {
+                    "say": {
+                      "speaker": "narrator",
+                      "text": "ev.box_equipment.remains"
+                    }
+                  }
+                ],
+                "else": [
+                  {
+                    "say": {
+                      "speaker": "narrator",
+                      "text": "ev.box_equipment.3"
+                    }
+                  }
+                ]
               }
             }
           ]
@@ -371,25 +428,25 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z1_corridor_door.appear"
+          "text": "ev.tutorial_shadow.1"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.z1_corridor_door.back"
+          "text": "ev.tutorial_shadow.2"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.z1_corridor_door.wall"
+          "text": "ev.tutorial_shadow.3"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.z1_corridor_door.looking"
+          "text": "ev.tutorial_shadow.4"
         }
       },
       {
@@ -406,31 +463,25 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z1_corridor_door.after"
+          "text": "ev.tutorial_shadow.win1"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.z1_corridor_door.human"
+          "text": "ev.tutorial_shadow.win2"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.z1_corridor_door.wet_spot"
+          "text": "ev.tutorial_shadow.win3"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.z1_corridor_door.go"
-        }
-      },
-      {
-        "say": {
-          "speaker": "narrator",
-          "text": "ev.z1_corridor_door.click"
+          "text": "ev.tutorial_shadow.win4"
         }
       }
     ],
@@ -455,7 +506,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.z1_corridor_door.opened"
+          "text": "ev.z1_corridor_door.open"
         }
       }
     ]
@@ -472,73 +523,73 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.cloakroom_first.intro"
+          "text": "ev.cloakroom_first.1"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.cloakroom_first.wet"
+          "text": "ev.cloakroom_first.2"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.cloakroom_first.seek"
+          "text": "ev.cloakroom_first.3"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.cloakroom_first.perfume"
+          "text": "ev.cloakroom_first.4"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.cloakroom_first.old"
+          "text": "ev.cloakroom_first.5"
         }
       },
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.cloakroom_first.shirt"
+          "text": "ev.cloakroom_first.6"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.cloakroom_first.no"
+          "text": "ev.cloakroom_first.7"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.cloakroom_first.work"
+          "text": "ev.cloakroom_first.8"
         }
       },
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.cloakroom_first.shot"
+          "text": "ev.cloakroom_first.9"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.cloakroom_first.report"
+          "text": "ev.cloakroom_first.10"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.cloakroom_first.history"
+          "text": "ev.cloakroom_first.11"
         }
       },
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.cloakroom_first.pause"
+          "text": "ev.cloakroom_first.12"
         }
       },
       {
@@ -551,6 +602,11 @@
   {
     "id": "ev_cloakroom_mirror",
     "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "cloakroom_mirror_seen"
+      }
+    ],
     "then": [
       {
         "if": {
@@ -570,7 +626,7 @@
             {
               "say": {
                 "speaker": "narrator",
-                "text": "ev.cloakroom_mirror.short"
+                "text": "ev.cloakroom_mirror.7"
               }
             }
           ],
@@ -578,37 +634,37 @@
             {
               "say": {
                 "speaker": "narrator",
-                "text": "ev.cloakroom_mirror.intro"
+                "text": "ev.cloakroom_mirror.1"
               }
             },
             {
               "say": {
                 "speaker": "sonya",
-                "text": "ev.cloakroom_mirror.moved"
+                "text": "ev.cloakroom_mirror.2"
               }
             },
             {
               "say": {
                 "speaker": "narrator",
-                "text": "ev.cloakroom_mirror.hand"
+                "text": "ev.cloakroom_mirror.3"
               }
             },
             {
               "say": {
                 "speaker": "lera",
-                "text": "ev.cloakroom_mirror.caught"
+                "text": "ev.cloakroom_mirror.4"
               }
             },
             {
               "say": {
                 "speaker": "narrator",
-                "text": "ev.cloakroom_mirror.flash"
+                "text": "ev.cloakroom_mirror.5"
               }
             },
             {
               "say": {
                 "speaker": "sonya",
-                "text": "ev.cloakroom_mirror.leave"
+                "text": "ev.cloakroom_mirror.6"
               }
             }
           ]
@@ -616,6 +672,14 @@
       },
       {
         "setFlag": "cloakroom_mirror_seen"
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.cloakroom_mirror.repeat"
+        }
       }
     ]
   },
@@ -626,13 +690,13 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.cloakroom_wardrobe.describe"
+          "text": "ev.cloakroom_wardrobe.1"
         }
       },
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.cloakroom_wardrobe.smell"
+          "text": "ev.cloakroom_wardrobe.2"
         }
       }
     ]
@@ -652,25 +716,25 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z2_corridor_first.intro"
+          "text": "ev.z2_corridor_first.1"
         }
       },
       {
         "say": {
           "speaker": "timur",
-          "text": "ev.z2_corridor_first.beam"
+          "text": "ev.z2_corridor_first.2"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.z2_corridor_first.detour"
+          "text": "ev.z2_corridor_first.3"
         }
       },
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z2_corridor_first.plaster"
+          "text": "ev.z2_corridor_first.4"
         }
       },
       {
@@ -695,8 +759,8 @@
                 "onPass": [
                   {
                     "say": {
-                      "speaker": "narrator",
-                      "text": "ev.z2_corridor_first.pass"
+                      "speaker": "$active",
+                      "text": "ev.z2_corridor_first.qte_pass"
                     }
                   }
                 ],
@@ -709,8 +773,8 @@
                   },
                   {
                     "say": {
-                      "speaker": "narrator",
-                      "text": "ev.z2_corridor_first.fail"
+                      "speaker": "$active",
+                      "text": "ev.z2_corridor_first.qte_fail"
                     }
                   }
                 ]
@@ -740,9 +804,6 @@
         "setFlag": "read_note_02"
       },
       {
-        "setFlag": "record_note_02"
-      },
-      {
         "incCounter": {
           "name": "truth_count",
           "by": 1,
@@ -750,21 +811,24 @@
         }
       },
       {
+        "setFlag": "record_note_02"
+      },
+      {
         "say": {
           "speaker": "lera",
-          "text": "ev.note_02.anna"
+          "text": "ev.note_02.1"
         }
       },
       {
         "say": {
           "speaker": "mark",
-          "text": "ev.note_02.pipe"
+          "text": "ev.note_02.2"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.note_02.key"
+          "text": "ev.note_02.3"
         }
       }
     ],
@@ -781,7 +845,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.z2_beam.beam"
+          "text": "ev.z2_beam.1"
         }
       }
     ]
@@ -810,7 +874,7 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z2_hook_spare.taken"
+          "text": "ev.z2_hook_spare.2"
         }
       }
     ],
@@ -818,7 +882,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.z2_hook_spare.not_that"
+          "text": "ev.z2_hook_spare.1"
         }
       }
     ]
@@ -845,16 +909,16 @@
         "setFlag": "lock_parlor_open"
       },
       {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z2_parlor_door.unlock_key"
+        }
+      },
+      {
         "teleport": {
           "room": "z3_parlor",
           "spawn": "from_corridor",
           "groups": "active"
-        }
-      },
-      {
-        "say": {
-          "speaker": "narrator",
-          "text": "ev.z2_parlor_door.key_turn"
         }
       }
     ],
@@ -881,24 +945,25 @@
         "then": [
           {
             "longAction": {
-              "id": "pick_parlor",
-              "durationMs": 1200
+              "id": "break_lock",
+              "durationMs": 1200,
+              "labelKey": "long_action.break_lock"
             }
           },
           {
             "setFlag": "lock_parlor_open"
           },
           {
+            "say": {
+              "speaker": "$active",
+              "text": "ev.z2_parlor_door.unlock_picks"
+            }
+          },
+          {
             "teleport": {
               "room": "z3_parlor",
               "spawn": "from_corridor",
               "groups": "active"
-            }
-          },
-          {
-            "say": {
-              "speaker": "$active",
-              "text": "ev.z2_parlor_door.picks"
             }
           }
         ]
@@ -925,7 +990,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.z2_pantry_service_door.wall"
+          "text": "ev.z2_pantry_service_door.closed"
         }
       }
     ],
@@ -933,7 +998,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.z2_pantry_service_door.service_door"
+          "text": "ev.z2_pantry_service_door.open"
         }
       }
     ]
@@ -953,7 +1018,13 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z2_kitchen_first.intro"
+          "text": "ev.z2_kitchen_first.1"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z2_kitchen_first.2"
         }
       }
     ]
@@ -965,7 +1036,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.kitchen_hatch.hatch"
+          "text": "ev.kitchen_hatch.1"
         }
       }
     ]
@@ -1000,14 +1071,8 @@
             },
             {
               "say": {
-                "speaker": "narrator",
-                "text": "ev.kitchen_wall.glow"
-              }
-            },
-            {
-              "say": {
                 "speaker": "$active",
-                "text": "ev.kitchen_wall.void"
+                "text": "ev.kitchen_wall.thermal"
               }
             }
           ],
@@ -1021,10 +1086,17 @@
                 ],
                 "then": [
                   {
+                    "say": {
+                      "speaker": "$active",
+                      "text": "ev.kitchen_wall.remark"
+                    }
+                  },
+                  {
                     "longAction": {
                       "id": "knock_wall",
                       "durationMs": 5000,
-                      "interruptOnEncounter": true
+                      "interruptOnEncounter": true,
+                      "labelKey": "long_action.knock_wall"
                     }
                   },
                   {
@@ -1059,7 +1131,7 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z2_pantry_first.intro"
+          "text": "ev.z2_pantry_first.1"
         }
       }
     ]
@@ -1085,13 +1157,13 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.pantry_key.key"
+          "text": "ev.pantry_key.1"
         }
       },
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.pantry_key.shoe"
+          "text": "ev.pantry_key.2"
         }
       }
     ],
@@ -1099,7 +1171,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.pantry_key.empty"
+          "text": "item.empty"
         }
       }
     ]
@@ -1119,7 +1191,7 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.pantry_exit.open"
+          "text": "ev.pantry_exit.1"
         }
       },
       {
@@ -1133,8 +1205,8 @@
     "else": [
       {
         "say": {
-          "speaker": "$active",
-          "text": "ev.pantry_exit.open"
+          "speaker": "narrator",
+          "text": "ev.pantry_exit.1"
         }
       }
     ]
@@ -1154,19 +1226,19 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z3_parlor_first.intro"
+          "text": "ev.z3_parlor_first.1"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.z3_parlor_first.whitewash"
+          "text": "ev.z3_parlor_first.2"
         }
       },
       {
         "say": {
           "speaker": "timur",
-          "text": "ev.z3_parlor_first.scaffold"
+          "text": "ev.z3_parlor_first.3"
         }
       }
     ]
@@ -1192,19 +1264,19 @@
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.note_03.winter"
+          "text": "ev.note_03.1"
         }
       },
       {
         "say": {
           "speaker": "timur",
-          "text": "ev.note_03.or_not"
+          "text": "ev.note_03.2"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.note_03.anna"
+          "text": "ev.note_03.3"
         }
       }
     ],
@@ -1223,6 +1295,9 @@
           "item": "flash_camera",
           "scope": "group"
         }
+      },
+      {
+        "flagNot": "read_fresco_02"
       }
     ],
     "then": [
@@ -1244,9 +1319,6 @@
         "setFlag": "read_fresco_02"
       },
       {
-        "setFlag": "record_fresco_02"
-      },
-      {
         "incCounter": {
           "name": "truth_count",
           "by": 1,
@@ -1254,35 +1326,55 @@
         }
       },
       {
+        "setFlag": "record_fresco_02"
+      },
+      {
         "say": {
           "speaker": "lera",
-          "text": "ev.fresco_02.who"
+          "text": "ev.fresco_02.1"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.fresco_02.both"
+          "text": "ev.fresco_02.2"
         }
       },
       {
         "say": {
           "speaker": "timur",
-          "text": "ev.fresco_02.why"
+          "text": "ev.fresco_02.3"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.fresco_02.not_let_go"
+          "text": "ev.fresco_02.4"
         }
+      }
+    ],
+    "elseIf": [
+      {
+        "if": [
+          {
+            "flag": "read_fresco_02"
+          }
+        ],
+        "then": [
+          {
+            "openFresco": {
+              "id": "fresco_02",
+              "revealed": true
+            }
+          }
+        ]
       }
     ],
     "else": [
       {
         "say": {
-          "speaker": "$active",
-          "text": "ev.fresco_02.whitewash"
+          "speaker": "narrator",
+          "text": "ev.fresco_02.no_flash"
         }
       }
     ]
@@ -1311,7 +1403,7 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.box_restorer_spare.taken"
+          "text": "ev.box_restorer_spare.1"
         }
       }
     ],
@@ -1319,7 +1411,7 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.box_restorer_spare.brushes"
+          "text": "ev.box_restorer_spare.2"
         }
       }
     ]
@@ -1384,25 +1476,25 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z3_dining_first.intro"
+          "text": "ev.z3_dining_first.1"
         }
       },
       {
         "say": {
           "speaker": "timur",
-          "text": "ev.z3_dining_first.rope"
+          "text": "ev.z3_dining_first.2"
         }
       },
       {
         "say": {
           "speaker": "lera",
-          "text": "ev.z3_dining_first.knife"
+          "text": "ev.z3_dining_first.3"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.z3_dining_first.take_knife"
+          "text": "ev.z3_dining_first.4"
         }
       }
     ]
@@ -1428,7 +1520,7 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.kitchen_knife.knife"
+          "text": "ev.kitchen_knife.1"
         }
       }
     ],
@@ -1436,7 +1528,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.kitchen_knife.empty"
+          "text": "item.empty"
         }
       }
     ]
@@ -1464,7 +1556,8 @@
             {
               "longAction": {
                 "id": "cut_rope_kit",
-                "durationMs": 600
+                "durationMs": 600,
+                "labelKey": "long_action.cut_rope_kit"
               }
             },
             {
@@ -1494,7 +1587,8 @@
                   {
                     "longAction": {
                       "id": "cut_rope_spare",
-                      "durationMs": 900
+                      "durationMs": 900,
+                      "labelKey": "long_action.cut_rope_spare"
                     }
                   },
                   {
@@ -1524,7 +1618,8 @@
                         {
                           "longAction": {
                             "id": "cut_rope_crowbar",
-                            "durationMs": 900
+                            "durationMs": 900,
+                            "labelKey": "long_action.cut_rope_crowbar"
                           }
                         },
                         {
@@ -1555,7 +1650,8 @@
                                 "longAction": {
                                   "id": "cut_rope_knife",
                                   "durationMs": 4000,
-                                  "interruptOnEncounter": true
+                                  "interruptOnEncounter": true,
+                                  "labelKey": "long_action.cut_rope_knife"
                                 }
                               },
                               {
@@ -1574,7 +1670,7 @@
                               {
                                 "say": {
                                   "speaker": "$active",
-                                  "text": "ev.chandelier_rope.nothing"
+                                  "text": "ev.chandelier_rope.no_tool"
                                 }
                               }
                             ]
@@ -1587,14 +1683,6 @@
               }
             }
           ]
-        }
-      }
-    ],
-    "else": [
-      {
-        "say": {
-          "speaker": "$active",
-          "text": "ev.chandelier_rope.already"
         }
       }
     ]
@@ -1621,7 +1709,7 @@
             {
               "say": {
                 "speaker": "narrator",
-                "text": "ev.chandelier_qte.pass"
+                "text": "ev.chandelier.qte_pass"
               }
             }
           ],
@@ -1635,7 +1723,7 @@
             {
               "say": {
                 "speaker": "narrator",
-                "text": "ev.chandelier_qte.fail"
+                "text": "ev.chandelier.qte_fail"
               }
             }
           ]
@@ -1668,31 +1756,31 @@
             {
               "say": {
                 "speaker": "narrator",
-                "text": "ev.boss_butler_intro.appear"
+                "text": "ev.boss_butler_intro.1"
               }
             },
             {
               "say": {
                 "speaker": "monster:boss_butler",
-                "text": "ev.boss_butler_intro.line"
+                "text": "ev.boss_butler_intro.2"
               }
             },
             {
               "say": {
                 "speaker": "sonya",
-                "text": "ev.boss_butler_intro.buttons"
+                "text": "ev.boss_butler_intro.3"
               }
             },
             {
               "say": {
                 "speaker": "lera",
-                "text": "ev.boss_butler_intro.seams"
+                "text": "ev.boss_butler_intro.4"
               }
             },
             {
               "say": {
                 "speaker": "gleb",
-                "text": "ev.boss_butler_intro.shoot"
+                "text": "ev.boss_butler_intro.5"
               }
             },
             {
@@ -1728,31 +1816,31 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.boss_butler_victory.die"
+          "text": "ev.boss_butler_victory.1"
         }
       },
       {
         "say": {
           "speaker": "mark",
-          "text": "ev.boss_butler_victory.fall_apart"
+          "text": "ev.boss_butler_victory.2"
         }
       },
       {
         "say": {
           "speaker": "timur",
-          "text": "ev.boss_butler_victory.threads"
+          "text": "ev.boss_butler_victory.3"
         }
       },
       {
         "say": {
           "speaker": "sonya",
-          "text": "ev.boss_butler_victory.galoshes"
+          "text": "ev.boss_butler_victory.4"
         }
       },
       {
         "say": {
           "speaker": "gleb",
-          "text": "ev.boss_butler_victory.ours"
+          "text": "ev.boss_butler_victory.5"
         }
       },
       {
@@ -1797,15 +1885,7 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.galoshes_pickup.picked"
-        }
-      }
-    ],
-    "else": [
-      {
-        "say": {
-          "speaker": "$active",
-          "text": "ev.galoshes_pickup.nothing"
+          "text": "ev.galoshes_pickup.taken"
         }
       }
     ]
@@ -1825,14 +1905,6 @@
           "text": "ev.z3_to_easthall.blocked"
         }
       }
-    ],
-    "else": [
-      {
-        "say": {
-          "speaker": "$active",
-          "text": "ev.z3_to_easthall.free"
-        }
-      }
     ]
   },
   {
@@ -1850,13 +1922,7 @@
       {
         "say": {
           "speaker": "narrator",
-          "text": "ev.z3_easthall_first.intro"
-        }
-      },
-      {
-        "say": {
-          "speaker": "$active",
-          "text": "ev.z3_easthall_first.window_hint"
+          "text": "ev.z3_easthall_first.1"
         }
       }
     ]
@@ -1873,7 +1939,7 @@
       {
         "say": {
           "speaker": "$active",
-          "text": "ev.lock_east.bolt"
+          "text": "ev.lock_east.locked"
         }
       }
     ],
@@ -1901,7 +1967,7 @@
             {
               "say": {
                 "speaker": "$active",
-                "text": "ev.service_window.not_needed"
+                "text": "ev.service_window.already_open"
               }
             }
           ],
@@ -1912,13 +1978,14 @@
                 "durationMs": 4000,
                 "fastDurationMs": 1200,
                 "fastIfSecondGroupInRoom": true,
-                "interruptOnEncounter": false
+                "interruptOnEncounter": false,
+                "labelKey": "long_action.climb_window"
               }
             },
             {
               "say": {
-                "speaker": "narrator",
-                "text": "ev.service_window.ledge"
+                "speaker": "$active",
+                "text": "ev.service_window.done"
               }
             },
             {

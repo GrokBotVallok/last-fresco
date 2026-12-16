@@ -3,6 +3,7 @@
   "mode": "prototype",
   "titleKey": "game.title",
   "startRoom": "z1_porch",
+  "plan": "content/plan.json",
   "groups": [
     {
       "id": "group_a",

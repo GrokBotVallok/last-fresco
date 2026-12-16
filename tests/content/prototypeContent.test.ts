@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { ContentDB } from '../../src/core/ContentLoader';
+import { signatureOf } from '../../src/core/ContentLoader';
+import { Rng } from '../../src/core/Rng';
 import {
   EncounterSchema,
   EndingSchema,
@@ -18,13 +21,17 @@ import {
   type EventDef,
   type I18nTree,
 } from '../../src/core/schemas';
+import { activeGroup, mapHero } from '../../src/core/state';
+import { t } from '../../src/core/i18n';
 import { materializeTestSave, resolveEnding } from '../../src/systems/EndingSystem';
-import { shippedContent } from '../helpers';
+import { eventById, runEvent, type EventIO } from '../../src/systems/EventRunner';
+import { createNewGame } from '../../src/systems/GameFactory';
+import { setFlag } from '../../src/systems/FlagSystem';
 
-const contentRoot = path.resolve('public');
+const publicRoot = path.resolve('public');
 
 function readJson<T>(file: string): T {
-  return JSON.parse(readFileSync(path.join(contentRoot, file), 'utf8')) as T;
+  return JSON.parse(readFileSync(path.join(publicRoot, file), 'utf8')) as T;
 }
 
 const manifest = ManifestSchema.parse(readJson('content/manifest.json'));
@@ -37,6 +44,7 @@ const encounters = EncounterSchema.array().parse(readJson(manifest.files.encount
 const notes = NoteSchema.array().parse(readJson(manifest.files.notes));
 const endings = EndingSchema.array().parse(readJson(manifest.files.endings));
 const testSaves = TestSaveSchema.array().parse(readJson(manifest.files.testSaves));
+const i18n = I18nSchema.parse(readJson(manifest.files.i18n)) as I18nTree;
 
 function walkActions(actions: Action[] | undefined, visit: (action: Action) => void): void {
   for (const action of actions ?? []) {
@@ -66,10 +74,66 @@ function conditionsFlags(condition: Condition): string[] {
   return [];
 }
 
-function eventById(id: string): EventDef {
-  const event = events.find((entry) => entry.id === id);
-  if (!event) throw new Error(`missing event ${id}`);
-  return event;
+/**
+ * Real shipped content JSON/i18n for event behaviour tests. The maps arrive in
+ * issue #22; start spawns use the canonical PLAN §3.2 coordinates only so
+ * createNewGame can build a party for these unit tests (not for validation).
+ */
+function shippedContentForTest(): ContentDB {
+  return {
+    manifest,
+    heroes,
+    items,
+    rooms,
+    events,
+    monsters,
+    encounters,
+    notes,
+    endings,
+    i18n,
+    testSaves,
+    runtime: [],
+    spawns: {
+      z1_porch: {
+        party_a: { x: 14, y: 12 },
+        party_b: { x: 15, y: 12 },
+      },
+    },
+  };
+}
+
+function hasText(key: string): boolean {
+  return t(i18n, key) !== key && t(i18n, key).length > 0;
+}
+
+function scriptIo() {
+  const says: string[] = [];
+  const opened: string[] = [];
+  const fx: string[] = [];
+  const io: EventIO = {
+    say: async (_speaker, textKey) => {
+      says.push(textKey);
+    },
+    qte: async () => true,
+    openNote: async (id) => {
+      opened.push(`note:${id}`);
+    },
+    openFresco: async (id, revealed) => {
+      opened.push(`fresco:${id}:${revealed}`);
+    },
+    startBattle: async (state) => ({ outcome: 'victory', state }),
+    autosave: async () => undefined,
+    ending: async () => undefined,
+    sync: () => undefined,
+    fx: async (spec) => {
+      fx.push(spec.kind);
+    },
+    longAction: async () => ({ result: 'done' as const }),
+    openMap: async () => undefined,
+    openSave: async () => undefined,
+    prototypeEnd: async () => undefined,
+  };
+  return { io, says, opened, fx };
 }
 
 describe('prototype Z1-Z3 content JSON', () => {
@@ -77,6 +141,7 @@ describe('prototype Z1-Z3 content JSON', () => {
     expect(manifest.mode).toBe('prototype');
     expect(manifest.schemaVersion).toBe(2);
     expect(manifest.startRoom).toBe('z1_porch');
+    expect(manifest.plan).toBe('content/plan.json');
     expect(manifest.groups).toEqual([
       { id: 'group_a', members: ['gleb', 'lera', 'sonya'], spawn: 'party_a' },
       { id: 'group_b', members: ['timur', 'mark'], spawn: 'party_b' },
@@ -245,6 +310,46 @@ describe('prototype Z1-Z3 content JSON', () => {
     }
   });
 
+  it('references only texts present in the real public/i18n/ru.json', () => {
+    const keys = new Set<string>([manifest.titleKey]);
+    for (const hero of heroes) keys.add(hero.nameKey);
+    for (const hero of heroes) keys.add(hero.roleKey);
+    for (const hero of heroes) keys.add(hero.blurbKey);
+    for (const item of items) {
+      keys.add(item.nameKey);
+      keys.add(item.descKey);
+    }
+    for (const monster of monsters) keys.add(monster.nameKey);
+    for (const room of rooms) keys.add(room.nameKey);
+    for (const note of notes) {
+      keys.add(note.titleKey);
+      keys.add(note.bodyKey);
+      if (note.revealedKey) keys.add(note.revealedKey);
+    }
+    for (const ending of endings) {
+      keys.add(ending.titleKey);
+      for (const key of ending.bodyKeys) keys.add(key);
+    }
+    for (const event of events) {
+      walkEvent(event, (action) => {
+        if ('say' in action) {
+          keys.add(action.say.text);
+          if (action.say.speaker.startsWith('npc:')) keys.add(`npc.${action.say.speaker.slice(4)}`);
+          if (action.say.speaker.startsWith('monster:')) {
+            expect(
+              monsters.some((monster) => monster.id === action.say.speaker.slice(8)),
+              action.say.speaker,
+            ).toBe(true);
+          }
+        }
+        if ('qte' in action) keys.add(`qte.${action.qte.id}`);
+        if ('longAction' in action && action.longAction.labelKey) keys.add(action.longAction.labelKey);
+      });
+    }
+    const missing = [...keys].filter((key) => !hasText(key));
+    expect(missing).toEqual([]);
+  });
+
   it('keeps document truth rules and flags consistent', () => {
     expect(notes.filter((note) => note.truth === 1).map((note) => note.id)).toEqual([
       'note_02',
@@ -258,7 +363,8 @@ describe('prototype Z1-Z3 content JSON', () => {
       fresco_02: 'ev_fresco_02',
     };
     for (const [noteId, eventId] of Object.entries(truthEvents)) {
-      const event = eventById(eventId);
+      const event = events.find((entry) => entry.id === eventId);
+      if (!event) throw new Error(eventId);
       const flags = new Set<string>();
       const counters: string[] = [];
       walkEvent(event, (action) => {
@@ -270,7 +376,8 @@ describe('prototype Z1-Z3 content JSON', () => {
       expect(counters).toContain('truth_count');
     }
     for (const noteId of ['note_01', 'note_03']) {
-      const event = eventById(noteId === 'note_01' ? 'ev_note_01' : 'ev_note_03');
+      const event = events.find((entry) => entry.id === (noteId === 'note_01' ? 'ev_note_01' : 'ev_note_03'));
+      if (!event) throw new Error(noteId);
       const counters: string[] = [];
       const flags = new Set<string>();
       walkEvent(event, (action) => {
@@ -318,38 +425,31 @@ describe('prototype Z1-Z3 content JSON', () => {
   });
 
   it('keeps QTE, longAction, exits and boss contracts', () => {
-    const qtes = new Map<string, { keys: string[]; windowMs: number; failDamage?: number }>();
+    const qteMap = new Map<string, { keys: string[]; windowMs: number; failDamage?: number }>();
+    const collectQte = (actions: Action[]) => {
+      walkActions(actions, (action) => {
+        if ('qte' in action) {
+          let failDamage: number | undefined;
+          walkActions(action.qte.onFail, (entry) => {
+            if ('damage' in entry && entry.damage.target === 'leader') failDamage = entry.damage.amount;
+          });
+          qteMap.set(action.qte.id, { keys: action.qte.keys, windowMs: action.qte.windowMs, failDamage });
+        }
+      });
+    };
+    collectQte(events.find((event) => event.id === 'ev_z2_corridor_first')?.then ?? []);
+    expect(qteMap.get('qte_plaster')).toEqual({ keys: ['Space', 'Enter'], windowMs: 1500, failDamage: 6 });
+    collectQte(events.find((event) => event.id === 'ev_chandelier_qte')?.then ?? []);
+    expect(qteMap.get('qte_chandelier')).toEqual({ keys: ['Space', 'Enter'], windowMs: 1200, failDamage: 10 });
+
     const ropes: number[] = [];
-    const firstRoomEvents: Action[] = [...eventById('ev_z2_corridor_first').then];
-    walkActions(firstRoomEvents, (action) => {
-      if ('qte' in action) {
-        let failDamage: number | undefined;
-        walkActions(action.qte.onFail, (entry) => {
-          if ('damage' in entry && entry.damage.target === 'leader') failDamage = entry.damage.amount;
-        });
-        qtes.set(action.qte.id, { keys: action.qte.keys, windowMs: action.qte.windowMs, failDamage });
-      }
-    });
-    expect(qtes.get('qte_plaster')).toEqual({ keys: ['Space', 'Enter'], windowMs: 1500, failDamage: 6 });
-
-    walkEvent(eventById('ev_chandelier_qte'), (action) => {
-      if ('qte' in action) {
-        let failDamage: number | undefined;
-        walkActions(action.qte.onFail, (entry) => {
-          if ('damage' in entry && entry.damage.target === 'leader') failDamage = entry.damage.amount;
-        });
-        qtes.set(action.qte.id, { keys: action.qte.keys, windowMs: action.qte.windowMs, failDamage });
-      }
-    });
-    expect(qtes.get('qte_chandelier')).toEqual({ keys: ['Space', 'Enter'], windowMs: 1200, failDamage: 10 });
-
-    walkEvent(eventById('ev_chandelier_rope'), (action) => {
+    walkEvent(events.find((event) => event.id === 'ev_chandelier_rope')!, (action) => {
       if ('longAction' in action) ropes.push(action.longAction.durationMs);
     });
     expect(ropes).toEqual([600, 900, 900, 4000]);
 
     let windowAction: { durationMs: number; fastDurationMs?: number; interruptOnEncounter?: boolean } | null = null;
-    walkEvent(eventById('ev_service_window'), (action) => {
+    walkEvent(events.find((event) => event.id === 'ev_service_window')!, (action) => {
       if ('longAction' in action && action.longAction.id === 'climb_window') windowAction = action.longAction;
     });
     expect(windowAction).toMatchObject({ durationMs: 4000, fastDurationMs: 1200, interruptOnEncounter: false });
@@ -368,16 +468,139 @@ describe('prototype Z1-Z3 content JSON', () => {
     expect(eastHall?.exits.find((exit) => exit.to === 'z4_corridor')?.requires?.flag).toBe('lock_east_open');
     expect(rooms.find((room) => room.id === 'z1_vestibule')?.savePoint).toBe(true);
     expect(rooms.find((room) => room.id === 'z3_parlor')?.savePoint).toBe(true);
+    const vestibule = rooms.find((room) => room.id === 'z1_vestibule');
+    expect(vestibule?.interactables.find((entry) => entry.object === 'front_door')?.event).toBe('ev_front_door_sealed');
   });
 
-  it('resolves the test save and boots the prototype start manifest', async () => {
-    const db = await shippedContent();
-    expect(db.endings.map((ending) => ending.id)).toEqual(['ending_0']);
+  it('resolves the real test save', () => {
+    const db = shippedContentForTest();
     for (const spec of testSaves) {
       const state = materializeTestSave(db, spec);
       expect(resolveEnding(db.endings, state).id).toBe(spec.endingId);
     }
-    const i18n = I18nSchema.parse(readJson(manifest.files.i18n)) as I18nTree;
-    expect(typeof i18n).toBe('object');
+  });
+
+  it('increments truth_count exactly once for each truth document on the shipped events', async () => {
+    const db = shippedContentForTest();
+    for (const [eventId, noteId] of [
+      ['ev_fresco_01', 'fresco_01'],
+      ['ev_note_02', 'note_02'],
+      ['ev_fresco_02', 'fresco_02'],
+    ] as const) {
+      let state = createNewGame(db, 11);
+      const script = scriptIo();
+      const group = activeGroup(state)!;
+      const ctx = {
+        groupId: group.id,
+        content: db,
+        rng: Rng.fromState(state.rngState),
+        god: false,
+        signatureOf: (id: string) => signatureOf(db, id),
+      };
+      state = await runEvent(state, eventById(db, eventId), ctx, script.io);
+      expect(state.counters.truth_count, eventId).toBe(1);
+      expect(state.flags[`read_${noteId}`], eventId).toBe(true);
+      expect(state.flags[`record_${noteId}`], eventId).toBe(true);
+      expect(state.notesFound, eventId).toContain(noteId);
+
+      const before = state.counters.truth_count;
+      state = await runEvent(state, eventById(db, eventId), ctx, script.io);
+      expect(state.counters.truth_count, `${eventId} repeat`).toBe(before);
+    }
+  });
+
+  it('gives the equipment box fallback only when nothing was granted', async () => {
+    const db = shippedContentForTest();
+
+    const runBox = async (mutate: (state: ReturnType<typeof createNewGame>) => ReturnType<typeof createNewGame>) => {
+      const base = mutate(createNewGame(db, 11));
+      const script = scriptIo();
+      const group = activeGroup(base)!;
+      const ctx = {
+        groupId: group.id,
+        content: db,
+        rng: Rng.fromState(base.rngState),
+        god: false,
+        signatureOf: (id: string) => signatureOf(db, id),
+      };
+      const state = await runEvent(base, eventById(db, 'ev_box_equipment'), ctx, script.io);
+      return { state, says: script.says };
+    };
+
+    const healthy = await runBox((state) => state);
+    expect(healthy.state.flags.box_medkit_taken).toBe(true);
+    expect(healthy.says).toContain('ev.box_equipment.1');
+    expect(healthy.says).not.toContain('ev.box_equipment.3');
+    expect(healthy.says).not.toContain('ev.box_equipment.remains');
+
+    const noSlot = await runBox((state) => {
+      const members = new Set(activeGroup(state)!.members);
+      let next = state;
+      for (const hero of state.heroes) {
+        if (members.has(hero.id)) next = mapHero(next, hero.id, (entry) => ({ ...entry, slots: ['medkit', 'medkit'] }));
+      }
+      return next;
+    });
+    expect(noSlot.state.flags.box_medkit_taken).toBeUndefined();
+    expect(noSlot.says).toContain('ev.box_equipment.remains');
+    expect(noSlot.says).not.toContain('ev.box_equipment.1');
+    expect(noSlot.says).not.toContain('ev.box_equipment.3');
+
+    const glebDead = await runBox((state) => setFlag(state, 'hero_gleb_dead', true));
+    expect(glebDead.state.storyBag).toContain('thermal_lamp_spare');
+    expect(glebDead.state.flags.box_spare_taken).toBe(true);
+    expect(glebDead.says).toContain('ev.box_equipment.2');
+
+    const emptied = await runBox((state) => {
+      const opened = setFlag(state, 'box_medkit_taken', true);
+      return setFlag(opened, 'box_spare_taken', true);
+    });
+    expect(emptied.says).toContain('ev.box_equipment.3');
+  });
+
+  it('re-reads fresco_02 without a repeated flash or truth increment', async () => {
+    const db = shippedContentForTest();
+    let state = createNewGame(db, 11);
+    const script = scriptIo();
+    const group = activeGroup(state)!;
+    const ctx = {
+      groupId: group.id,
+      content: db,
+      rng: Rng.fromState(state.rngState),
+      god: false,
+      signatureOf: (id: string) => signatureOf(db, id),
+    };
+    state = await runEvent(state, eventById(db, 'ev_fresco_02'), ctx, script.io);
+    expect(script.fx).toEqual(['flash']);
+    expect(state.counters.truth_count).toBe(1);
+    expect(state.flags.read_fresco_02).toBe(true);
+    expect(script.says).toEqual([
+      'ev.fresco_02.1',
+      'ev.fresco_02.2',
+      'ev.fresco_02.3',
+      'ev.fresco_02.4',
+    ]);
+
+    state = await runEvent(state, eventById(db, 'ev_fresco_02'), ctx, script.io);
+    expect(script.fx).toEqual(['flash']);
+    expect(state.counters.truth_count).toBe(1);
+    expect(script.says).toHaveLength(4);
+    expect(script.opened.filter((entry) => entry === 'fresco:fresco_02:true')).toHaveLength(2);
+
+    let noCamera = createNewGame(db, 11);
+    noCamera = { ...noCamera, activeGroupId: 'group_b' };
+    const noCameraScript = scriptIo();
+    const noCameraCtx = {
+      groupId: 'group_b',
+      content: db,
+      rng: Rng.fromState(noCamera.rngState),
+      god: false,
+      signatureOf: (id: string) => signatureOf(db, id),
+    };
+    noCamera = await runEvent(noCamera, eventById(db, 'ev_fresco_02'), noCameraCtx, noCameraScript.io);
+    expect(noCameraScript.says).toEqual(['ev.fresco_02.no_flash']);
+    expect(noCameraScript.fx).toEqual([]);
+    expect(noCamera.counters.truth_count).toBe(0);
+    expect(noCamera.flags.read_fresco_02).toBeUndefined();
   });
 });

@@ -1,5 +1,22 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { EndingDef, GameState } from '../../src/core/schemas';
+import type { ContentDB } from '../../src/core/ContentLoader';
+import {
+  EncounterSchema,
+  EndingSchema,
+  EventSchema,
+  HeroDefSchema,
+  I18nSchema,
+  ItemSchema,
+  ManifestSchema,
+  MonsterSchema,
+  NoteSchema,
+  RoomSchema,
+  TestSaveSchema,
+  type EndingDef,
+  type GameState,
+} from '../../src/core/schemas';
 import { survivors } from '../../src/core/state';
 import {
   GAME_OVER_ENDING,
@@ -9,7 +26,32 @@ import {
 } from '../../src/systems/EndingSystem';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { killHero } from '../../src/systems/PartySystem';
-import { content, shippedContent } from '../helpers';
+import { content } from '../helpers';
+
+function readJson<T>(root: string, file: string): T {
+  return JSON.parse(readFileSync(path.join(root, file), 'utf8')) as T;
+}
+
+/** Real shipped content JSON/i18n; canonical start spawns per PLAN §3.2 until maps arrive in #22. */
+function shippedContentForTest(): ContentDB {
+  const root = path.resolve('public');
+  const manifest = ManifestSchema.parse(readJson(root, 'content/manifest.json'));
+  return {
+    manifest,
+    heroes: HeroDefSchema.array().parse(readJson(root, manifest.files.heroes)),
+    items: ItemSchema.array().parse(readJson(root, manifest.files.items)),
+    rooms: RoomSchema.array().parse(readJson(root, manifest.files.rooms)),
+    events: EventSchema.array().parse(readJson(root, manifest.files.events)),
+    monsters: MonsterSchema.array().parse(readJson(root, manifest.files.monsters)),
+    encounters: EncounterSchema.array().parse(readJson(root, manifest.files.encounters)),
+    notes: NoteSchema.array().parse(readJson(root, manifest.files.notes)),
+    endings: EndingSchema.array().parse(readJson(root, manifest.files.endings)),
+    i18n: I18nSchema.parse(readJson(root, manifest.files.i18n)),
+    testSaves: TestSaveSchema.array().parse(readJson(root, manifest.files.testSaves)),
+    runtime: [],
+    spawns: { z1_porch: { party_a: { x: 14, y: 12 }, party_b: { x: 15, y: 12 } } },
+  };
+}
 
 function killAll(state: GameState): GameState {
   let next = state;
@@ -36,8 +78,8 @@ describe('endings', () => {
     }
   });
 
-  it('materializes shipped test saves into their declared ending', async () => {
-    const db = await shippedContent();
+  it('materializes shipped test saves into their declared ending', () => {
+    const db = shippedContentForTest();
     for (const spec of db.testSaves) {
       const state = materializeTestSave(db, spec);
       expect(resolveEnding(db.endings, state).id).toBe(spec.endingId);

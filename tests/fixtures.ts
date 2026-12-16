@@ -1,3 +1,4 @@
+import { MAP_H, MAP_W, TILE } from '../src/core/constants';
 import type { ContentDB } from '../src/core/ContentLoader';
 import type { MapObject, RoomRuntime } from '../src/core/roomRuntime';
 import { spawnIndex } from '../src/core/roomRuntime';
@@ -15,7 +16,7 @@ import type {
 } from '../src/core/schemas';
 
 function tileBlocked(x: number, y: number): boolean {
-  return x <= 0 || y <= 0 || x >= 23 || y >= 15;
+  return x <= 0 || y <= 0 || x >= MAP_W - 1 || y >= MAP_H - 1;
 }
 
 function obj(
@@ -29,15 +30,15 @@ function obj(
 }
 
 function roomRuntime(id: string, objects: MapObject[]): RoomRuntime {
-  const blocked = Array.from({ length: 16 }, (_, y) =>
-    Array.from({ length: 24 }, (_, x) => tileBlocked(x, y)),
+  const blocked = Array.from({ length: MAP_H }, (_, y) =>
+    Array.from({ length: MAP_W }, (_, x) => tileBlocked(x, y)),
   );
   return {
     id,
-    width: 24,
-    height: 16,
-    tileWidth: 16,
-    tileHeight: 16,
+    width: MAP_W,
+    height: MAP_H,
+    tileWidth: TILE,
+    tileHeight: TILE,
     layers: ['ground', 'walls', 'objects'],
     tileset: 'mansion',
     blocked,

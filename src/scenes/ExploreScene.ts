@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MAP_OX, MAP_OY, TILE } from '../core/constants';
+import { TILE } from '../core/constants';
 import { DIR_FRAME } from '../core/dir';
 import type { RoomRuntime } from '../core/roomRuntime';
 import { activeGroup, heroById } from '../core/state';
@@ -55,8 +55,8 @@ export class ExploreScene extends Phaser.Scene {
         const map = this.make.tilemap({ key: roomId });
         const tiles = map.addTilesetImage('mansion', 'mansion');
         if (tiles) {
-          map.createLayer('ground', tiles, MAP_OX, MAP_OY);
-          map.createLayer('walls', tiles, MAP_OX, MAP_OY);
+          map.createLayer('ground', tiles);
+          map.createLayer('walls', tiles);
           this.map = map;
         }
       }
@@ -74,8 +74,8 @@ export class ExploreScene extends Phaser.Scene {
     here.forEach((item, index) => {
       const def = session.content.items.find((entry) => entry.id === item.itemId);
       const icon = this.draw.image(
-        MAP_OX + item.x * TILE + 8 + (index % 3) * 5,
-        MAP_OY + item.y * TILE + 10,
+        item.x * TILE + 8 + (index % 3) * 5,
+        item.y * TILE + 10,
         'icons',
         def?.icon ?? 0,
       );
@@ -89,8 +89,8 @@ export class ExploreScene extends Phaser.Scene {
         const def = session.content.heroes.find((entry) => entry.id === id);
         const ox = [0, 8, -8][index] ?? 0;
         const oy = [0, 2, 3][index] ?? 0;
-        const x = MAP_OX + group.x * TILE + 8 + ox + (active ? 0 : 3);
-        const y = MAP_OY + group.y * TILE + 16 + oy;
+        const x = group.x * TILE + 8 + ox + (active ? 0 : 3);
+        const y = group.y * TILE + 16 + oy;
         const sprite = this.draw.image(x, y, 'heroes', (def?.spriteRow ?? 0) * 4 + DIR_FRAME[group.dir]);
         sprite.setOrigin(0.5, 1);
         sprite.setDepth(group.y * 10 + 5 + index + (active ? 3 : 0));
@@ -117,7 +117,7 @@ export class ExploreScene extends Phaser.Scene {
       const x = obj.x;
       const y = blocked ? Math.min(runtime.height - 1, obj.y + 1) : obj.y;
       g.fillStyle(0xe2b14a, 0.9);
-      g.fillRect(MAP_OX + x * TILE + 6, MAP_OY + y * TILE + 12, 4, 3);
+      g.fillRect(x * TILE + 6, y * TILE + 12, 4, 3);
     }
   }
 }

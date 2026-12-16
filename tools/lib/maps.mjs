@@ -15,10 +15,12 @@ import { hash } from './hash.mjs';
  * layers `ground`, `walls`, `objects` and the `mansion` tileset.
  */
 
-export const WALK = new Set(['.', ',', ';', 'w', 'r', 'd', 'x', 'u', 'o', 'E', 'N', 'I', 'K']);
+export const WALK = new Set(['.', ',', ';', 'w', 'r', 'd', 'x', 'u', 'o', 'E', 'N', 'I', 'K', 'B']);
 export const GROUND = { '.': 0, ',': 1, ';': 2, w: 3, r: 5, d: 12, x: 13, u: 15 };
-export const WALL = { '#': 6, W: 8, F: 16, P: 9, T: 10, B: 11, S: 17, R: 19, '=': 18, D: 8, '?': 16, M: 16 };
+export const WALL = { '#': 6, W: 8, F: 16, P: 9, T: 10, S: 17, R: 19, '=': 18, D: 8, '?': 16, M: 16 };
 export const COLLIDE = [6, 7, 8, 9, 10, 11, 16, 17, 18, 19];
+/** Base ground tile per named floor from the prototype map source. */
+export const FLOOR_TILES = { wood: 0, plaster: 4, tile: 20 };
 
 const KNOWN_OBJECT_KEYS = new Set(['name', 'type', 'x', 'y', 'untilFlag', 'trigger', 'props']);
 
@@ -174,16 +176,25 @@ export function buildMapObject(source) {
     if (obj.type === 'exit' && !hasApproach(open, obj.x, obj.y)) {
       throw new Error(`${source.id} exit ${obj.name} not open`);
     }
+    if (obj.type === 'interact' && !hasApproach(open, obj.x, obj.y)) {
+      throw new Error(`${source.id} interact ${obj.name} has no approach`);
+    }
   }
 
-  const under = source.floor === 'w' ? 3 : 0;
+  const namedFloor = Array.isArray(source.rows) ? FLOOR_TILES[source.floor] : undefined;
+  const under = namedFloor ?? (source.floor === 'w' ? 3 : 0);
   const ground = [];
   const walls = [];
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < W; x += 1) {
       const ch = rows[y][x];
       let gid = GROUND[ch];
-      if (gid == null) gid = under;
+      if (namedFloor !== undefined) {
+        if (gid == null || gid === 0) gid = namedFloor;
+        else if (namedFloor !== 0 && (ch === ',' || ch === ';')) gid = namedFloor;
+      } else if (gid == null) {
+        gid = under;
+      }
       ground.push(gid + 1);
       let wall = WALL[ch] ?? 0;
       if (ch === '#' && hash(x, y, 11) > 0.78) wall = 7;

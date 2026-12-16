@@ -56,10 +56,11 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const out = argValue('--out', DEFAULT_OUT);
   const src = argValue('--src', DEFAULT_SRC);
+  const mapIdsArg = argValue('--map-ids', null);
   const written = generateMaps({
     root: out,
     srcDir: src,
-    mapIdsFile: out === DEFAULT_OUT && src === DEFAULT_SRC ? DEFAULT_MAP_IDS : null,
+    mapIdsFile: mapIdsArg ?? (out === DEFAULT_OUT && src === DEFAULT_SRC ? DEFAULT_MAP_IDS : null),
   });
   if (written.length === 0) console.log('maps written: 0 (content-src/maps is empty or missing)');
   else console.log(`maps written: ${written.length} (${written.join(', ')})`);

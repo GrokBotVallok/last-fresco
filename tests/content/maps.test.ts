@@ -88,9 +88,40 @@ describe('prototype Z1-Z3 maps', () => {
     expect(at('z2_kitchen').blocked[2]?.[4]).toBe(true);
     expect(at('z3_dining').blocked[2]?.[5]).toBe(true);
     expect(at('z3_east_hall').blocked[0]?.[14]).toBe(true);
+    expect(at('z3_dining').blocked[10]?.[19]).toBe(false);
   });
 
-  it('regenerates identical tmj files deterministically from content-src/maps', () => {
+  it('keeps the boss_spawn B tile walkable as floor in z3_dining', async () => {
+    const content = await loadRealContent();
+    const dining = content.runtime.find((room) => room.id === 'z3_dining');
+    if (!dining) throw new Error('z3_dining runtime');
+    const bossSpawn = dining.objects.find((obj) => obj.name === 'boss_spawn');
+    expect(bossSpawn).toMatchObject({ name: 'boss_spawn', x: 19, y: 10 });
+    expect(dining.blocked[10]?.[19]).toBe(false);
+    const analyses = analyzeRooms(content);
+    const analysis = analyses.get('z3_dining');
+    expect(analysis?.approach.get('boss_spawn')?.size).toBeGreaterThan(0);
+  });
+
+  it('maps floor "wood"/"plaster"/"tile" to distinct ground tiles in the tmj layer', () => {
+    const expectedBase: Record<string, number> = { wood: 0, plaster: 4, tile: 20 };
+    const values = new Set<number>();
+    for (const id of ALL_ROOMS) {
+      const source = JSON.parse(readFileSync(path.join(srcDir, `${id}.json`), 'utf8')) as { floor: string };
+      const base = expectedBase[source.floor];
+      expect(base, `${id} floor ${source.floor}`).toBeDefined();
+      const tmj = JSON.parse(readFileSync(path.join(publicRoot, 'maps', `${id}.tmj`), 'utf8')) as {
+        layers: Array<{ name: string; data: number[] }>;
+      };
+      const ground = tmj.layers.find((layer) => layer.name === 'ground');
+      if (!ground) throw new Error(`${id} ground`);
+      expect(ground.data.every((gid) => gid === (base as number) + 1), id).toBe(true);
+      values.add((base as number) + 1);
+    }
+    expect([...values].sort((a, b) => a - b)).toEqual([1, 5, 21]);
+  });
+
+  it('regenerates identical tmj files and src/core/mapIds.ts deterministically from content-src/maps', () => {
     const sources = readdirSync(srcDir)
       .filter((file) => file.endsWith('.json'))
       .sort();
@@ -108,10 +139,11 @@ describe('prototype Z1-Z3 maps', () => {
       for (const row of source.rows) expect(row).toHaveLength(30);
     }
     const out = mkdtempSync(path.join(os.tmpdir(), 'last-fresco-maps-'));
+    const mapIdsOut = path.join(out, 'mapIds.ts');
     try {
       const result = spawnSync(
         process.execPath,
-        [path.join(repoRoot, 'tools', 'build-maps.mjs'), '--src', srcDir, '--out', out],
+        [path.join(repoRoot, 'tools', 'build-maps.mjs'), '--src', srcDir, '--out', out, '--map-ids', mapIdsOut],
         { cwd: repoRoot, encoding: 'utf8' },
       );
       expect(result.status, result.stderr).toBe(0);
@@ -120,6 +152,9 @@ describe('prototype Z1-Z3 maps', () => {
         const committed = readFileSync(path.join(publicRoot, 'maps', `${id}.tmj`), 'utf8');
         expect(generated, id).toBe(committed);
       }
+      const generatedMapIds = readFileSync(mapIdsOut, 'utf8');
+      const committedMapIds = readFileSync(path.join(repoRoot, 'src', 'core', 'mapIds.ts'), 'utf8');
+      expect(generatedMapIds).toBe(committedMapIds);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

@@ -205,6 +205,25 @@ describe('generator entry points', () => {
     expect(objects.map((obj) => obj.name)).toEqual(['west', 'east', 'door_w']);
   });
 
+  it('rejects an interact object without any walkable approach cell', () => {
+    const out = tempDir('maps-no-approach');
+    const src = tempDir('maps-no-approach-src');
+    writeSource(src, {
+      id: 'no_approach',
+      width: 7,
+      height: 5,
+      rows: ['#######', '#.###.#', '#.###.#', '#.###.#', '#######'],
+      objects: [
+        { name: 'start', type: 'spawn', x: 1, y: 1 },
+        { name: 'lost_note', type: 'interact', x: 3, y: 2 },
+      ],
+    });
+    const result = runTool('build-maps.mjs', ['--src', src, '--out', out]);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('no_approach interact lost_note has no approach');
+    expect(listFiles(out)).toEqual([]);
+  });
+
   it('art/sound generator writes the same asset contract and no maps', () => {
     const out = tempDir('assets-out');
     const result = runTool('gen-assets.mjs', ['--out', out]);

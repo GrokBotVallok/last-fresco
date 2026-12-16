@@ -86,6 +86,30 @@ async function quietContent(): Promise<ContentDB> {
   };
 }
 
+function autoSceneContent(db: ContentDB, autoMs: number, skippable: boolean): ContentDB {
+  const sceneEvent: ContentDB['events'][number] = {
+    id: 'ev_auto_scene',
+    trigger: 'interact',
+    autoMs,
+    skippable,
+    then: [{ say: { speaker: 'narrator', text: 'intro.1' } }, { setFlag: 'auto_scene_done' }],
+  };
+  return {
+    ...db,
+    events: [...db.events.filter((entry) => entry.id !== 'ev_auto_scene'), sceneEvent],
+    rooms: db.rooms.map((room) =>
+      room.id === 'hall'
+        ? {
+            ...room,
+            interactables: room.interactables.map((entry) =>
+              entry.object === 'save_hall' ? { ...entry, event: 'ev_auto_scene' } : entry,
+            ),
+          }
+        : room,
+    ),
+  };
+}
+
 describe('Session owns GameState', () => {
   it('creates, replaces and adopts state only through Session', async () => {
     const { session, db } = await makeSession();
@@ -286,6 +310,98 @@ describe('Session owns GameState', () => {
       expect(internals.speakerName('monster:soot')).toBe(session.text('monster.soot.name'));
       expect(internals.speakerName('npc:unknown_person')).toBe('unknown_person');
       expect(internals.speakerName('narrator')).toBe('');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('picks up floor items on interaction and reports locked exits', async () => {
+    const db = await content();
+    const lockedDb: ContentDB = {
+      ...db,
+      rooms: db.rooms.map((room) =>
+        room.id === 'hall'
+          ? {
+              ...room,
+              exits: [
+                ...room.exits,
+                { object: 'party_b', to: 'corridor', spawn: 'from_hall', requires: { flag: 'locked_probe' } },
+              ],
+            }
+          : room,
+      ),
+    };
+    const { session } = await makeSession(lockedDb);
+    try {
+      session.newGame(5);
+      const group = activeGroup(session.state);
+      if (!group) throw new Error('group');
+      session.assume({
+        ...session.state,
+        floorItems: { [group.roomId]: [{ itemId: 'camera', x: group.x, y: group.y }] },
+      });
+      await session.interact();
+      expect(session.state.storyBag).toContain('camera');
+      expect(session.state.floorItems[group.roomId]).toBeUndefined();
+      expect(activeGroup(session.state)?.roomId).toBe(group.roomId);
+
+      session.assume({
+        ...session.state,
+        groups: session.state.groups.map((entry) =>
+          entry.id === group.id ? { ...entry, x: 14, y: 7, dir: 's' as const } : entry,
+        ),
+      });
+      await session.interact();
+      expect(session.toastText).toBe('Заперто.');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('auto-closes non-skippable autoMs scenes and ignores manual advance until the timer', async () => {
+    const db = autoSceneContent(await content(), 150, false);
+    const { session } = await makeSession(db);
+    try {
+      session.newGame(5);
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, intro_seen: true },
+        groups: session.state.groups.map((group) =>
+          group.id === 'group_a' ? { ...group, roomId: 'hall', x: 18, y: 13, dir: 'n' as const } : group,
+        ),
+      });
+      const pending = session.interact();
+      await vi.waitFor(() => expect(session.mode).toBe('dialog'));
+      expect(session.line?.text).toBe(session.text('intro.1'));
+      session.advance();
+      expect(session.mode).toBe('dialog');
+      await pending;
+      expect(session.mode).toBe('explore');
+      expect(session.line).toBeNull();
+      expect(session.state.flags.auto_scene_done).toBe(true);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('lets skippable autoMs scenes be closed manually', async () => {
+    const db = autoSceneContent(await content(), 5000, true);
+    const { session } = await makeSession(db);
+    try {
+      session.newGame(5);
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, intro_seen: true },
+        groups: session.state.groups.map((group) =>
+          group.id === 'group_a' ? { ...group, roomId: 'hall', x: 18, y: 13, dir: 'n' as const } : group,
+        ),
+      });
+      const pending = session.interact();
+      await vi.waitFor(() => expect(session.mode).toBe('dialog'));
+      session.advance();
+      await pending;
+      expect(session.mode).toBe('explore');
+      expect(session.state.flags.auto_scene_done).toBe(true);
     } finally {
       session.destroy();
     }

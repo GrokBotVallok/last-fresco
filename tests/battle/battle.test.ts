@@ -33,6 +33,22 @@ function digest(config: EngineConfig, policy: (engine: BattleEngine) => Command)
 }
 
 describe('BattleEngine', () => {
+  it('carries encounter metadata from EncounterDef into EngineConfig', async () => {
+    const db = await content();
+    const state = createNewGame(db, 1);
+    const config = buildBattle(state, db, ['soot'], true, {
+      encounterId: 'enc_meta_test',
+      noFlee: true,
+      tutorial: true,
+    });
+    expect(config).toMatchObject({
+      encounterId: 'enc_meta_test',
+      noFlee: true,
+      tutorial: true,
+    });
+    expect(config.enemies[0]?.boss).toBe(true);
+  });
+
   it('replays a seeded fight exactly', () => {
     const first = digest(sootFight(42), attack);
     const second = digest(sootFight(42), attack);

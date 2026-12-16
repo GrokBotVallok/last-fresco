@@ -22,6 +22,20 @@ describe('ContentValidate v2 contracts', () => {
     expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
   });
 
+  it('allows exits/doors to sit in wall tiles', async () => {
+    const db = await content();
+    const clone = cloneContent(db);
+    const runtime = clone.runtime.find((room) => room.id === 'hall');
+    const hall = clone.rooms.find((room) => room.id === 'hall');
+    if (!runtime || !hall) throw new Error('hall');
+    const door = runtime.objects.find((obj) => obj.name === 'door_e');
+    if (!door) throw new Error('door_e');
+    const row = runtime.blocked[door.y];
+    if (!row) throw new Error('row');
+    row[door.x] = true;
+    expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
+  });
+
   it('requires the party.no_second UI text', async () => {
     const db = await content();
     const clone = cloneContent(db);

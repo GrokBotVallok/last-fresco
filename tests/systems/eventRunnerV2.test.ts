@@ -4,7 +4,15 @@ import { signatureOf } from '../../src/core/ContentLoader';
 import { Rng } from '../../src/core/Rng';
 import { EventSchema, type Action, type EventDef, type GameState } from '../../src/core/schemas';
 import { activeGroup, heroById } from '../../src/core/state';
-import { runEvent, type EventIO, type LongActionOutcome, type LongActionSpec } from '../../src/systems/EventRunner';
+import {
+  runEvent,
+  type BattleStartOptions,
+  type EventIO,
+  type LongActionOutcome,
+  type LongActionSpec,
+  type SayOptions,
+} from '../../src/systems/EventRunner';
+import { isTileBlocked } from '../../src/core/roomRuntime';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { killHero } from '../../src/systems/PartySystem';
 import { content } from '../helpers';
@@ -704,5 +712,268 @@ describe('EventRunner v2 contracts', () => {
     );
     expect(endingState.flags.after_ending).toBeUndefined();
     expect(calls).toContain('ending');
+  });
+
+  it('forwards EventDef autoMs/skippable to say and omits them for plain events', async () => {
+    const db = await content();
+    const calls: (SayOptions | undefined)[] = [];
+    const sceneEvent = EventSchema.parse({
+      id: 'ev_auto_scene',
+      trigger: 'interact',
+      autoMs: 6000,
+      skippable: false,
+      then: [
+        { say: { speaker: 'narrator', text: 'intro.1' } },
+        { say: { speaker: 'lev', text: 'intro.2' } },
+      ],
+    });
+    const sceneIo = makeIo(true, {
+      say: async (_speaker, _text, opts) => {
+        calls.push(opts);
+      },
+    });
+    let state = createNewGame(db, 1);
+    state = await runEvent(state, sceneEvent, ctx(state, db), sceneIo);
+    expect(calls).toEqual([
+      { autoMs: 6000, skippable: false },
+      { autoMs: 6000, skippable: false },
+    ]);
+
+    const plainCalls: (SayOptions | undefined)[] = [];
+    const plainIo = makeIo(true, {
+      say: async (_speaker, _text, opts) => {
+        plainCalls.push(opts);
+      },
+    });
+    await runEvent(
+      state,
+      event('ev_plain_say', [{ say: { speaker: 'narrator', text: 'intro.1' } }]),
+      ctx(state, db),
+      plainIo,
+    );
+    expect(plainCalls).toEqual([undefined]);
+  });
+
+  it('propagates early stops from nested if/qte/runEvent branches', async () => {
+    const db = await content();
+    const encounter = db.encounters[0];
+    if (!encounter) throw new Error('encounter');
+    const cancelledIo = makeIo(true, { longAction: async (): Promise<LongActionOutcome> => 'cancelled' });
+
+    let ifState = createNewGame(db, 1);
+    ifState = await runEvent(
+      ifState,
+      event('ev_outer_if_cancel', [
+        {
+          if: {
+            if: [{ flagNot: 'skip' }],
+            then: [
+              { longAction: { id: 'climb', durationMs: 10 } },
+              { setFlag: 'if_after_cancel' },
+            ],
+          },
+        },
+        { setFlag: 'outer_after_if_cancel' },
+      ]),
+      ctx(ifState, db),
+      cancelledIo,
+    );
+    expect(ifState.flags.if_after_cancel).toBeUndefined();
+    expect(ifState.flags.outer_after_if_cancel).toBeUndefined();
+
+    const nestedCancel = event('ev_nested_cancel', [
+      { longAction: { id: 'climb', durationMs: 10 } },
+      { setFlag: 'nested_after_cancel' },
+    ]);
+    const extended: ContentDB = { ...db, events: [...db.events, nestedCancel] };
+    let runEventState = createNewGame(db, 1);
+    runEventState = await runEvent(
+      runEventState,
+      event('ev_outer_nested_cancel', [
+        { runEvent: { event: 'ev_nested_cancel' } },
+        { setFlag: 'outer_after_nested_cancel' },
+      ]),
+      ctx(runEventState, extended),
+      cancelledIo,
+    );
+    expect(runEventState.flags.nested_after_cancel).toBeUndefined();
+    expect(runEventState.flags.outer_after_nested_cancel).toBeUndefined();
+
+    let qteState = createNewGame(db, 1);
+    qteState = await runEvent(
+      qteState,
+      event('ev_qte_pick_stop', [
+        {
+          qte: {
+            id: 'q',
+            keys: ['Space'],
+            windowMs: 100,
+            onFail: [{ pickupFloor: { x: 0, y: 0, item: 'missing_item' } }],
+          },
+        },
+        { setFlag: 'outer_after_qte_pick' },
+      ]),
+      ctx(qteState, db),
+      makeIo(false),
+    );
+    expect(qteState.flags.outer_after_qte_pick).toBeUndefined();
+
+    const nestedFlee = event('ev_nested_flee', [
+      { startBattle: { encounter: encounter.id } },
+      { setFlag: 'nested_after_flee' },
+    ]);
+    const extendedFlee: ContentDB = { ...db, events: [...db.events, nestedFlee] };
+    let fleeState = createNewGame(db, 1);
+    fleeState = await runEvent(
+      fleeState,
+      event('ev_outer_flee', [
+        { runEvent: { event: 'ev_nested_flee' } },
+        { setFlag: 'outer_after_flee' },
+      ]),
+      ctx(fleeState, extendedFlee),
+      makeIo(true, { startBattle: async (current) => ({ outcome: 'flee', state: current }) }),
+    );
+    expect(fleeState.flags.nested_after_flee).toBeUndefined();
+    expect(fleeState.flags.outer_after_flee).toBeUndefined();
+
+    let endingState = createNewGame(db, 1);
+    endingState = await runEvent(
+      endingState,
+      event('ev_outer_ending', [
+        { if: { if: [{ flagNot: 'x' }], then: [{ ending: true }] } },
+        { setFlag: 'outer_after_ending' },
+      ]),
+      ctx(endingState, db),
+      makeIo(),
+    );
+    expect(endingState.flags.outer_after_ending).toBeUndefined();
+
+    let endState = createNewGame(db, 1);
+    endState = await runEvent(
+      endState,
+      event('ev_outer_proto_end', [
+        { if: { if: [{ flagNot: 'x' }], then: [{ prototypeEnd: true }] } },
+        { setFlag: 'outer_after_proto' },
+      ]),
+      ctx(endState, db),
+      makeIo(true, { prototypeEnd: () => undefined }),
+    );
+    expect(endState.flags.outer_after_proto).toBeUndefined();
+  });
+
+  it('passes encounterId/noFlee/tutorial/boss from EncounterDef to startBattle', async () => {
+    const db = await content();
+    const customEncounter = {
+      id: 'enc_meta_test',
+      kind: 'scripted' as const,
+      rooms: ['hall'],
+      noFlee: true,
+      tutorial: true,
+      enemies: [{ monsterId: 'soot', count: 2 }],
+    };
+    const extended: ContentDB = { ...db, encounters: [...db.encounters, customEncounter] };
+    let monstersSeen: string[] = [];
+    let bossSeen = false;
+    let optionsSeen: BattleStartOptions | undefined;
+    const state = createNewGame(extended, 1);
+    await runEvent(
+      state,
+      event('ev_battle_meta', [{ startBattle: { encounter: 'enc_meta_test' } }]),
+      ctx(state, extended),
+      makeIo(true, {
+        startBattle: async (current, monsters, boss, options) => {
+          monstersSeen = monsters;
+          bossSeen = boss;
+          optionsSeen = options;
+          return { outcome: 'victory', state: current };
+        },
+      }),
+    );
+    expect(monstersSeen).toEqual(['soot', 'soot']);
+    expect(bossSeen).toBe(false);
+    expect(optionsSeen).toEqual({ encounterId: 'enc_meta_test', noFlee: true, tutorial: true });
+  });
+
+  it('teleports the ctx.groupId group and resolves occupied/blocked otherSpawn tiles', async () => {
+    const db = await content();
+    let offContext = createNewGame(db, 1);
+    offContext = await runEvent(
+      offContext,
+      event('ev_tp_ctx_group', [{ teleport: { room: 'corridor', spawn: 'from_hall' } }]),
+      ctx(offContext, db, 'group_b'),
+      makeIo(),
+    );
+    expect(offContext.groups.find((entry) => entry.id === 'group_b')).toMatchObject({
+      roomId: 'corridor',
+      x: 2,
+      y: 8,
+    });
+    expect(offContext.groups.find((entry) => entry.id === 'group_a')).toMatchObject({ roomId: 'hall' });
+
+    // otherSpawn equals the active spawn: the other group takes the nearest free tile, not a blocked one.
+    const corridorRuntime = db.runtime.find((entry) => entry.id === 'corridor');
+    if (!corridorRuntime) throw new Error('runtime');
+    const blocked = corridorRuntime.blocked.map((row) => row.map(() => true));
+    blocked[8]![3] = false;
+    blocked[8]![2] = false;
+    blocked[8]![1] = false;
+    const sparseDb: ContentDB = {
+      ...db,
+      runtime: db.runtime.map((entry) => (entry.id === 'corridor' ? { ...entry, blocked } : entry)),
+    };
+    let occupied = createNewGame(sparseDb, 1);
+    occupied = await runEvent(
+      occupied,
+      event('ev_tp_occupied', [
+        { teleport: { room: 'corridor', spawn: 'from_hall', groups: 'all', otherSpawn: 'from_hall' } },
+      ]),
+      ctx(occupied, sparseDb),
+      makeIo(),
+    );
+    const activeGroupPos = occupied.groups.find((entry) => entry.id === 'group_a');
+    const otherGroupPos = occupied.groups.find((entry) => entry.id === 'group_b');
+    expect(activeGroupPos).toMatchObject({ roomId: 'corridor', x: 2, y: 8 });
+    expect(otherGroupPos?.roomId).toBe('corridor');
+    expect(otherGroupPos && activeGroupPos && otherGroupPos.x === activeGroupPos.x && otherGroupPos.y === activeGroupPos.y).toBe(false);
+    expect(isTileBlocked(corridorRuntime, occupied.flags, otherGroupPos?.x ?? -1, otherGroupPos?.y ?? -1)).toBe(false);
+
+    // No free tile at all: explicit error instead of placing a group on a blocked/occupied tile.
+    const packedBlocked = corridorRuntime.blocked.map(() => corridorRuntime.blocked[0]?.map(() => true) ?? []);
+    const packedRow = packedBlocked[8];
+    if (packedRow) {
+      packedRow[2] = false;
+    }
+    const packedDb: ContentDB = {
+      ...db,
+      runtime: db.runtime.map((entry) =>
+        entry.id === 'corridor' ? { ...entry, blocked: packedBlocked } : entry,
+      ),
+    };
+    await expect(
+      runEvent(
+        createNewGame(packedDb, 1),
+        event('ev_tp_no_tile', [
+          { teleport: { room: 'corridor', spawn: 'from_hall', groups: 'all', otherSpawn: 'from_hall' } },
+        ]),
+        ctx(createNewGame(packedDb, 1), packedDb),
+        makeIo(),
+      ),
+    ).rejects.toThrow('teleport:no_free_tile:corridor');
+
+    // Missing runtime is reported explicitly.
+    const noRuntimeDb: ContentDB = {
+      ...db,
+      runtime: db.runtime.filter((entry) => entry.id !== 'corridor'),
+    };
+    await expect(
+      runEvent(
+        createNewGame(noRuntimeDb, 1),
+        event('ev_tp_no_runtime', [
+          { teleport: { room: 'corridor', spawn: 'from_hall', groups: 'all' } },
+        ]),
+        ctx(createNewGame(noRuntimeDb, 1), noRuntimeDb),
+        makeIo(),
+      ),
+    ).rejects.toThrow('room:corridor');
   });
 });

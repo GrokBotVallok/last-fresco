@@ -13,7 +13,7 @@ import { DIRS, DIR_VEC } from './dir';
 import { isConfirm } from '../ui/widgets';
 import { showEnding, showTitle } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
-import { eventById, runEvent, type EventIO } from '../systems/EventRunner';
+import { eventById, runEvent, type BattleStartOptions, type EventIO, type SayOptions } from '../systems/EventRunner';
 import { setFlag } from '../systems/FlagSystem';
 import { createNewGame } from '../systems/GameFactory';
 import { dropItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
@@ -112,6 +112,8 @@ export class Session {
   private busyDepth = 0;
   private cooldown = 0;
   private sayResolve: (() => void) | null = null;
+  private sayTimer: ReturnType<typeof setTimeout> | null = null;
+  private saySkippable = true;
   private qteResolve: ((ok: boolean) => void) | null = null;
   private docResolve: (() => void) | null = null;
   private battleResolve: ((result: BattleResult) => void) | null = null;
@@ -134,6 +136,7 @@ export class Session {
   }
 
   destroy(): void {
+    this.clearSayTimer();
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
     this.bus.clear();
@@ -148,6 +151,8 @@ export class Session {
   }
 
   assume(state: GameState): void {
+    this.clearSayTimer();
+    this.saySkippable = true;
     this.state = state;
     this.booted = false;
     this.ended = false;
@@ -222,13 +227,26 @@ export class Session {
   }
 
   advance(): void {
+    if (!this.sayResolve) return;
+    // A non-skippable auto-closing scene ignores manual advance until its timer fires.
+    if (!this.saySkippable && this.sayTimer !== null) return;
+    this.finishSay();
+  }
+
+  private finishSay(): void {
     const resolve = this.sayResolve;
     if (!resolve) return;
     this.sayResolve = null;
+    this.clearSayTimer();
     this.line = null;
     if (this.mode === 'dialog') this.mode = 'explore';
     resolve();
     this.refresh();
+  }
+
+  private clearSayTimer(): void {
+    if (this.sayTimer !== null) clearTimeout(this.sayTimer);
+    this.sayTimer = null;
   }
 
   async tryMove(dir: Dir): Promise<void> {
@@ -259,6 +277,15 @@ export class Session {
     await this.occupy(async () => {
       const found = findInteract(this.state, this.content);
       if (!found) return;
+      if (found.floor) {
+        const group = activeGroup(this.state);
+        if (group) this.takeFloor(group.roomId, found.floor.x, found.floor.y);
+        return;
+      }
+      if (found.locked) {
+        this.toast(this.text('door.locked'));
+        return;
+      }
       if (found.exit) {
         this.adopt(transitionTo(this.state, this.content, found.exit.to, found.exit.spawn));
         await this.enterCurrent();
@@ -434,10 +461,16 @@ export class Session {
     });
   }
 
-  async debugBattle(): Promise<void> {
+  async debugBattle(monsterId?: string): Promise<void> {
     if (this.busyDepth > 0 || this.mode === 'battle' || this.ended) return;
+    const content = this.content;
+    const fallback =
+      content.monsters.find((monster) => !monster.boss && monster.pattern !== 'butler')?.id ??
+      content.monsters[0]?.id;
+    const id = monsterId ?? fallback;
+    if (!id) return;
     await this.occupy(async () => {
-      const fought = await this.playBattle(this.state, ['soot'], false);
+      const fought = await this.playBattle(this.state, [id], false);
       this.adopt(fought.state);
     });
   }
@@ -647,11 +680,11 @@ export class Session {
 
   private io(): EventIO {
     return {
-      say: (speaker, textKey) => this.say(speaker, textKey),
+      say: (speaker, textKey, opts) => this.say(speaker, textKey, opts),
       qte: (spec) => this.qte(spec),
       openNote: (id) => this.showDoc({ kind: 'note', id, revealed: false }),
       openFresco: (id, revealed) => this.showDoc({ kind: 'fresco', id, revealed }),
-      startBattle: (state, monsters, boss) => this.playBattle(state, monsters, boss),
+      startBattle: (state, monsters, boss, options) => this.playBattle(state, monsters, boss, options),
       autosave: async (state) => {
         this.adopt(state);
         this.writeAuto(this.text('save.autosave'));
@@ -688,14 +721,22 @@ export class Session {
     };
   }
 
-  private say(speaker: string, textKey: string): Promise<void> {
+  private say(speaker: string, textKey: string, opts?: SayOptions): Promise<void> {
     this.audio.play('ui');
     this.line = { speaker: this.speakerName(speaker), text: this.text(textKey) };
     this.mode = 'dialog';
     this.refresh();
+    this.clearSayTimer();
+    this.saySkippable = opts?.skippable !== false;
     return new Promise((resolve) => {
       this.sayResolve = resolve;
-      if (this.autoplay) setTimeout(() => this.advance(), 30);
+      if (opts?.autoMs !== undefined && opts.autoMs > 0) {
+        this.sayTimer = setTimeout(() => {
+          this.sayTimer = null;
+          this.advance();
+        }, opts.autoMs);
+      }
+      if (this.autoplay) setTimeout(() => this.finishSay(), 30);
     });
   }
 
@@ -753,8 +794,9 @@ export class Session {
     state: GameState,
     monsters: string[],
     boss: boolean,
+    options?: BattleStartOptions,
   ): Promise<{ outcome: BattleResult['outcome']; state: GameState }> {
-    const config = buildBattle(state, this.content, monsters, boss);
+    const config = buildBattle(state, this.content, monsters, boss, options);
     config.god = this.god;
     this.battleConfig = config;
     this.mode = 'battle';

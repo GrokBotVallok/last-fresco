@@ -22,6 +22,8 @@ export interface SaveBlob {
 export interface SaveStore {
   slots: [SaveBlob | null, SaveBlob | null, SaveBlob | null];
   autosave: SaveBlob | null;
+  /** Problems found while reading legacy or v2 entries; valid slots are still returned. */
+  errors: SaveError[];
 }
 
 export interface SaveContext {
@@ -125,23 +127,25 @@ function migrateFloorItems(
   defaultRoomId: string | null,
 ): Record<string, FloorItem[]> {
   const out: Record<string, FloorItem[]> = {};
+  const place = (roomId: string, itemId: string, x: unknown, y: unknown): void => {
+    const tile = entryTileFor(context, roomId);
+    migrateFloorEntry(out, roomId, itemId, x, y, tile);
+  };
 
   if (isRecord(raw)) {
     for (const [roomId, list] of Object.entries(raw)) {
       if (typeof list === 'string') {
-        const tile = entryTileFor(context, roomId);
-        migrateFloorEntry(out, roomId, list, tile.x, tile.y, tile);
+        place(roomId, list, undefined, undefined);
         continue;
       }
       if (!Array.isArray(list)) continue;
       for (const entry of list) {
         if (typeof entry === 'string') {
-          const tile = entryTileFor(context, roomId);
-          migrateFloorEntry(out, roomId, entry, tile.x, tile.y, tile);
+          place(roomId, entry, undefined, undefined);
           continue;
         }
         if (!isRecord(entry) || typeof entry.itemId !== 'string') continue;
-        migrateFloorEntry(out, roomId, entry.itemId, entry.x, entry.y, context.roomEntry?.[roomId] ?? { x: 0, y: 0 });
+        place(roomId, entry.itemId, entry.x, entry.y);
       }
     }
     return out;
@@ -151,20 +155,13 @@ function migrateFloorItems(
   for (const entry of raw) {
     if (typeof entry === 'string') {
       if (!defaultRoomId) throw new SaveError('save.floor:unknown');
-      const tile = entryTileFor(context, defaultRoomId);
-      migrateFloorEntry(out, defaultRoomId, entry, tile.x, tile.y, tile);
+      place(defaultRoomId, entry, undefined, undefined);
       continue;
     }
     if (!isRecord(entry) || typeof entry.itemId !== 'string') continue;
-    const roomId = typeof entry.roomId === 'string' && entry.roomId.length > 0 ? entry.roomId : 'unknown';
-    migrateFloorEntry(
-      out,
-      roomId,
-      entry.itemId,
-      entry.x,
-      entry.y,
-      context.roomEntry?.[roomId] ?? { x: 0, y: 0 },
-    );
+    const roomId = typeof entry.roomId === 'string' && entry.roomId.length > 0 ? entry.roomId : defaultRoomId;
+    if (!roomId) throw new SaveError('save.floor:unknown');
+    place(roomId, entry.itemId, entry.x, entry.y);
   }
   return out;
 }
@@ -390,51 +387,60 @@ function decodeKey(storage: Storage, key: string, context: SaveContext): SaveBlo
 }
 
 export function emptyStore(): SaveStore {
-  return { slots: [null, null, null], autosave: null };
+  return { slots: [null, null, null], autosave: null, errors: [] };
 }
 
-interface LegacyStore {
-  slots: unknown[];
-  autosave: unknown;
-}
-
-function readLegacyStore(storage: Storage): LegacyStore | null {
+/**
+ * Best-effort one-way migration of the legacy v1 container into v2 keys.
+ * Existing v2 entries win. Rejected or corrupt legacy records are skipped and
+ * quarantined in place: the legacy key is kept and valid v2 slots stay usable.
+ * A corrupt/invalid v2 key also keeps the legacy container as a backup.
+ * Write failures roll back the keys written in this pass and propagate.
+ */
+function migrateLegacyIfNeeded(storage: Storage, context: SaveContext): SaveError[] {
+  const issues: SaveError[] = [];
   const text = storage.getItem(LEGACY_SAVE_KEY);
-  if (!text) return null;
+  if (!text) return issues;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw new SaveError('save.corrupt');
+    issues.push(new SaveError('save.corrupt'));
+    return issues;
   }
-  if (!isRecord(parsed)) throw new SaveError('save.corrupt');
-  return {
-    slots: Array.isArray(parsed.slots) ? parsed.slots : [],
-    autosave: parsed.autosave ?? null,
-  };
-}
-
-/**
- * Runs whenever the legacy key still exists, regardless of v2 keys already present:
- * an existing v2 blob wins for its slot, missing slots are filled from legacy, and
- * the legacy key is removed only after every pending entry was written successfully.
- * A rejected slice aborts the whole migration and leaves the legacy store intact.
- */
-function migrateLegacyIfNeeded(storage: Storage, context: SaveContext): void {
-  const legacy = readLegacyStore(storage);
-  if (!legacy) return;
+  if (!isRecord(parsed)) {
+    issues.push(new SaveError('save.corrupt'));
+    return issues;
+  }
+  const legacySlots = Array.isArray(parsed.slots) ? parsed.slots : [];
   const pending: [string, unknown][] = [
-    [SAVE_SLOT_KEYS[0], legacy.slots[0]],
-    [SAVE_SLOT_KEYS[1], legacy.slots[1]],
-    [SAVE_SLOT_KEYS[2], legacy.slots[2]],
-    [SAVE_AUTO_KEY, legacy.autosave],
+    [SAVE_SLOT_KEYS[0], legacySlots[0]],
+    [SAVE_SLOT_KEYS[1], legacySlots[1]],
+    [SAVE_SLOT_KEYS[2], legacySlots[2]],
+    [SAVE_AUTO_KEY, parsed.autosave ?? null],
   ];
   const ready: [string, SaveBlob][] = [];
+  let preserveLegacy = false;
   for (const [key, raw] of pending) {
     if (raw == null) continue;
-    if (storage.getItem(key) !== null) continue;
-    const blob = decodeBlob(raw, context);
-    if (blob) ready.push([key, blob]);
+    const hasV2 = storage.getItem(key) !== null;
+    let legacyBlob: SaveBlob | null = null;
+    try {
+      legacyBlob = decodeBlob(raw, context);
+    } catch (error) {
+      preserveLegacy = true;
+      issues.push(error instanceof SaveError ? error : new SaveError('save.corrupt'));
+    }
+    if (hasV2) {
+      try {
+        decodeKey(storage, key, context);
+      } catch {
+        // The v2 key is unreadable; keep the legacy data as a backup.
+        preserveLegacy = true;
+      }
+      continue;
+    }
+    if (legacyBlob) ready.push([key, legacyBlob]);
   }
   const written: string[] = [];
   try {
@@ -446,20 +452,30 @@ function migrateLegacyIfNeeded(storage: Storage, context: SaveContext): void {
     for (const key of written) storage.removeItem(key);
     throw error;
   }
-  storage.removeItem(LEGACY_SAVE_KEY);
+  if (!preserveLegacy) storage.removeItem(LEGACY_SAVE_KEY);
+  return issues;
 }
 
-function readV2Store(storage: Storage, context: SaveContext): SaveStore {
-  const slots = SAVE_SLOT_KEYS.map((key) => decodeKey(storage, key, context));
+function readV2Store(storage: Storage, context: SaveContext, issues: SaveError[]): SaveStore {
+  const read = (key: string): SaveBlob | null => {
+    try {
+      return decodeKey(storage, key, context);
+    } catch (error) {
+      issues.push(error instanceof SaveError ? error : new SaveError('save.corrupt'));
+      return null;
+    }
+  };
+  const slots = SAVE_SLOT_KEYS.map((key) => read(key));
   return {
     slots: [slots[0] ?? null, slots[1] ?? null, slots[2] ?? null],
-    autosave: decodeKey(storage, SAVE_AUTO_KEY, context),
+    autosave: read(SAVE_AUTO_KEY),
+    errors: issues.slice(),
   };
 }
 
 export function readStore(storage: Storage, context: SaveContext): SaveStore {
-  migrateLegacyIfNeeded(storage, context);
-  return readV2Store(storage, context);
+  const issues = migrateLegacyIfNeeded(storage, context);
+  return readV2Store(storage, context, issues);
 }
 
 export function saveToSlot(

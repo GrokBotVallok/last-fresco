@@ -54,6 +54,15 @@ function legacySnapshot(db: ContentDB, seed: number): Record<string, unknown> {
   return legacy;
 }
 
+/** Legacy snapshot rejected by current content even with the real save context. */
+function incompatibleLegacySnapshot(db: ContentDB, seed: number): Record<string, unknown> {
+  const legacy = legacySnapshot(db, seed);
+  const heroes = (legacy.heroes as Record<string, unknown>[]).map((hero, index) =>
+    index === 0 ? { ...hero, id: 'legacy_hero' } : hero,
+  );
+  return { ...legacy, heroes };
+}
+
 /** Mirrors the entry-tile priority used by saveContextFor. */
 function entryTilePriority(spawns: Record<string, { x: number; y: number }>): { x: number; y: number } {
   for (const name of ['entry', 'entry_b', 'party', 'party_a']) {
@@ -386,14 +395,142 @@ describe('SaveSystem', () => {
 
     const context = { knownHeroIds: PROTOTYPE_HERO_IDS };
 
-    expect(() => readStore(storage, context)).toThrow(SaveError);
-    expect(() => readStore(storage, context)).toThrow(SAVE_REJECTED_MESSAGE);
-    expect(() => loadSlot(storage, 0, context)).toThrow(SAVE_REJECTED_MESSAGE);
-    expect(() => loadAutosave(storage, context)).toThrow(SAVE_REJECTED_MESSAGE);
+    const store = readStore(storage, context);
+    expect(store.slots).toEqual([null, null, null]);
+    expect(store.autosave).toBeNull();
+    expect(store.errors.some((error) => error instanceof SaveError && error.message === SAVE_REJECTED_MESSAGE)).toBe(
+      true,
+    );
+    expect(loadSlot(storage, 0, context)).toBeNull();
+    expect(loadAutosave(storage, context)).toBeNull();
 
     // Nothing was rewritten or deleted: manual slots stay where they were.
     expect(storage.getItem(LEGACY_SAVE_KEY)).toBe(legacyText);
     for (const key of SAVE_KEYS) expect(storage.getItem(key)).toBeNull();
+  });
+
+  it('does not let an incompatible legacy slice block v2 writes', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const storage = memory();
+    const legacyText = JSON.stringify({
+      slots: [{ savedAt: '2025-01-01T00:00:00.000Z', label: 'Broken legacy', state: incompatibleLegacySnapshot(db, 7) }],
+      autosave: null,
+    });
+    storage.setItem(LEGACY_SAVE_KEY, legacyText);
+
+    saveToSlot(storage, 0, createNewGame(db, 41), 'New A', context, new Date('2026-02-01T00:00:00.000Z'));
+    expect(loadSlot(storage, 0, context)?.seed).toBe(41);
+    expect(storage.getItem(LEGACY_SAVE_KEY)).toBe(legacyText);
+
+    autosave(storage, createNewGame(db, 42), 'Auto', context, new Date('2026-02-01T00:00:00.000Z'));
+    expect(loadAutosave(storage, context)?.seed).toBe(42);
+    expect(storage.getItem(LEGACY_SAVE_KEY)).toBe(legacyText);
+  });
+
+  it('surfaces valid v2 slots when the legacy key is broken or incompatible', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const storage = memory();
+    saveToSlot(storage, 0, createNewGame(db, 21), 'V2 A', context);
+    autosave(storage, createNewGame(db, 22), 'V2 auto', context);
+    const oldText = JSON.stringify({
+      slots: [{ savedAt: '2025-01-01T00:00:00.000Z', label: 'Old', state: incompatibleLegacySnapshot(db, 7) }],
+      autosave: null,
+    });
+    storage.setItem(LEGACY_SAVE_KEY, oldText);
+
+    const store = readStore(storage, context);
+    expect(store.slots[0]?.label).toBe('V2 A');
+    expect(store.slots[0]?.state.seed).toBe(21);
+    expect(store.autosave?.state.seed).toBe(22);
+    expect(store.errors.some((error) => error.message === SAVE_REJECTED_MESSAGE)).toBe(true);
+    expect(loadSlot(storage, 0, context)?.seed).toBe(21);
+    expect(loadAutosave(storage, context)?.seed).toBe(22);
+    expect(storage.getItem(LEGACY_SAVE_KEY)).toBe(oldText);
+
+    const broken = memory();
+    saveToSlot(broken, 1, createNewGame(db, 31), 'V2 B', context);
+    broken.setItem(LEGACY_SAVE_KEY, '{broken');
+    const brokenStore = readStore(broken, context);
+    expect(brokenStore.slots[1]?.state.seed).toBe(31);
+    expect(brokenStore.errors.length).toBeGreaterThan(0);
+    expect(loadSlot(broken, 1, context)?.seed).toBe(31);
+    expect(broken.getItem(LEGACY_SAVE_KEY)).toBe('{broken');
+  });
+
+  it('keeps a valid legacy backup when the matching v2 key is corrupt', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const storage = memory();
+    const legacyText = JSON.stringify({
+      slots: [{ savedAt: '2025-01-01T00:00:00.000Z', label: 'Legacy A', state: legacySnapshot(db, 11) }],
+      autosave: null,
+    });
+    storage.setItem(LEGACY_SAVE_KEY, legacyText);
+    storage.setItem(SAVE_SLOT_KEYS[0], '{broken');
+
+    const store = readStore(storage, context);
+    expect(store.slots[0]).toBeNull();
+    expect(store.errors.length).toBeGreaterThan(0);
+    expect(storage.getItem(SAVE_SLOT_KEYS[0])).toBe('{broken');
+    expect(storage.getItem(LEGACY_SAVE_KEY)).toBe(legacyText);
+    expect(() => loadSlot(storage, 0, context)).toThrow(SaveError);
+    expect(storage.getItem(LEGACY_SAVE_KEY)).toBe(legacyText);
+  });
+
+  it('keeps valid v2 slots when another v2 key is corrupt', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const storage = memory();
+    saveToSlot(storage, 1, createNewGame(db, 51), 'Good B', context);
+    storage.setItem(SAVE_SLOT_KEYS[0], '{broken');
+
+    const store = readStore(storage, context);
+    expect(store.slots[0]).toBeNull();
+    expect(store.slots[1]?.state.seed).toBe(51);
+    expect(store.slots[1]?.label).toBe('Good B');
+    expect(store.errors.length).toBeGreaterThan(0);
+    expect(loadSlot(storage, 1, context)?.seed).toBe(51);
+  });
+
+  it('uses room entry tiles for legacy floor objects without coordinates or roomId', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const state = createNewGame(db, 3);
+    const active = state.groups.find((group) => group.id === state.activeGroupId);
+    const roomId = active?.roomId ?? '';
+    const tile = context.roomEntry?.[roomId];
+    expect(tile).toBeDefined();
+
+    const byRoom = migrate(
+      { ...legacySnapshot(db, 3), floorItems: { [roomId]: [{ itemId: 'lighter' }] } },
+      context,
+    );
+    expect(byRoom.floorItems[roomId]).toEqual([{ itemId: 'lighter', x: tile?.x, y: tile?.y }]);
+
+    const flat = migrate(
+      { ...legacySnapshot(db, 3), floorItems: [{ itemId: 'lighter' }] },
+      context,
+    );
+    expect(flat.floorItems[roomId]).toEqual([{ itemId: 'lighter', x: tile?.x, y: tile?.y }]);
+  });
+
+  it('rejects flat legacy floor objects without a roomId when there is no active room', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const legacy = { ...legacySnapshot(db, 3), groups: [], floorItems: [{ itemId: 'lighter', x: 1, y: 2 }] };
+    let caught: unknown;
+    let failed = false;
+    try {
+      migrate(legacy, context);
+    } catch (error) {
+      caught = error;
+      failed = true;
+    }
+    expect(failed).toBe(true);
+    expect(caught).toBeInstanceOf(SaveError);
+    expect((caught as SaveError).code).toBe('save.floor:unknown');
   });
 
   it('rejects corrupt v2 keys and incompatible v2 blobs with a clear message', async () => {

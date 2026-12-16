@@ -15,6 +15,7 @@ export class TitleScene extends Phaser.Scene {
   private page: Page = 'root';
   private cursor = 0;
   private note = '';
+  private storeNote = '';
 
   constructor() {
     super('Title');
@@ -54,14 +55,16 @@ export class TitleScene extends Phaser.Scene {
     const tree = i18nOf(this);
     const text = (key: string, vars?: Record<string, string | number>) => t(tree, key, vars);
     if (this.page === 'load') {
+      const context = saveContextFor(contentOf(this));
       let store: SaveStore;
+      this.storeNote = '';
       try {
-        store = readStore(localStorage, saveContextFor(contentOf(this)));
+        store = readStore(localStorage, context);
+        if (store.errors[0]) this.storeNote = saveErrorMessage(store.errors[0]);
       } catch (error) {
-        this.note = saveErrorMessage(error);
+        this.storeNote = saveErrorMessage(error);
         store = emptyStore();
       }
-      const context = saveContextFor(contentOf(this));
       const slots = store.slots.map((blob, index) => ({
         label: blob ? `${text('menu.slot', { n: index + 1 })}: ${blob.label}` : `${text('menu.slot', { n: index + 1 })}: ${text('menu.slot_empty')}`,
         run: () => {
@@ -90,6 +93,7 @@ export class TitleScene extends Phaser.Scene {
       slots.push({ label: text('menu.back'), run: () => { this.page = 'root'; this.cursor = 0; } });
       return slots;
     }
+    this.storeNote = '';
     return [
       { label: text('menu.new'), run: () => this.begin(null) },
       {
@@ -164,8 +168,9 @@ export class TitleScene extends Phaser.Scene {
         if (this.scene.isActive()) this.redraw();
       });
     });
-    if (this.note) {
-      const note = this.draw.text(SCREEN_W / 2, 236, this.note, { size: 13, color: MUTED, align: 'center' });
+    const noteText = this.note || this.storeNote;
+    if (noteText) {
+      const note = this.draw.text(SCREEN_W / 2, 236, noteText, { size: 13, color: MUTED, align: 'center' });
       note.setOrigin(0.5, 0);
     }
     const hint = this.draw.text(SCREEN_W / 2, 286, t(tree, 'menu.hint'), { size: 12, color: MUTED, align: 'center', width: 440 });

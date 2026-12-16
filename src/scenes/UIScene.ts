@@ -84,9 +84,11 @@ export class UIScene extends Phaser.Scene {
 
   private menuRows(session: Session): { label: string; run: () => void }[] {
     if (this.page === 'save' || this.page === 'load') {
+      this.saveNote = '';
       let store: SaveStore;
       try {
         store = readStore(localStorage, saveContextFor(session.content));
+        if (store.errors[0]) this.saveNote = saveErrorMessage(store.errors[0]);
       } catch (error) {
         this.saveNote = saveErrorMessage(error);
         store = emptyStore();
@@ -126,6 +128,7 @@ export class UIScene extends Phaser.Scene {
       });
       return rows;
     }
+    this.saveNote = '';
     const sound = audioOf(this).muted ? 'menu.sound_off' : 'menu.sound_on';
     const touch = touchEnabled() ? 'menu.touch_off' : 'menu.touch_on';
     return [
@@ -154,6 +157,7 @@ export class UIScene extends Phaser.Scene {
     if (this.page !== 'root') {
       this.page = 'root';
       this.cursor = 0;
+      this.saveNote = '';
       return;
     }
     this.close();
@@ -307,6 +311,7 @@ export class UIScene extends Phaser.Scene {
     if (!session) return;
     this.targeting = null;
     this.page = 'root';
+    this.saveNote = '';
     session.mode = 'explore';
   }
 
@@ -315,6 +320,7 @@ export class UIScene extends Phaser.Scene {
     if (mode === 'menu') {
       this.page = 'root';
       this.cursor = 0;
+      this.saveNote = '';
     }
     if (mode === 'inventory') {
       this.invIndex = 0;
@@ -408,7 +414,7 @@ export class UIScene extends Phaser.Scene {
         if (this.scene.isActive()) this.redraw();
       });
     });
-    if (this.saveNote) {
+    if (this.saveNote && (this.page === 'save' || this.page === 'load')) {
       const note = this.draw.text(88, 226, this.saveNote, { size: 12, color: MUTED, align: 'center', width: 300 });
       note.setOrigin(0.5, 0);
     }

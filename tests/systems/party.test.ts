@@ -61,9 +61,9 @@ describe('PartySystem', () => {
     expect(switched.state.activeGroupId).toBe('group_b');
 
     let alone = await newGame();
-    alone = killHero(alone, 'lev');
-    alone = killHero(alone, 'asya');
-    alone = killHero(alone, 'nina');
+    alone = killHero(alone, 'gleb');
+    alone = killHero(alone, 'lera');
+    alone = killHero(alone, 'sonya');
     alone = withFlag(alone, 'intro_vestibule_seen');
     const refused = switchGroup(alone, 'group_b');
     expect(refused.ok).toBe(false);
@@ -76,16 +76,16 @@ describe('PartySystem', () => {
     const to = state.groups.find((group) => group.id === 'group_b');
     if (!from || !to) throw new Error('groups');
 
-    const moved = transferHero(state, 'nina', 'group_a', 'group_b');
+    const moved = transferHero(state, 'sonya', 'group_a', 'group_b');
     expect(moved.ok).toBe(true);
     if (!moved.ok) return;
-    expect(moved.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
+    expect(moved.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['gleb', 'lera']);
     expect(moved.state.groups.find((group) => group.id === 'group_b')?.members).toEqual([
-      'gleb',
-      'mira',
-      'nina',
+      'timur',
+      'mark',
+      'sonya',
     ]);
-    expect(heroById(moved.state, 'nina').groupId).toBe('group_b');
+    expect(heroById(moved.state, 'sonya').groupId).toBe('group_b');
     expect(moved.state.activeGroupId).toBe('group_a');
     expect(moved.state.groups.find((group) => group.id === 'group_a')).toMatchObject({
       roomId: from.roomId,
@@ -105,70 +105,70 @@ describe('PartySystem', () => {
   it('refuses invalid transfers: full target, last member, different room, wrong group', async () => {
     const state = withFlag(await newGame(), 'intro_vestibule_seen');
 
-    const full = transferHero(state, 'nina', 'group_a', 'group_b');
+    const full = transferHero(state, 'sonya', 'group_a', 'group_b');
     if (!full.ok) throw new Error('unexpected');
-    const max = transferHero(full.state, 'asya', 'group_a', 'group_b');
+    const max = transferHero(full.state, 'lera', 'group_a', 'group_b');
     expect(max.ok).toBe(false);
     if (!max.ok) expect(max.error).toBe('party.max');
 
-    const one = killHero(state, 'mira');
-    const last = transferHero(one, 'gleb', 'group_b', 'group_a');
+    const one = killHero(state, 'mark');
+    const last = transferHero(one, 'timur', 'group_b', 'group_a');
     expect(last.ok).toBe(false);
     if (!last.ok) expect(last.error).toBe('party.keep_one');
 
     const remote = {
       ...state,
       groups: state.groups.map((group) =>
-        group.id === 'group_b' ? { ...group, roomId: 'corridor' } : group,
+        group.id === 'group_b' ? { ...group, roomId: 'z1_vestibule' } : group,
       ),
     };
-    const different = transferHero(remote, 'nina', 'group_a', 'group_b');
+    const different = transferHero(remote, 'sonya', 'group_a', 'group_b');
     expect(different.ok).toBe(false);
     if (!different.ok) expect(different.error).toBe('party.different_room');
 
-    expect(transferHero(state, 'nina', 'group_a', 'group_a').ok).toBe(false);
-    expect(transferHero(state, 'gleb', 'group_a', 'group_b').ok).toBe(false);
+    expect(transferHero(state, 'sonya', 'group_a', 'group_a').ok).toBe(false);
+    expect(transferHero(state, 'timur', 'group_a', 'group_b').ok).toBe(false);
     expect(transferHero(state, 'nope', 'group_a', 'group_b').ok).toBe(false);
   });
 
   it('splits only a single living group, assigning the free canonical id and leaving the active group unchanged', async () => {
     const two = withFlag(await newGame(), 'intro_vestibule_seen');
-    const refused = splitGroup(two, 'group_a', ['nina']);
+    const refused = splitGroup(two, 'group_a', ['sonya']);
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.error).toBe('party.now');
 
     const alone = withoutGroup(two, 'group_b');
-    const split = splitGroup(alone, 'group_a', ['nina']);
+    const split = splitGroup(alone, 'group_a', ['sonya']);
     expect(split.ok).toBe(true);
     if (!split.ok) return;
     const created = split.state.groups.find((group) => group.id === 'group_b');
-    expect(created?.members).toEqual(['nina']);
+    expect(created?.members).toEqual(['sonya']);
     expect(created).toMatchObject({
       roomId: alone.groups[0]?.roomId,
       x: alone.groups[0]?.x,
       y: alone.groups[0]?.y,
       dir: alone.groups[0]?.dir,
     });
-    expect(split.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
-    expect(heroById(split.state, 'nina').groupId).toBe('group_b');
+    expect(split.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['gleb', 'lera']);
+    expect(heroById(split.state, 'sonya').groupId).toBe('group_b');
     expect(split.state.activeGroupId).toBe('group_a');
     expect(validatePartyInvariants(split.state)).toEqual([]);
 
     const aloneB = withoutGroup(two, 'group_a');
-    const splitB = splitGroup(aloneB, 'group_b', ['mira']);
+    const splitB = splitGroup(aloneB, 'group_b', ['mark']);
     expect(splitB.ok).toBe(true);
     if (!splitB.ok) return;
     expect(splitB.state.groups.map((group) => group.id).sort()).toEqual(['group_a', 'group_b']);
-    expect(splitB.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['mira']);
+    expect(splitB.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['mark']);
     expect(splitB.state.activeGroupId).toBe('group_b');
     expect(validatePartyInvariants(splitB.state)).toEqual([]);
 
     expect(splitGroup(alone, 'group_a', []).ok).toBe(false);
-    const all = splitGroup(alone, 'group_a', ['lev', 'asya', 'nina']);
+    const all = splitGroup(alone, 'group_a', ['gleb', 'lera', 'sonya']);
     expect(all.ok).toBe(false);
     if (!all.ok) expect(all.error).toBe('party.keep_one');
-    expect(splitGroup(alone, 'group_a', ['lev', 'lev']).ok).toBe(false);
-    expect(splitGroup(alone, 'group_a', ['gleb']).ok).toBe(false);
+    expect(splitGroup(alone, 'group_a', ['gleb', 'gleb']).ok).toBe(false);
+    expect(splitGroup(alone, 'group_a', ['timur']).ok).toBe(false);
   });
 
   it('merges only after intro, in the same room, within three heroes, always into the active group', async () => {
@@ -186,12 +186,12 @@ describe('PartySystem', () => {
     expect(tooBig.ok).toBe(false);
     if (!tooBig.ok) expect(tooBig.error).toBe('party.max');
 
-    // Move nina to group_b, kill gleb/mira, make group_b active: then merge
+    // Move sonya to group_b, kill timur/mark, make group_b active: then merge
     // with swapped keep/absorb ids — the result must stay in active group_b.
-    const moved = transferHero(state, 'nina', 'group_a', 'group_b');
+    const moved = transferHero(state, 'sonya', 'group_a', 'group_b');
     if (!moved.ok) throw new Error('transfer');
-    let prepared = killHero(moved.state, 'gleb');
-    prepared = killHero(prepared, 'mira');
+    let prepared = killHero(moved.state, 'timur');
+    prepared = killHero(prepared, 'mark');
     const switched = switchGroup(prepared, 'group_b');
     if (!switched.ok) throw new Error('switch');
     const beforeB = switched.state.groups.find((group) => group.id === 'group_b');
@@ -199,7 +199,7 @@ describe('PartySystem', () => {
     expect(merged.ok).toBe(true);
     if (!merged.ok) return;
     expect(merged.state.groups.map((group) => group.id)).toEqual(['group_b']);
-    expect(merged.state.groups[0]?.members).toEqual(['nina', 'lev', 'asya']);
+    expect(merged.state.groups[0]?.members).toEqual(['sonya', 'gleb', 'lera']);
     expect(merged.state.groups[0]).toMatchObject({
       roomId: beforeB?.roomId,
       x: beforeB?.x,
@@ -207,8 +207,8 @@ describe('PartySystem', () => {
       dir: beforeB?.dir,
     });
     expect(merged.state.activeGroupId).toBe('group_b');
-    expect(heroById(merged.state, 'lev').groupId).toBe('group_b');
-    expect(heroById(merged.state, 'asya').groupId).toBe('group_b');
+    expect(heroById(merged.state, 'gleb').groupId).toBe('group_b');
+    expect(heroById(merged.state, 'lera').groupId).toBe('group_b');
     expect(validatePartyInvariants(merged.state)).toEqual([]);
   });
 
@@ -217,15 +217,15 @@ describe('PartySystem', () => {
     const remote: GameState = {
       ...state,
       groups: state.groups.map((group) =>
-        group.id === 'group_b' ? { ...group, roomId: 'corridor' } : group,
+        group.id === 'group_b' ? { ...group, roomId: 'z1_vestibule' } : group,
       ),
     };
     const different = mergeGroups(remote, 'group_a', 'group_b');
     expect(different.ok).toBe(false);
     if (!different.ok) expect(different.error).toBe('party.different_room');
 
-    let small = killHero(state, 'asya');
-    small = killHero(small, 'nina');
+    let small = killHero(state, 'lera');
+    small = killHero(small, 'sonya');
     const beforeA = small.groups.find((group) => group.id === 'group_a');
     const merged = mergeGroups(small, 'group_a', 'group_b');
     expect(merged.ok).toBe(true);
@@ -238,9 +238,9 @@ describe('PartySystem', () => {
       y: beforeA?.y,
       dir: beforeA?.dir,
     });
-    expect(merged.state.groups[0]?.members).toEqual(['lev', 'gleb', 'mira']);
+    expect(merged.state.groups[0]?.members).toEqual(['gleb', 'timur', 'mark']);
     expect(merged.state.activeGroupId).toBe('group_a');
-    for (const id of ['lev', 'gleb', 'mira']) expect(heroById(merged.state, id).groupId).toBe('group_a');
+    for (const id of ['gleb', 'timur', 'mark']) expect(heroById(merged.state, id).groupId).toBe('group_a');
     expect(validatePartyInvariants(merged.state)).toEqual([]);
   });
 
@@ -250,30 +250,30 @@ describe('PartySystem', () => {
       ...state,
       storyBag: ['key_parlor'],
       heroes: state.heroes.map((hero) =>
-        hero.id === 'lev'
+        hero.id === 'gleb'
           ? { ...hero, slots: ['thermal_lamp_spare', 'medkit'] }
           : hero,
       ),
     };
     const group = activeGroup(state);
     if (!group) throw new Error('group');
-    state = killHero(state, 'lev');
-    const lev = heroById(state, 'lev');
-    expect(lev.alive).toBe(false);
-    expect(lev.hp).toBe(0);
-    expect(lev.uniqueItem).toBeNull();
-    expect(lev.slots).toEqual([null, null]);
-    expect(lev.groupId).toBe('');
-    expect(state.flags.hero_lev_dead).toBe(true);
+    state = killHero(state, 'gleb');
+    const fallen = heroById(state, 'gleb');
+    expect(fallen.alive).toBe(false);
+    expect(fallen.hp).toBe(0);
+    expect(fallen.uniqueItem).toBeNull();
+    expect(fallen.slots).toEqual([null, null]);
+    expect(fallen.groupId).toBe('');
+    expect(state.flags.hero_gleb_dead).toBe(true);
     expect(state.storyBag).toEqual(['key_parlor']);
     expect(state.floorItems[group.roomId]).toEqual(
       expect.arrayContaining([
-        { itemId: 'lighter', x: group.x, y: group.y },
+        { itemId: 'thermal_lamp', x: group.x, y: group.y },
         { itemId: 'medkit', x: group.x, y: group.y },
       ]),
     );
     expect(state.floorItems[group.roomId]?.some((item) => item.itemId === 'thermal_lamp_spare')).toBe(false);
-    expect(state.groups.find((entry) => entry.id === 'group_a')?.members).toEqual(['asya', 'nina']);
+    expect(state.groups.find((entry) => entry.id === 'group_a')?.members).toEqual(['lera', 'sonya']);
     expect(state.activeGroupId).toBe('group_a');
     expect(validatePartyInvariants(state)).toEqual([]);
   });
@@ -282,10 +282,10 @@ describe('PartySystem', () => {
     let state = await newGame();
     const onBecomeActiveHook = vi.fn();
     const onGroupWipeHook = vi.fn();
-    state = killHero(state, 'lev', { hooks: { onBecomeActive: onBecomeActiveHook, onGroupWipe: onGroupWipeHook } });
-    state = killHero(state, 'asya');
+    state = killHero(state, 'gleb', { hooks: { onBecomeActive: onBecomeActiveHook, onGroupWipe: onGroupWipeHook } });
+    state = killHero(state, 'lera');
     expect(onBecomeActiveHook).not.toHaveBeenCalled();
-    state = killHero(state, 'nina', { hooks: { onBecomeActive: onBecomeActiveHook, onGroupWipe: onGroupWipeHook } });
+    state = killHero(state, 'sonya', { hooks: { onBecomeActive: onBecomeActiveHook, onGroupWipe: onGroupWipeHook } });
     expect(state.groups.map((group) => group.id)).toEqual(['group_b']);
     expect(state.activeGroupId).toBe('group_b');
     expect(onGroupWipeHook).toHaveBeenCalledWith(
@@ -297,12 +297,12 @@ describe('PartySystem', () => {
     expect(state.counters.encounter_cooldown).toBe(20);
     expect(validatePartyInvariants(state)).toEqual([]);
 
-    state = killHero(state, 'gleb');
-    state = killHero(state, 'mira');
+    state = killHero(state, 'timur');
+    state = killHero(state, 'mark');
     expect(state.groups).toEqual([]);
     expect(state.activeGroupId).toBe('');
     expect(state.heroes.every((hero) => !hero.alive)).toBe(true);
-    for (const id of ['lev', 'asya', 'nina', 'gleb', 'mira']) {
+    for (const id of ['gleb', 'lera', 'sonya', 'timur', 'mark']) {
       expect(state.flags[`hero_${id}_dead`]).toBe(true);
     }
     expect(validatePartyInvariants(state)).toEqual([]);
@@ -315,12 +315,12 @@ describe('PartySystem', () => {
     expect(state.groups.map((group) => group.id)).toEqual(['group_b']);
     expect(state.activeGroupId).toBe('group_b');
     expect(state.counters.encounter_cooldown).toBe(20);
-    for (const id of ['lev', 'asya', 'nina']) {
+    for (const id of ['gleb', 'lera', 'sonya']) {
       expect(heroById(state, id).alive).toBe(false);
       expect(state.flags[`hero_${id}_dead`]).toBe(true);
     }
     expect(state.floorItems[room ?? '']?.map((item) => item.itemId).sort()).toEqual(
-      ['lighter', 'medkit', 'vacuum'].sort(),
+      ['thermal_lamp', 'flash_camera', 'lockpicks'].sort(),
     );
     expect(validatePartyInvariants(state)).toEqual([]);
 
@@ -348,12 +348,12 @@ describe('PartySystem', () => {
 
   it('regroupAt uses canonical ids and clears dead heroes', async () => {
     let state = await newGame();
-    state = killHero(state, 'lev');
-    state = regroupAt(state, 'gallery', { x: 2, y: 3 });
+    state = killHero(state, 'gleb');
+    state = regroupAt(state, 'z1_vestibule', { x: 2, y: 3 });
     expect(state.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
     expect(state.activeGroupId).toBe('group_a');
-    expect(state.groups.every((group) => group.roomId === 'gallery' && group.x === 2 && group.y === 3)).toBe(true);
-    expect(heroById(state, 'lev').groupId).toBe('');
+    expect(state.groups.every((group) => group.roomId === 'z1_vestibule' && group.x === 2 && group.y === 3)).toBe(true);
+    expect(heroById(state, 'gleb').groupId).toBe('');
     expect(validatePartyInvariants(state)).toEqual([]);
   });
 
@@ -376,12 +376,12 @@ describe('PartySystem', () => {
     const state = await newGame();
     const group = activeGroup(state);
     if (!group) throw new Error('group');
-    const died = killHero(state, 'lev', { roomId: 'gallery' });
+    const died = killHero(state, 'gleb', { roomId: 'z1_vestibule' });
     expect(died.floorItems[group.roomId]).toBeUndefined();
-    expect(died.floorItems.gallery).toEqual([{ itemId: 'lighter', x: group.x, y: group.y }]);
+    expect(died.floorItems.z1_vestibule).toEqual([{ itemId: 'thermal_lamp', x: group.x, y: group.y }]);
 
-    const viaString = killHero(state, 'lev', 'study');
-    expect(viaString.floorItems.study).toEqual([{ itemId: 'lighter', x: group.x, y: group.y }]);
+    const viaString = killHero(state, 'gleb', 'z3_dining');
+    expect(viaString.floorItems.z3_dining).toEqual([{ itemId: 'thermal_lamp', x: group.x, y: group.y }]);
     expect(viaString.floorItems[group.roomId]).toBeUndefined();
   });
 
@@ -391,20 +391,20 @@ describe('PartySystem', () => {
     const sized = {
       ...base,
       groups: base.groups.map((group) =>
-        group.id === 'group_a' ? { ...group, members: ['lev'] } : group,
+        group.id === 'group_a' ? { ...group, members: ['gleb'] } : group,
       ),
       heroes: base.heroes.map((hero) =>
-        hero.id === 'asya' || hero.id === 'nina'
+        hero.id === 'lera' || hero.id === 'sonya'
           ? { ...hero, alive: false, hp: 0, groupId: '', uniqueItem: null, slots: [null, null] as [null, null] }
           : hero,
       ),
     };
     for (const mode of ['battle', 'qte', 'dialog', 'doc', 'longAction']) {
-      const moved = transferHero(base, 'nina', 'group_a', 'group_b', { mode });
+      const moved = transferHero(base, 'sonya', 'group_a', 'group_b', { mode });
       expect(moved.ok).toBe(false);
       if (!moved.ok) expect(moved.error).toBe('party.now');
 
-      const split = splitGroup(alone, 'group_a', ['nina'], mode);
+      const split = splitGroup(alone, 'group_a', ['sonya'], mode);
       expect(split.ok).toBe(false);
       if (!split.ok) expect(split.error).toBe('party.now');
 
@@ -413,8 +413,8 @@ describe('PartySystem', () => {
       if (!merged.ok) expect(merged.error).toBe('party.now');
     }
 
-    expect(transferHero(base, 'nina', 'group_a', 'group_b', 'party').ok).toBe(true);
-    expect(splitGroup(alone, 'group_a', ['nina'], 'party').ok).toBe(true);
+    expect(transferHero(base, 'sonya', 'group_a', 'group_b', 'party').ok).toBe(true);
+    expect(splitGroup(alone, 'group_a', ['sonya'], 'party').ok).toBe(true);
     expect(mergeGroups(sized, 'group_a', 'group_b', 'party').ok).toBe(true);
   });
 

@@ -43,14 +43,14 @@ describe('InventorySystem', () => {
   it('keeps the story bag ordered, unique and idempotent', async () => {
     const db = await content();
     let state = createNewGame(db, 1);
-    state = bagAdd(state, 'lighter');
+    state = bagAdd(state, 'thermal_lamp');
     state = bagAdd(state, 'key_parlor');
-    expect(state.storyBag).toEqual(['lighter', 'key_parlor']);
-    expect(bagAdd(state, 'lighter')).toBe(state);
-    expect(bagHasItem(state, 'lighter')).toBe(true);
+    expect(state.storyBag).toEqual(['thermal_lamp', 'key_parlor']);
+    expect(bagAdd(state, 'thermal_lamp')).toBe(state);
+    expect(bagHasItem(state, 'thermal_lamp')).toBe(true);
     expect(bagHasItem(state, 'medkit')).toBe(false);
 
-    const removed = bagRemove(state, 'lighter');
+    const removed = bagRemove(state, 'thermal_lamp');
     expect(removed.storyBag).toEqual(['key_parlor']);
     expect(bagRemove(removed, 'missing')).toBe(removed);
   });
@@ -59,30 +59,30 @@ describe('InventorySystem', () => {
     const db = await content();
     const state = createNewGame(db, 1);
 
-    expect(hasItem(state, 'lighter', 'bag')).toBe(false);
-    expect(hasItem(state, 'lighter', 'group')).toBe(true);
-    // camera belongs to gleb (group_b): not available to the active group_a.
-    expect(hasItem(state, 'camera', 'group')).toBe(false);
-    expect(hasItem(state, 'camera', 'group', 'group_b')).toBe(true);
-    expect(hasItem(state, 'camera', 'any')).toBe(true);
+    expect(hasItem(state, 'thermal_lamp', 'bag')).toBe(false);
+    expect(hasItem(state, 'thermal_lamp', 'group')).toBe(true);
+    // restorer_kit belongs to timur (group_b): not available to the active group_a.
+    expect(hasItem(state, 'restorer_kit', 'group')).toBe(false);
+    expect(hasItem(state, 'restorer_kit', 'group', 'group_b')).toBe(true);
+    expect(hasItem(state, 'restorer_kit', 'any')).toBe(true);
 
-    const dropped = dropItem(state, 'lev', 'lighter');
+    const dropped = dropItem(state, 'gleb', 'thermal_lamp');
     expect(dropped.ok).toBe(true);
     if (!dropped.ok) return;
-    expect(heroById(dropped.state, 'lev').uniqueItem).toBeNull();
+    expect(heroById(dropped.state, 'gleb').uniqueItem).toBeNull();
     // Floor loot never satisfies group/any/bag checks.
-    expect(hasItem(dropped.state, 'lighter', 'group')).toBe(false);
-    expect(hasItem(dropped.state, 'lighter', 'any')).toBe(false);
-    expect(hasItem(dropped.state, 'lighter', 'bag')).toBe(false);
+    expect(hasItem(dropped.state, 'thermal_lamp', 'group')).toBe(false);
+    expect(hasItem(dropped.state, 'thermal_lamp', 'any')).toBe(false);
+    expect(hasItem(dropped.state, 'thermal_lamp', 'bag')).toBe(false);
 
     const dead = {
       ...state,
       heroes: state.heroes.map((hero) =>
-        hero.id === 'lev' ? { ...hero, alive: false, uniqueItem: 'lighter' } : hero,
+        hero.id === 'gleb' ? { ...hero, alive: false, uniqueItem: 'thermal_lamp' } : hero,
       ),
     };
-    expect(hasItem(dead, 'lighter', 'group')).toBe(false);
-    expect(hasItem(dead, 'lighter', 'any')).toBe(false);
+    expect(hasItem(dead, 'thermal_lamp', 'group')).toBe(false);
+    expect(hasItem(dead, 'thermal_lamp', 'any')).toBe(false);
 
     const fromBag = { ...state, storyBag: ['thermal_lamp'] };
     expect(hasItem(fromBag, 'thermal_lamp', 'bag')).toBe(true);
@@ -99,7 +99,7 @@ describe('InventorySystem', () => {
     const filled = {
       ...base,
       heroes: base.heroes.map((hero) =>
-        hero.groupId === 'group_b' ? { ...hero, slots: ['lighter', 'vacuum'] as [string, string] } : hero,
+        hero.groupId === 'group_b' ? { ...hero, slots: ['thermal_lamp', 'vacuum'] as [string, string] } : hero,
       ),
     };
     expect(groupHasFreeSlot(filled, 'group_b')).toBe(false);
@@ -108,15 +108,15 @@ describe('InventorySystem', () => {
     const dead = {
       ...filled,
       heroes: filled.heroes.map((hero) =>
-        hero.id === 'lev' ? { ...hero, alive: false, slots: [null, null] as [null, null] } : hero,
+        hero.id === 'gleb' ? { ...hero, alive: false, slots: [null, null] as [null, null] } : hero,
       ),
     };
-    // lev is dead, asya/nina still have free slots; fill them and check again.
+    // gleb is dead, lera/sonya still have free slots; fill them and check again.
     const allGroupADeadOrFull = {
       ...dead,
       heroes: dead.heroes.map((hero) =>
         hero.groupId === 'group_a' && hero.alive
-          ? { ...hero, slots: ['lighter', 'vacuum'] as [string, string] }
+          ? { ...hero, slots: ['thermal_lamp', 'vacuum'] as [string, string] }
           : hero,
       ),
     };
@@ -132,7 +132,7 @@ describe('InventorySystem', () => {
       ...base,
       floorItems: {
         [group.roomId]: [
-          { itemId: 'camera', x: group.x, y: group.y },
+          { itemId: 'flash_camera', x: group.x, y: group.y },
           { itemId: 'spare_tool', x: group.x, y: group.y },
           { itemId: 'story_key', x: group.x, y: group.y },
           { itemId: 'medkit', x: group.x, y: group.y },
@@ -141,22 +141,22 @@ describe('InventorySystem', () => {
     };
 
     const result = pickupFloor(state, db, group.id, group.x, group.y);
-    expect(result.picked.sort()).toEqual(['camera', 'medkit', 'spare_tool', 'story_key']);
+    expect(result.picked.sort()).toEqual(['flash_camera', 'medkit', 'spare_tool', 'story_key']);
     expect(result.left).toEqual([]);
-    expect(result.state.storyBag).toEqual(['camera', 'spare_tool', 'story_key']);
+    expect(result.state.storyBag).toEqual(['flash_camera', 'spare_tool', 'story_key']);
     expect(result.state.storyBag).not.toContain('medkit');
-    expect(heroById(result.state, 'lev').slots).toEqual(['medkit', null]);
+    expect(heroById(result.state, 'gleb').slots).toEqual(['medkit', null]);
     expect(result.state.floorItems[group.roomId]).toBeUndefined();
 
     // Picking up a story item already in the bag does not duplicate it.
     const already = {
       ...base,
-      storyBag: ['camera'],
-      floorItems: { [group.roomId]: [{ itemId: 'camera', x: group.x, y: group.y }] },
+      storyBag: ['flash_camera'],
+      floorItems: { [group.roomId]: [{ itemId: 'flash_camera', x: group.x, y: group.y }] },
     };
     const again = pickupFloorAction(already, db, group.id, group.x, group.y);
-    expect(again.picked).toEqual(['camera']);
-    expect(again.state.storyBag).toEqual(['camera']);
+    expect(again.picked).toEqual(['flash_camera']);
+    expect(again.state.storyBag).toEqual(['flash_camera']);
     expect(again.state.floorItems[group.roomId]).toBeUndefined();
   });
 
@@ -170,9 +170,9 @@ describe('InventorySystem', () => {
       ...base,
       floorItems: {
         [group.roomId]: [
-          { itemId: 'lighter', x: group.x, y: group.y },
+          { itemId: 'thermal_lamp', x: group.x, y: group.y },
           { itemId: 'medkit', x: group.x, y: group.y },
-          { itemId: 'bandage', x: other.x, y: other.y },
+          { itemId: 'galoshes', x: other.x, y: other.y },
         ],
       },
     };
@@ -180,11 +180,11 @@ describe('InventorySystem', () => {
     const filtered = pickupFloor(state, db, group.id, group.x, group.y, 'medkit');
     expect(filtered.picked).toEqual(['medkit']);
     expect(filtered.left).toEqual([]);
-    expect(filtered.state.storyBag).not.toContain('lighter');
-    expect(heroById(filtered.state, 'lev').slots).toEqual(['medkit', null]);
+    expect(filtered.state.storyBag).not.toContain('thermal_lamp');
+    expect(heroById(filtered.state, 'gleb').slots).toEqual(['medkit', null]);
     expect(filtered.state.floorItems[group.roomId]).toEqual([
-      { itemId: 'lighter', x: group.x, y: group.y },
-      { itemId: 'bandage', x: other.x, y: other.y },
+      { itemId: 'thermal_lamp', x: group.x, y: group.y },
+      { itemId: 'galoshes', x: other.x, y: other.y },
     ]);
   });
 
@@ -195,33 +195,33 @@ describe('InventorySystem', () => {
     if (!group) throw new Error('group');
     const tile = [{ itemId: 'medkit', x: group.x, y: group.y }];
 
-    const levFull = {
+    const glebFull = {
       ...base,
       floorItems: { [group.roomId]: tile },
       heroes: base.heroes.map((hero) =>
-        hero.id === 'lev' ? { ...hero, slots: ['lighter', 'vacuum'] as [string, string] } : hero,
+        hero.id === 'gleb' ? { ...hero, slots: ['thermal_lamp', 'vacuum'] as [string, string] } : hero,
       ),
     };
-    const skipped = pickupFloor(levFull, db, group.id, group.x, group.y);
+    const skipped = pickupFloor(glebFull, db, group.id, group.x, group.y);
     expect(skipped.picked).toEqual(['medkit']);
-    expect(heroById(skipped.state, 'lev').slots).toEqual(['lighter', 'vacuum']);
-    expect(heroById(skipped.state, 'asya').slots).toEqual(['medkit', null]);
+    expect(heroById(skipped.state, 'gleb').slots).toEqual(['thermal_lamp', 'vacuum']);
+    expect(heroById(skipped.state, 'lera').slots).toEqual(['medkit', null]);
 
     const allFull = {
       ...base,
       floorItems: {
         [group.roomId]: [
-          { itemId: 'bandage', x: group.x, y: group.y },
+          { itemId: 'galoshes', x: group.x, y: group.y },
           { itemId: 'medkit', x: group.x, y: group.y },
         ],
       },
       heroes: base.heroes.map((hero) =>
-        hero.groupId === 'group_a' ? { ...hero, slots: ['lighter', 'vacuum'] as [string, string] } : hero,
+        hero.groupId === 'group_a' ? { ...hero, slots: ['thermal_lamp', 'vacuum'] as [string, string] } : hero,
       ),
     };
     const left = pickupFloor(allFull, db, group.id, group.x, group.y);
     expect(left.picked).toEqual([]);
-    expect(left.left.sort()).toEqual(['bandage', 'medkit']);
+    expect(left.left.sort()).toEqual(['galoshes', 'medkit']);
     expect(left.state).toBe(allFull);
     expect(left.state.floorItems[group.roomId]).toEqual(allFull.floorItems[group.roomId]);
   });
@@ -247,7 +247,7 @@ describe('InventorySystem', () => {
       expect(plan.picked).toEqual([]);
       expect(plan.full).toBe(false);
       expect(plan.state.floorItems[group.roomId]).toEqual([{ itemId: 'medkit', x: nx, y: ny }]);
-      expect(heroById(plan.state, 'lev').slots).toEqual([null, null]);
+      expect(heroById(plan.state, 'gleb').slots).toEqual([null, null]);
       expect(plan.state.storyBag).toEqual([]);
       checked = true;
       break;
@@ -258,9 +258,9 @@ describe('InventorySystem', () => {
   it('lists the items dropped on death (unique + slots, never *_spare)', async () => {
     const db = await content();
     const state = createNewGame(db, 1);
-    const lev = { ...heroById(state, 'lev'), slots: ['thermal_lamp_spare', 'medkit'] as [string, string] };
-    expect(deathDropItems(lev)).toEqual(['lighter', 'medkit']);
-    expect(deathDropItems({ ...lev, uniqueItem: null, slots: [null, null] })).toEqual([]);
+    const hero = { ...heroById(state, 'gleb'), slots: ['thermal_lamp_spare', 'medkit'] as [string, string] };
+    expect(deathDropItems(hero)).toEqual(['thermal_lamp', 'medkit']);
+    expect(deathDropItems({ ...hero, uniqueItem: null, slots: [null, null] })).toEqual([]);
   });
 
   it('fills every free slot and then refuses another item', async () => {
@@ -268,42 +268,51 @@ describe('InventorySystem', () => {
     let state = createNewGame(db, 1);
     const sig = (id: string) => signatureOf(db, id);
     for (let i = 0; i < 4; i += 1) {
-      const granted = grantItem(state, 'group_b', 'bandage', sig);
+      const granted = grantItem(state, 'group_b', 'medkit', sig);
       expect(granted.ok).toBe(true);
       if (!granted.ok) return;
       state = granted.state;
     }
-    expect(grantItem(state, 'group_b', 'bandage', sig).ok).toBe(false);
+    expect(grantItem(state, 'group_b', 'medkit', sig).ok).toBe(false);
   });
 
   it('transfers inside a group and heals with the medkit in the active group only', async () => {
     const db = await content();
-    let state = createNewGame(db, 1);
-    const moved = transferItem(state, 'nina', 'asya', 'medkit', (id) => signatureOf(db, id));
+    const base = createNewGame(db, 1);
+    const state = {
+      ...base,
+      heroes: base.heroes.map((hero) =>
+        hero.id === 'lera' ? { ...hero, slots: ['medkit', null] as [string | null, string | null] } : hero,
+      ),
+    };
+    const moved = transferItem(state, 'lera', 'sonya', 'medkit', (id) => signatureOf(db, id));
     expect(moved.ok).toBe(true);
     if (!moved.ok) return;
-    state = moved.state;
-    expect(heroById(state, 'nina').uniqueItem).toBeNull();
-    expect(heroById(state, 'asya').slots).toContain('medkit');
+    const after = moved.state;
+    expect(heroById(after, 'lera').slots).toEqual([null, null]);
+    expect(heroById(after, 'sonya').slots).toContain('medkit');
 
-    const healthy = state;
-    const fullUsed = useFieldItem(healthy, db, 'asya', 'medkit', 'lev');
+    const healthy = after;
+    const fullUsed = useFieldItem(healthy, db, 'sonya', 'medkit', 'gleb');
     expect(fullUsed.error).toBe('item.not_now');
-    expect(heroById(fullUsed.state, 'asya').slots).toContain('medkit');
+    expect(heroById(fullUsed.state, 'sonya').slots).toContain('medkit');
 
-    const wrongGroup = useFieldItem(state, db, 'asya', 'medkit', 'gleb');
+    const wrongGroup = useFieldItem(after, db, 'sonya', 'medkit', 'timur');
     expect(wrongGroup.error).toBe('item.not_now');
-    expect(heroById(wrongGroup.state, 'asya').slots).toContain('medkit');
+    expect(heroById(wrongGroup.state, 'sonya').slots).toContain('medkit');
 
-    const inactiveHolder = useFieldItem({ ...state, activeGroupId: 'group_b' }, db, 'asya', 'medkit', 'lev');
+    const inactiveHolder = useFieldItem({ ...after, activeGroupId: 'group_b' }, db, 'sonya', 'medkit', 'gleb');
     expect(inactiveHolder.error).toBe('item.not_now');
-    expect(heroById(inactiveHolder.state, 'asya').slots).toContain('medkit');
+    expect(heroById(inactiveHolder.state, 'sonya').slots).toContain('medkit');
 
-    state = { ...state, heroes: state.heroes.map((hero) => (hero.id === 'lev' ? { ...hero, hp: 10 } : hero)) };
-    const used = useFieldItem(state, db, 'asya', 'medkit', 'lev');
+    const hurt = {
+      ...after,
+      heroes: after.heroes.map((hero) => (hero.id === 'gleb' ? { ...hero, hp: 10 } : hero)),
+    };
+    const used = useFieldItem(hurt, db, 'sonya', 'medkit', 'gleb');
     expect(used.textKey).toBe('item.healed');
-    expect(heroById(used.state, 'lev').hp).toBe(46);
-    expect(heroById(used.state, 'asya').slots).not.toContain('medkit');
-    expect(useFieldItem(used.state, db, 'lev', 'lighter', 'lev').error).toBe('item.not_now');
+    expect(heroById(used.state, 'gleb').hp).toBe(25);
+    expect(heroById(used.state, 'sonya').slots).not.toContain('medkit');
+    expect(useFieldItem(used.state, db, 'gleb', 'thermal_lamp', 'gleb').error).toBe('item.not_now');
   });
 });

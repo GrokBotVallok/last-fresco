@@ -6,7 +6,7 @@ import { activeGroup } from '../../src/core/state';
 import { setFlag } from '../../src/systems/FlagSystem';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { findInteract, planMove } from '../../src/systems/MovementSystem';
-import { content, face, interactExit, walkTo } from '../helpers';
+import { content, face, interactExit } from '../helpers';
 
 function place(state: GameState, x: number, y: number, dir: Dir): GameState {
   const group = activeGroup(state);
@@ -21,22 +21,57 @@ function clone(db: ContentDB): ContentDB {
   return JSON.parse(JSON.stringify(db)) as ContentDB;
 }
 
+function withDoor(db: ContentDB, options: { requires?: string; interactable?: string } = {}): ContentDB {
+  const next = clone(db);
+  const porch = next.rooms.find((room) => room.id === 'z1_porch');
+  const runtime = next.runtime.find((room) => room.id === 'z1_porch');
+  if (!porch || !runtime) throw new Error('z1_porch');
+  runtime.objects.push({ name: 'door', type: 'interact', x: 2, y: 1, trigger: 'interact', repeat: false });
+  porch.exits.push({
+    object: 'door',
+    to: 'z1_vestibule',
+    spawn: 'from_porch',
+    ...(options.requires ? { requires: { flag: options.requires } } : {}),
+  });
+  if (options.interactable) {
+    porch.interactables.push({ object: 'door', event: options.interactable });
+  }
+  return next;
+}
+
 describe('MovementSystem', () => {
-  it('never transitions on step over an exit tile; interaction with the door does', async () => {
+  it('blocks wall cells and moves onto free neighbouring tiles', async () => {
     const db = await content();
-    let state = createNewGame(db, 5);
-    state = face(walkTo(state, db, 22, 10), 'e');
-    expect(findInteract(state, db)).toEqual({ exit: { to: 'corridor', spawn: 'from_hall' } });
+    const state = createNewGame(db, 5);
+    const group = activeGroup(state);
+    if (!group) throw new Error('group');
+
+    const blocked = planMove(state, db, 'n', Rng.fromState(state.rngState), { encounters: false });
+    expect(blocked.blocked).toBe(true);
+    expect(blocked.exit).toBeNull();
+
+    const moved = planMove(state, db, 'e', Rng.fromState(state.rngState), { encounters: false });
+    expect(moved.moved).toBe(true);
+    expect(activeGroup(moved.state)?.x).toBe(group.x + 1);
+    expect(activeGroup(moved.state)?.y).toBe(group.y);
+    expect('encounter_steps' in moved.state.counters).toBe(false);
+  });
+
+  it('never transitions on step over an exit tile; interaction with the door does', async () => {
+    const db = withDoor(await content());
+    const base = createNewGame(db, 5);
+    const state = face(place(base, 1, 1, 's'), 'e');
+    expect(findInteract(state, db)).toEqual({ exit: { to: 'z1_vestibule', spawn: 'from_porch' } });
     expect(findInteract(face(state, 'w'), db)).toBeNull();
 
     const plan = planMove(state, db, 'e', Rng.fromState(state.rngState), { encounters: false });
     expect(plan).toMatchObject({ moved: true, blocked: false, exit: null, picked: [] });
-    expect(activeGroup(plan.state)).toMatchObject({ roomId: 'hall', x: 23, y: 10 });
-    expect(findInteract(plan.state, db)).toEqual({ exit: { to: 'corridor', spawn: 'from_hall' } });
+    expect(activeGroup(plan.state)).toMatchObject({ roomId: 'z1_porch', x: 2, y: 1 });
+    expect(findInteract(plan.state, db)).toEqual({ exit: { to: 'z1_vestibule', spawn: 'from_porch' } });
 
     const next = interactExit(plan.state, db);
-    expect(activeGroup(next)).toMatchObject({ roomId: 'corridor', x: 2, y: 8 });
-    expect(next.roomsVisited).toContain('corridor');
+    expect(activeGroup(next)).toMatchObject({ roomId: 'z1_vestibule', x: 1, y: 1 });
+    expect(next.roomsVisited).toContain('z1_vestibule');
   });
 
   it('never picks up floor items on step', async () => {
@@ -60,50 +95,53 @@ describe('MovementSystem', () => {
   });
 
   it('interaction prioritises floor items on the current tile over front objects and doors', async () => {
-    const db = await content();
+    const db = withDoor(await content());
     const base = createNewGame(db, 5);
-    const atDoor = place(base, 22, 10, 'e');
-    expect(findInteract(atDoor, db)).toEqual({ exit: { to: 'corridor', spawn: 'from_hall' } });
+    const atDoor = face(place(base, 1, 1, 's'), 'e');
+    expect(findInteract(atDoor, db)).toEqual({ exit: { to: 'z1_vestibule', spawn: 'from_porch' } });
 
     const currentLoot = {
       ...atDoor,
-      floorItems: { hall: [{ itemId: 'medkit', x: 22, y: 10 }] },
+      floorItems: { z1_porch: [{ itemId: 'medkit', x: 1, y: 1 }] },
     };
-    expect(findInteract(currentLoot, db)).toEqual({ floor: { x: 22, y: 10 } });
+    expect(findInteract(currentLoot, db)).toEqual({ floor: { x: 1, y: 1 } });
 
     const frontLoot = {
       ...atDoor,
-      floorItems: { hall: [{ itemId: 'medkit', x: 23, y: 10 }] },
+      floorItems: { z1_porch: [{ itemId: 'medkit', x: 2, y: 1 }] },
     };
-    expect(findInteract(frontLoot, db)).toEqual({ exit: { to: 'corridor', spawn: 'from_hall' } });
+    expect(findInteract(frontLoot, db)).toEqual({ exit: { to: 'z1_vestibule', spawn: 'from_porch' } });
 
-    const atGlass = place(base, 4, 10, 'e');
-    expect(findInteract(atGlass, db)).toEqual({ eventId: 'ev_glass' });
+    const glassDb = clone(db);
+    const porch = glassDb.rooms.find((room) => room.id === 'z1_porch');
+    const runtime = glassDb.runtime.find((room) => room.id === 'z1_porch');
+    if (!porch || !runtime) throw new Error('z1_porch');
+    porch.exits = [];
+    runtime.objects.push({ name: 'glass', type: 'interact', x: 2, y: 1, trigger: 'interact', repeat: false });
+    porch.interactables.push({ object: 'glass', event: 'ev_glass' });
+    const atGlass = face(place(base, 1, 1, 's'), 'e');
+    expect(findInteract(atGlass, glassDb)).toEqual({ eventId: 'ev_glass' });
     const glassLoot = {
       ...atGlass,
-      floorItems: { hall: [{ itemId: 'medkit', x: 4, y: 10 }] },
+      floorItems: { z1_porch: [{ itemId: 'medkit', x: 1, y: 1 }] },
     };
-    expect(findInteract(glassLoot, db)).toEqual({ floor: { x: 4, y: 10 } });
+    expect(findInteract(glassLoot, glassDb)).toEqual({ floor: { x: 1, y: 1 } });
   });
 
   it('uses the door interactable while locked, then the exit after its flag is set', async () => {
-    const db = await content();
+    const db = withDoor(await content(), { requires: 'gate_open', interactable: 'ev_gate' });
     const base = createNewGame(db, 5);
-    const before = face(walkTo(base, db, 12, 1), 'n');
-    const blocked = planMove(before, db, 'n', Rng.fromState(before.rngState), { encounters: false });
-    expect(blocked.moved).toBe(false);
-    expect(blocked.blocked).toBe(true);
-    expect(blocked.exit).toBeNull();
-    expect(findInteract(before, db)).toEqual({ eventId: 'ev_burnt_door' });
+    const before = face(place(base, 1, 1, 's'), 'e');
+    expect(findInteract(before, db)).toEqual({ eventId: 'ev_gate' });
 
-    const open = setFlag(before, 'hall_door_open', true);
-    const step = planMove(open, db, 'n', Rng.fromState(open.rngState), { encounters: false });
+    const open = setFlag(before, 'gate_open', true);
+    const step = planMove(open, db, 'e', Rng.fromState(open.rngState), { encounters: false });
     expect(step.moved).toBe(true);
     expect(step.exit).toBeNull();
-    expect(activeGroup(step.state)?.roomId).toBe('hall');
-    expect(findInteract(open, db)).toEqual({ exit: { to: 'gallery', spawn: 'from_hall' } });
-    expect(findInteract(step.state, db)).toEqual({ exit: { to: 'gallery', spawn: 'from_hall' } });
-    expect(activeGroup(interactExit(step.state, db))?.roomId).toBe('gallery');
+    expect(activeGroup(step.state)?.roomId).toBe('z1_porch');
+    expect(findInteract(open, db)).toEqual({ exit: { to: 'z1_vestibule', spawn: 'from_porch' } });
+    expect(findInteract(step.state, db)).toEqual({ exit: { to: 'z1_vestibule', spawn: 'from_porch' } });
+    expect(activeGroup(interactExit(step.state, db))?.roomId).toBe('z1_vestibule');
   });
 
   it('returns locked for an unmet exit without an interactable, and picks the first map object on a tile', async () => {
@@ -111,39 +149,40 @@ describe('MovementSystem', () => {
     const base = createNewGame(db, 5);
 
     const lockedDb = clone(db);
-    const lockedHall = lockedDb.rooms.find((room) => room.id === 'hall');
-    if (!lockedHall) throw new Error('hall');
-    lockedHall.exits.push({
+    const lockedPorch = lockedDb.rooms.find((room) => room.id === 'z1_porch');
+    const lockedRuntime = lockedDb.runtime.find((room) => room.id === 'z1_porch');
+    if (!lockedPorch || !lockedRuntime) throw new Error('z1_porch');
+    lockedPorch.exits.push({
       object: 'party_b',
-      to: 'corridor',
-      spawn: 'from_hall',
+      to: 'z1_vestibule',
+      spawn: 'from_porch',
       requires: { flag: 'locked_probe' },
     });
-    const atPartyB = place(base, 14, 7, 's');
+    const atPartyB = face(place(base, 1, 1, 's'), 'e');
     expect(findInteract(atPartyB, lockedDb)).toEqual({ locked: true });
     const unlocked = { ...atPartyB, flags: { ...atPartyB.flags, locked_probe: true } };
-    expect(findInteract(unlocked, lockedDb)).toEqual({ exit: { to: 'corridor', spawn: 'from_hall' } });
+    expect(findInteract(unlocked, lockedDb)).toEqual({ exit: { to: 'z1_vestibule', spawn: 'from_porch' } });
 
     const orderedDb = clone(db);
-    const runtime = orderedDb.runtime.find((room) => room.id === 'hall');
-    const orderedHall = orderedDb.rooms.find((room) => room.id === 'hall');
-    if (!runtime || !orderedHall) throw new Error('hall');
+    const runtime = orderedDb.runtime.find((room) => room.id === 'z1_porch');
+    const orderedPorch = orderedDb.rooms.find((room) => room.id === 'z1_porch');
+    if (!runtime || !orderedPorch) throw new Error('z1_porch');
     runtime.objects.push(
-      { name: 'probe_a', type: 'interact', x: 11, y: 9, trigger: 'interact', repeat: false },
-      { name: 'probe_b', type: 'interact', x: 11, y: 9, trigger: 'interact', repeat: false },
-      { name: 'probe_cur', type: 'interact', x: 11, y: 8, trigger: 'interact', repeat: false },
+      { name: 'probe_a', type: 'interact', x: 2, y: 1, trigger: 'interact', repeat: false },
+      { name: 'probe_b', type: 'interact', x: 2, y: 1, trigger: 'interact', repeat: false },
+      { name: 'probe_cur', type: 'interact', x: 1, y: 1, trigger: 'interact', repeat: false },
     );
-    orderedHall.interactables.push(
+    orderedPorch.interactables.push(
       { object: 'probe_a', event: 'ev_probe_a' },
       { object: 'probe_b', event: 'ev_probe_b' },
       { object: 'probe_cur', event: 'ev_probe_cur' },
     );
-    expect(findInteract(place(base, 11, 8, 's'), orderedDb)).toEqual({ eventId: 'ev_probe_a' });
-    expect(findInteract(place(base, 11, 8, 'n'), orderedDb)).toEqual({ eventId: 'ev_probe_cur' });
+    expect(findInteract(face(place(base, 1, 1, 's'), 'e'), orderedDb)).toEqual({ eventId: 'ev_probe_a' });
+    expect(findInteract(face(place(base, 1, 1, 's'), 'n'), orderedDb)).toEqual({ eventId: 'ev_probe_cur' });
 
     const probeA = runtime.objects.find((obj) => obj.name === 'probe_a');
     if (!probeA) throw new Error('probe_a');
     runtime.objects = [...runtime.objects.filter((obj) => obj.name !== 'probe_a'), probeA];
-    expect(findInteract(place(base, 11, 8, 's'), orderedDb)).toEqual({ eventId: 'ev_probe_b' });
+    expect(findInteract(face(place(base, 1, 1, 's'), 'e'), orderedDb)).toEqual({ eventId: 'ev_probe_b' });
   });
 });

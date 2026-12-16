@@ -17,7 +17,7 @@ import {
 import { transitionTo } from './MovementSystem';
 import { killHero, type PartyHooks } from './PartySystem';
 
-export type BattleOutcome = 'victory' | 'flee' | 'retreat' | 'groupWipe';
+export type BattleOutcome = 'victory' | 'flee' | 'groupWipe';
 export type LongActionOutcome = 'done' | 'interrupted' | 'cancelled';
 
 export interface LongActionSpec {

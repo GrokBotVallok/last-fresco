@@ -177,35 +177,26 @@ describe('generator entry points', () => {
     const result = runTool('gen-assets.mjs', ['--out', out]);
     expect(result.status).toBe(0);
 
-    const expectedPng: Record<string, [number, number]> = {
+    const generatedFiles = listFiles(out);
+    const requiredPng: Record<string, [number, number]> = {
       'tilesets/mansion.png': [128, 64],
       'art/sprites/heroes.png': [64, 120],
       'art/portraits.png': [160, 40],
       'art/icons.png': [96, 16],
-      'art/sprites/soot.png': [48, 40],
-      'art/sprites/shard.png': [40, 48],
-      'art/sprites/draft.png': [48, 56],
-      'art/sprites/walled.png': [64, 96],
-      'art/sprites/glass.png': [16, 16],
-      'art/frescoes/hall.png': [192, 128],
-      'art/frescoes/hall_revealed.png': [192, 128],
-      'art/frescoes/gallery.png': [192, 128],
-      'art/frescoes/gallery_revealed.png': [192, 128],
-      'audio/explore.wav': [0, 0],
-      'audio/battle.wav': [0, 0],
-      'audio/hit.wav': [0, 0],
-      'audio/heal.wav': [0, 0],
-      'audio/ui.wav': [0, 0],
     };
-    expect(listFiles(out)).toEqual(Object.keys(expectedPng).sort());
+    const requiredAudio = ['audio/explore.wav', 'audio/battle.wav', 'audio/hit.wav', 'audio/heal.wav', 'audio/ui.wav'];
+    expect(generatedFiles).toEqual([...Object.keys(requiredPng), ...requiredAudio].sort());
 
-    for (const [file, [width, height]] of Object.entries(expectedPng)) {
+    for (const file of generatedFiles) {
       const generated = readFileSync(path.join(out, file));
       if (file.endsWith('.png')) {
         expect(generated.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-        expect(generated.readUInt32BE(16)).toBe(width);
-        expect(generated.readUInt32BE(20)).toBe(height);
-      } else {
+        const size = requiredPng[file];
+        if (size) {
+          expect(generated.readUInt32BE(16)).toBe(size[0]);
+          expect(generated.readUInt32BE(20)).toBe(size[1]);
+        }
+      } else if (file.endsWith('.wav')) {
         expect(generated.subarray(0, 4).toString('ascii')).toBe('RIFF');
         expect(generated.subarray(8, 12).toString('ascii')).toBe('WAVE');
       }
@@ -214,7 +205,7 @@ describe('generator entry points', () => {
     }
 
     expect(existsSync(path.join(out, 'maps'))).toBe(false);
-    expect(listFiles(out).some((file) => file.endsWith('.tmj'))).toBe(false);
+    expect(generatedFiles.some((file) => file.endsWith('.tmj'))).toBe(false);
   });
 });
 

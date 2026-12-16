@@ -9,7 +9,7 @@ import {
 } from '../../src/systems/EndingSystem';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { killHero } from '../../src/systems/PartySystem';
-import { content } from '../helpers';
+import { content, shippedContent } from '../helpers';
 
 function killAll(state: GameState): GameState {
   let next = state;
@@ -33,6 +33,17 @@ describe('endings', () => {
       expect(state.groups).toEqual([]);
       expect(state.activeGroupId).toBe('');
       expect(resolveEnding(db.endings, state).id).toBe('ending_0');
+    }
+  });
+
+  it('materializes shipped test saves into their declared ending', async () => {
+    const db = await shippedContent();
+    for (const spec of db.testSaves) {
+      const state = materializeTestSave(db, spec);
+      expect(resolveEnding(db.endings, state).id).toBe(spec.endingId);
+      expect(survivors(state)).toBe(0);
+      expect(state.groups).toEqual([]);
+      expect(state.activeGroupId).toBe('');
     }
   });
 

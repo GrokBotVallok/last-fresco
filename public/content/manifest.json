@@ -2,10 +2,9 @@
   "schemaVersion": 2,
   "mode": "prototype",
   "titleKey": "game.title",
-  "startRoom": "hall",
+  "startRoom": "z1_porch",
   "groups": [
-    { "id": "group_a", "members": ["lev", "asya", "nina"], "spawn": "party" },
-    { "id": "group_b", "members": ["gleb", "mira"], "spawn": "party_b" }
+    { "id": "group_a", "members": ["gleb"], "spawn": "party" }
   ],
   "files": {
     "heroes": "content/heroes.json",

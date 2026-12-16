@@ -36,18 +36,18 @@ describe('EncounterSystem', () => {
       counters: { truth_count: 0, encounter_cooldown: 2 },
     };
 
-    const first = step(base, encounter, db, 'hall');
+    const first = step(base, encounter, db, 'z1_porch');
     expect(first.monsters).toBeNull();
     expect(first.state.counters.encounter_cooldown).toBe(1);
     expect(first.state.rngState).toBe(base.rngState);
     expect('encounter_steps' in first.state.counters).toBe(false);
 
-    const second = step(first.state, encounter, db, 'hall');
+    const second = step(first.state, encounter, db, 'z1_porch');
     expect(second.monsters).toBeNull();
     expect(second.state.counters.encounter_cooldown).toBe(0);
     expect(second.state.rngState).toBe(base.rngState);
 
-    const hit = step(second.state, encounter, db, 'hall');
+    const hit = step(second.state, encounter, db, 'z1_porch');
     expect(hit.monsters).not.toBeNull();
     expect(hit.monsters?.length ?? 0).toBeGreaterThan(0);
     expect(hit.state.counters.encounter_cooldown).toBe(ENCOUNTER_COOLDOWN);
@@ -57,7 +57,7 @@ describe('EncounterSystem', () => {
       expect(db.monsters.some((monster) => monster.id === monsterId)).toBe(true);
     }
 
-    const cooling = step(hit.state, encounter, db, 'hall');
+    const cooling = step(hit.state, encounter, db, 'z1_porch');
     expect(cooling.monsters).toBeNull();
     expect(cooling.state.counters.encounter_cooldown).toBe(ENCOUNTER_COOLDOWN - 1);
     expect(cooling.state.rngState).toBe(hit.state.rngState);
@@ -67,59 +67,59 @@ describe('EncounterSystem', () => {
     const db = await content();
     const state = createNewGame(db, 7);
 
-    const zero = step(state, { chancePercent: 0 }, db, 'hall');
+    const zero = step(state, { chancePercent: 0 }, db, 'z1_porch');
     expect(zero.monsters).toBeNull();
     expect(zero.state.rngState).toBe(state.rngState);
     expect(encounterCooldown(zero.state)).toBe(0);
 
     const gated: RoomEncounterDef = { chancePercent: 100, when: [{ flag: 'gate_open' }] };
-    const blocked = step(state, gated, db, 'hall');
+    const blocked = step(state, gated, db, 'z1_porch');
     expect(blocked.monsters).toBeNull();
     expect(blocked.state.rngState).toBe(state.rngState);
     expect(encounterCooldown(blocked.state)).toBe(0);
 
     const opened: GameState = { ...state, flags: { gate_open: true } };
-    const allowed = step(opened, gated, db, 'hall');
+    const allowed = step(opened, gated, db, 'z1_porch');
     expect(allowed.monsters).not.toBeNull();
     expect(allowed.state.counters.encounter_cooldown).toBe(ENCOUNTER_COOLDOWN);
   });
 
   it('evaluates encounter.when with the shared group scope without room floor', async () => {
     const db = await content();
-    const gated: RoomEncounterDef = { chancePercent: 100, when: [{ groupHasItem: 'lighter' }] };
+    const gated: RoomEncounterDef = { chancePercent: 100, when: [{ groupHasItem: 'thermal_lamp' }] };
 
     const state = createNewGame(db, 1);
-    const carried = step(state, gated, db, 'hall');
+    const carried = step(state, gated, db, 'z1_porch');
     expect(carried.monsters).not.toBeNull();
 
-    const dropped = dropItem(state, 'lev', 'lighter');
+    const dropped = dropItem(state, 'gleb', 'thermal_lamp');
     if (!dropped.ok) throw new Error('drop');
-    const withFloor = step(dropped.state, gated, db, 'hall');
+    const withFloor = step(dropped.state, gated, db, 'z1_porch');
     expect(withFloor.monsters).toBeNull();
     expect(withFloor.state.rngState).toBe(dropped.state.rngState);
 
     const without = {
       ...createNewGame(db, 1),
       floorItems: {},
-      heroes: createNewGame(db, 1).heroes.map((hero) => (hero.id === 'lev' ? { ...hero, uniqueItem: null } : hero)),
+      heroes: createNewGame(db, 1).heroes.map((hero) => (hero.id === 'gleb' ? { ...hero, uniqueItem: null } : hero)),
     };
-    const missing = step(without, gated, db, 'hall');
+    const missing = step(without, gated, db, 'z1_porch');
     expect(missing.monsters).toBeNull();
     expect(missing.state.rngState).toBe(without.rngState);
 
-    const fromBag = step({ ...without, storyBag: ['lighter'] }, gated, db, 'hall');
+    const fromBag = step({ ...without, storyBag: ['thermal_lamp'] }, gated, db, 'z1_porch');
     expect(fromBag.monsters).not.toBeNull();
   });
 
   it('picks a weighted random encounter for the room from encounters.json deterministically', async () => {
     const db = await content();
     const encounter: RoomEncounterDef = { chancePercent: 100 };
-    const pool = db.encounters.filter((entry) => entry.kind === 'random' && entry.rooms.includes('hall'));
+    const pool = db.encounters.filter((entry) => entry.kind === 'random' && entry.rooms.includes('z1_porch'));
     const ids = new Set(pool.map((entry) => entry.id));
     expect(ids.size).toBeGreaterThan(1);
 
-    const a = step(createNewGame(db, 123), encounter, db, 'hall');
-    const b = step(createNewGame(db, 123), encounter, db, 'hall');
+    const a = step(createNewGame(db, 123), encounter, db, 'z1_porch');
+    const b = step(createNewGame(db, 123), encounter, db, 'z1_porch');
     expect(a.monsters).toEqual(b.monsters);
     expect(a.state.rngState).toBe(b.state.rngState);
     expect(a.monsters).not.toBeNull();
@@ -130,19 +130,19 @@ describe('EncounterSystem', () => {
     const counts = new Map<string, number>();
     const seeds = 900;
     for (let seed = 1; seed <= seeds; seed += 1) {
-      const rolled = step(createNewGame(db, seed), encounter, db, 'hall');
+      const rolled = step(createNewGame(db, seed), encounter, db, 'z1_porch');
       const key = signature(rolled.monsters ?? []);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     expect([...counts.values()].reduce((sum, value) => sum + value, 0)).toBe(seeds);
-    // Hall weights are 3 / 3 / 2 / 1: the 1-weight pair must be rarest.
-    const soot = counts.get('soot') ?? 0;
-    const draft = counts.get('draft') ?? 0;
-    const shard = counts.get('shard') ?? 0;
-    const pair = counts.get('draft+soot') ?? 0;
-    expect(soot).toBeGreaterThan(pair * 2);
-    expect(draft).toBeGreaterThan(pair * 2);
-    expect(shard).toBeGreaterThan(pair);
+    // Porch weights are 3 / 3 / 2 / 1: the 1-weight pair must be rarest.
+    const shadow = counts.get('wet_shadow') ?? 0;
+    const rat = counts.get('mold_rat') ?? 0;
+    const doll = counts.get('rag_doll') ?? 0;
+    const pair = counts.get('mold_rat+wet_shadow') ?? 0;
+    expect(shadow).toBeGreaterThan(pair * 2);
+    expect(rat).toBeGreaterThan(pair * 2);
+    expect(doll).toBeGreaterThan(pair);
     expect(pair).toBeGreaterThan(0);
   });
 
@@ -151,22 +151,22 @@ describe('EncounterSystem', () => {
     const encounter: RoomEncounterDef = { chancePercent: 100 };
     const hallMonsters = new Set(
       db.encounters
-        .filter((entry) => entry.kind === 'random' && entry.rooms.includes('hall'))
+        .filter((entry) => entry.kind === 'random' && entry.rooms.includes('z1_porch'))
         .flatMap((entry) => entry.enemies.map((enemy) => enemy.monsterId)),
     );
     for (let seed = 1; seed <= 50; seed += 1) {
-      const rolled = step(createNewGame(db, seed), encounter, db, 'hall');
+      const rolled = step(createNewGame(db, seed), encounter, db, 'z1_porch');
       for (const monsterId of rolled.monsters ?? []) expect(hallMonsters.has(monsterId)).toBe(true);
     }
 
-    const atelier = step(createNewGame(db, 1), encounter, db, 'atelier');
-    expect(atelier.monsters).toBeNull();
-    expect(encounterCooldown(atelier.state)).toBe(0);
+    const dining = step(createNewGame(db, 1), encounter, db, 'z3_dining');
+    expect(dining.monsters).toBeNull();
+    expect(encounterCooldown(dining.state)).toBe(0);
   });
 
   it('maps weighted rolls exactly from the Rng sequence', async () => {
     const db = await content();
-    const pool = db.encounters.filter((entry) => entry.kind === 'random' && entry.rooms.includes('hall'));
+    const pool = db.encounters.filter((entry) => entry.kind === 'random' && entry.rooms.includes('z1_porch'));
     const total = pool.reduce((sum, entry) => sum + (entry.weight ?? 1), 0);
     const expectedId = (probe: Rng): string | undefined => {
       let roll = probe.int(1, total);
@@ -183,7 +183,7 @@ describe('EncounterSystem', () => {
       const rollProbe = new Rng(seed);
       rollProbe.nextU32(); // the 100% room chance roll
       const expectedRolled = expectedId(rollProbe);
-      const rolled = rollEncounter(createNewGame(db, seed), { chancePercent: 100 }, db.encounters, new Rng(seed), 'hall');
+      const rolled = rollEncounter(createNewGame(db, seed), { chancePercent: 100 }, db.encounters, new Rng(seed), 'z1_porch');
       const expectedDef = pool.find((entry) => entry.id === expectedRolled);
       expect(rolled.monsters).toEqual(
         expectedDef ? expectedDef.enemies.flatMap((enemy) => Array(enemy.count).fill(enemy.monsterId)) : null,
@@ -210,7 +210,7 @@ describe('EncounterSystem', () => {
       encounter,
       db.encounters,
       Rng.fromState(base.rngState),
-      'hall',
+      'z1_porch',
       VIRTUAL_STEP_MS - 100,
     );
     expect(partial.steps).toBe(0);
@@ -223,7 +223,7 @@ describe('EncounterSystem', () => {
       encounter,
       db.encounters,
       Rng.fromState(partial.state.rngState),
-      'hall',
+      'z1_porch',
       100,
       partial.accumulatorMs,
     );
@@ -237,7 +237,7 @@ describe('EncounterSystem', () => {
       encounter,
       db.encounters,
       Rng.fromState(base.rngState),
-      'hall',
+      'z1_porch',
       VIRTUAL_STEP_MS,
     );
     expect(cooling.steps).toBe(1);
@@ -245,7 +245,7 @@ describe('EncounterSystem', () => {
     expect(cooling.state.counters.encounter_cooldown).toBe(0);
     expect(cooling.state.rngState).toBe(base.rngState);
 
-    const ticked = virtualSteps(cooling.state, { chancePercent: 0 }, db.encounters, Rng.fromState(base.rngState), 'hall', VIRTUAL_STEP_MS * 2);
+    const ticked = virtualSteps(cooling.state, { chancePercent: 0 }, db.encounters, Rng.fromState(base.rngState), 'z1_porch', VIRTUAL_STEP_MS * 2);
     expect(ticked.steps).toBe(2);
     expect(ticked.monsters).toBeNull();
     expect(ticked.state.rngState).toBe(base.rngState);

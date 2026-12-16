@@ -44,7 +44,7 @@ function legacySnapshot(db: ContentDB, seed: number): Record<string, unknown> {
     schemaVersion: 1,
     charges: { medkit: 2 },
     stepsSinceEncounter: 5,
-    floorItems: [{ itemId: 'lighter', roomId: 'hall', x: 3, y: 4 }],
+    floorItems: [{ itemId: 'thermal_lamp', roomId: 'z1_porch', x: 3, y: 4 }],
   };
   delete legacy.storyBag;
   delete legacy.counters;
@@ -88,7 +88,7 @@ describe('SaveSystem', () => {
 
     expect(next.schemaVersion).toBe(SCHEMA_VERSION);
     expect(next.schemaVersion).toBe(2);
-    expect(next.floorItems).toEqual({ hall: [{ itemId: 'lighter', x: 3, y: 4 }] });
+    expect(next.floorItems).toEqual({ z1_porch: [{ itemId: 'thermal_lamp', x: 3, y: 4 }] });
     expect(next.storyBag).toEqual([]);
     expect(next.counters).toEqual({ truth_count: 0, encounter_cooldown: 0 });
     expect(next.timers).toEqual([]);
@@ -143,17 +143,17 @@ describe('SaveSystem', () => {
     const context = saveContextFor(db);
     const legacy = {
       ...legacySnapshot(db, 3),
-      floorItems: { hall: ['medkit', { itemId: 'lighter', x: 1, y: 2 }] },
+      floorItems: { z1_porch: ['medkit', { itemId: 'thermal_lamp', x: 1, y: 2 }] },
     };
 
     const next = migrate(legacy, context);
 
-    const tile = context.roomEntry?.hall ?? entryTilePriority(db.spawns.hall);
-    expect(context.roomEntry?.hall).toEqual(tile);
+    const tile = context.roomEntry?.z1_porch ?? entryTilePriority(db.spawns.z1_porch);
+    expect(context.roomEntry?.z1_porch).toEqual(tile);
     expect(next.floorItems).toEqual({
-      hall: [
+      z1_porch: [
         { itemId: 'medkit', x: tile.x, y: tile.y },
-        { itemId: 'lighter', x: 1, y: 2 },
+        { itemId: 'thermal_lamp', x: 1, y: 2 },
       ],
     });
   });
@@ -166,12 +166,12 @@ describe('SaveSystem', () => {
       ...legacySnapshot(db, 6),
       activeGroupId: 'missing',
       heroes: base.heroes.map((hero) => {
-        if (hero.id === 'lev') return { ...hero, alive: false, hp: 0 };
-        if (hero.id === 'mira') return { ...hero, groupId: '' };
+        if (hero.id === 'gleb') return { ...hero, alive: false, hp: 0 };
+        if (hero.id === 'mark') return { ...hero, groupId: '' };
         return hero;
       }),
       groups: base.groups.map((group) =>
-        group.id === 'g2' ? { ...group, members: group.members.filter((id) => id !== 'mira') } : group,
+        group.id === 'group_b' ? { ...group, members: group.members.filter((id) => id !== 'mark') } : group,
       ),
     };
 
@@ -179,12 +179,12 @@ describe('SaveSystem', () => {
 
     expect(next.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
     expect(next.activeGroupId).toBe('group_a');
-    const lev = next.heroes.find((hero) => hero.id === 'lev');
-    expect(lev?.groupId).toBe('');
+    const fallen = next.heroes.find((hero) => hero.id === 'gleb');
+    expect(fallen?.groupId).toBe('');
     for (const group of next.groups) {
       expect(group.members.length).toBeGreaterThan(0);
       expect(group.members.length).toBeLessThanOrEqual(3);
-      expect(group.members).not.toContain('lev');
+      expect(group.members).not.toContain('gleb');
       for (const member of group.members) {
         expect(next.heroes.find((hero) => hero.id === member)?.groupId).toBe(group.id);
       }
@@ -201,9 +201,9 @@ describe('SaveSystem', () => {
     const threeGroups = {
       ...base,
       groups: [
-        { ...base.groups[0]!, id: 'g1', members: ['lev'] },
-        { ...base.groups[0]!, id: 'g2', members: ['asya', 'nina'] },
-        { ...base.groups[0]!, id: 'g3', members: ['gleb', 'mira'] },
+        { ...base.groups[0]!, id: 'g1', members: ['gleb'] },
+        { ...base.groups[0]!, id: 'g2', members: ['lera', 'sonya'] },
+        { ...base.groups[0]!, id: 'g3', members: ['timur', 'mark'] },
       ],
     };
 
@@ -211,14 +211,18 @@ describe('SaveSystem', () => {
     expect(() => migrate(threeGroups, context)).toThrow(SAVE_REJECTED_MESSAGE);
   });
 
-  it('rejects the old vertical slice when its heroes are not in current content', async () => {
+  it('rejects saves whose heroes are not in current content', async () => {
     const db = await content();
-    const oldSlice = createNewGame(db, 5);
+    const baseState = createNewGame(db, 5);
+    const foreign = {
+      ...baseState,
+      heroes: baseState.heroes.map((hero, index) => (index === 0 ? { ...hero, id: 'legacy_hero' } : hero)),
+    };
 
     let caught: unknown;
     let failed = false;
     try {
-      migrate(oldSlice, { knownHeroIds: PROTOTYPE_HERO_IDS });
+      migrate(foreign, { knownHeroIds: PROTOTYPE_HERO_IDS });
     } catch (error) {
       caught = error;
       failed = true;
@@ -292,7 +296,7 @@ describe('SaveSystem', () => {
     expect(store.slots[0]?.savedAt).toBe(slot1.savedAt);
     expect(store.slots[0]?.state.schemaVersion).toBe(2);
     expect(store.slots[0]?.state.seed).toBe(11);
-    expect(store.slots[0]?.state.floorItems).toEqual({ hall: [{ itemId: 'lighter', x: 3, y: 4 }] });
+    expect(store.slots[0]?.state.floorItems).toEqual({ z1_porch: [{ itemId: 'thermal_lamp', x: 3, y: 4 }] });
     expect(store.slots[0]?.state.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
     expect(store.slots[1]).toBeNull();
     expect(store.slots[2]?.state.seed).toBe(33);
@@ -388,7 +392,7 @@ describe('SaveSystem', () => {
     const db = await content();
     const storage = memory();
     const legacyText = JSON.stringify({
-      slots: [{ savedAt: '2025-01-01T00:00:00.000Z', label: 'Old slice', state: legacySnapshot(db, 7) }],
+      slots: [{ savedAt: '2025-01-01T00:00:00.000Z', label: 'Old slice', state: incompatibleLegacySnapshot(db, 7) }],
       autosave: null,
     });
     storage.setItem(LEGACY_SAVE_KEY, legacyText);
@@ -504,22 +508,22 @@ describe('SaveSystem', () => {
     expect(tile).toBeDefined();
 
     const byRoom = migrate(
-      { ...legacySnapshot(db, 3), floorItems: { [roomId]: [{ itemId: 'lighter' }] } },
+      { ...legacySnapshot(db, 3), floorItems: { [roomId]: [{ itemId: 'thermal_lamp' }] } },
       context,
     );
-    expect(byRoom.floorItems[roomId]).toEqual([{ itemId: 'lighter', x: tile?.x, y: tile?.y }]);
+    expect(byRoom.floorItems[roomId]).toEqual([{ itemId: 'thermal_lamp', x: tile?.x, y: tile?.y }]);
 
     const flat = migrate(
-      { ...legacySnapshot(db, 3), floorItems: [{ itemId: 'lighter' }] },
+      { ...legacySnapshot(db, 3), floorItems: [{ itemId: 'thermal_lamp' }] },
       context,
     );
-    expect(flat.floorItems[roomId]).toEqual([{ itemId: 'lighter', x: tile?.x, y: tile?.y }]);
+    expect(flat.floorItems[roomId]).toEqual([{ itemId: 'thermal_lamp', x: tile?.x, y: tile?.y }]);
   });
 
   it('rejects flat legacy floor objects without a roomId when there is no active room', async () => {
     const db = await content();
     const context = saveContextFor(db);
-    const legacy = { ...legacySnapshot(db, 3), groups: [], floorItems: [{ itemId: 'lighter', x: 1, y: 2 }] };
+    const legacy = { ...legacySnapshot(db, 3), groups: [], floorItems: [{ itemId: 'thermal_lamp', x: 1, y: 2 }] };
     let caught: unknown;
     let failed = false;
     try {
@@ -542,7 +546,11 @@ describe('SaveSystem', () => {
     expect(() => loadSlot(storage, 0, context)).toThrow(SAVE_REJECTED_MESSAGE);
 
     const second = memory();
-    const oldState = createNewGame(db, 8);
+    const baseState = createNewGame(db, 8);
+    const oldState = {
+      ...baseState,
+      heroes: baseState.heroes.map((hero, index) => (index === 0 ? { ...hero, id: 'legacy_hero' } : hero)),
+    };
     second.setItem(
       SAVE_SLOT_KEYS[1],
       JSON.stringify({ savedAt: '2025-01-01T00:00:00.000Z', label: 'Old', state: oldState }),

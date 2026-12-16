@@ -32,11 +32,41 @@ export interface OrientationInput {
   drain(): string[];
 }
 
+export interface OrientationDocLike {
+  body: {
+    classList: { toggle(name: string, force?: boolean): unknown };
+    dataset: Record<string, string | undefined>;
+  };
+}
+
+export interface OrientationWindowLike {
+  innerWidth: number;
+  innerHeight: number;
+  matchMedia?: (query: string) => { matches: boolean };
+  addEventListener(type: string, handler: () => void): void;
+  removeEventListener(type: string, handler: () => void): void;
+}
+
+export interface OrientationObserver {
+  observe(target: unknown, options?: unknown): void;
+  disconnect(): void;
+}
+
+export interface OrientationOptions {
+  observerFactory?: (onChange: () => void) => OrientationObserver | null;
+}
+
+function defaultObserverFactory(onChange: () => void): OrientationObserver | null {
+  if (typeof MutationObserver === 'undefined') return null;
+  return new MutationObserver(() => onChange());
+}
+
 export function mountOrientation(
   game: OrientationGame,
   input: OrientationInput,
-  doc: Document = document,
-  win: Window = window,
+  doc: OrientationDocLike = document,
+  win: OrientationWindowLike = window,
+  options: OrientationOptions = {},
 ): () => void {
   let sleeping = false;
   const apply = (): void => {
@@ -60,7 +90,8 @@ export function mountOrientation(
   const onResize = (): void => apply();
   win.addEventListener('resize', onResize);
   win.addEventListener('orientationchange', onResize);
-  const observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => apply()) : null;
+  const factory = options.observerFactory ?? defaultObserverFactory;
+  const observer = factory(() => apply());
   observer?.observe(doc.body, { attributes: true, attributeFilter: ['data-mode'] });
   apply();
   return () => {

@@ -1,4 +1,6 @@
+import type { GameState } from '../core/schemas';
 import type { SaveBlob, SaveTarget } from '../systems/SaveSystem';
+import { formatPlayTime } from './views';
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -19,10 +21,22 @@ export function saveDownloadName(target: SaveTarget, now = new Date()): string {
   return `lastfresco-save-${slot}-${stamp}.json`;
 }
 
-/** One-line slot summary: local date/time plus the stored human label. */
-export function slotSummary(blob: SaveBlob): string {
+/** Living member ids of the saved active group (fallback to the first group). */
+export function activeLineupIds(state: GameState): string[] {
+  const group = state.groups.find((entry) => entry.id === state.activeGroupId) ?? state.groups[0];
+  if (!group) return [];
+  return group.members.filter((id) => state.heroes.find((hero) => hero.id === id)?.alive !== false);
+}
+
+/**
+ * Slot card summary per 03 §4.1: local date/time, game time in mm:ss and the
+ * active group composition. `heroName` resolves canonical hero names.
+ */
+export function slotSummary(blob: SaveBlob, heroName: (id: string) => string = (id) => id): string {
   const when = formatSavedAt(blob.savedAt);
-  return [when, blob.label].filter((part) => part.length > 0).join(' · ');
+  const playTime = formatPlayTime(blob.state.playTimeSec ?? 0);
+  const lineup = activeLineupIds(blob.state).map(heroName).filter((name) => name.length > 0);
+  return [when, playTime, lineup.join(', ')].filter((part) => part.length > 0).join(' · ');
 }
 
 /** Browser-only helper: triggers a JSON file download. */

@@ -1,35 +1,17 @@
 import Phaser from 'phaser';
-import {
-  deleteSaveSlot,
-  emptyStore,
-  exportSaveText,
-  importSaveText,
-  loadAutosave,
-  loadSlot,
-  readStore,
-  SaveError,
-  saveContextFor,
-  saveErrorMessage,
-  type SaveSlot,
-  type SaveStore,
-  type SaveTarget,
-} from '../systems/SaveSystem';
+import type { GameState } from '../core/schemas';
 import { activeGroup } from '../core/state';
 import { ambienceForRoom } from '../ui/audio';
 import { audioOf, contentOf, i18nOf, inputOf } from '../ui/registry';
 import { Session } from '../core/Session';
 import { t } from '../core/i18n';
-import { downloadJsonFile, pickJsonFile, saveDownloadName, slotSummary } from '../ui/saveFiles';
+import { saveContextFor } from '../systems/SaveSystem';
+import { downloadJsonFile, pickJsonFile } from '../ui/saveFiles';
+import { TitleController, type TitleRow } from '../ui/titleController';
+import { titleLayout, TITLE_PANEL } from '../ui/titleLayout';
 import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { debugFlag, querySeed } from './shot';
-
-type Page = 'root' | 'load' | 'slot' | 'controls' | 'confirmNew' | 'confirmDelete' | 'importSlot';
-
-interface Row {
-  label: string;
-  run: () => void;
-}
 
 const CONTROL_KEYS = [
   'controls.move',
@@ -47,23 +29,31 @@ const CONTROL_KEYS = [
 export class TitleScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private backdrop: Phaser.Tilemaps.Tilemap | null = null;
-  private page: Page = 'root';
-  private cursor = 0;
-  private note = '';
-  private storeNote = '';
-  private target: SaveTarget | null = null;
+  private ctrl: TitleController | null = null;
 
   constructor() {
     super('Title');
   }
 
   create(): void {
-    this.page = 'root';
-    this.cursor = 0;
-    this.note = '';
-    this.storeNote = '';
-    this.target = null;
     this.cameras.main.setBackgroundColor('#0e1116');
+    this.ctrl = new TitleController({
+      storage: localStorage,
+      context: saveContextFor(contentOf(this)),
+      text: (key, vars) => this.text(key, vars),
+      heroName: (id) => {
+        const def = contentOf(this).heroes.find((entry) => entry.id === id);
+        return def ? t(i18nOf(this), def.nameKey) : id;
+      },
+      onNewGame: () => this.begin(null),
+      onLoadState: (state) => this.begin(state),
+      onSettings: () => this.scene.start('Settings', { returnTo: 'Title' }),
+      download: downloadJsonFile,
+      pickFile: pickJsonFile,
+      onChanged: () => {
+        if (this.scene.isActive()) this.redraw();
+      },
+    });
     const off = () => {
       this.backdrop?.destroy();
       this.backdrop = null;
@@ -79,80 +69,27 @@ export class TitleScene extends Phaser.Scene {
     for (const code of input.drain()) this.onKey(code);
   }
 
+  private get controller(): TitleController {
+    if (!this.ctrl) throw new Error('TitleController is not initialized');
+    return this.ctrl;
+  }
+
   private text(key: string, vars?: Record<string, string | number>): string {
     return t(i18nOf(this), key, vars);
   }
 
   private onKey(code: string): void {
     audioOf(this).unlock();
-    const rows = this.rows();
+    const page = this.controller.page;
     const dir = menuDir(code);
-    if (dir === 'up' || dir === 'down') {
-      if (rows.length > 0) {
-        this.cursor = dir === 'up' ? (this.cursor - 1 + rows.length) % rows.length : (this.cursor + 1) % rows.length;
-      }
-      audioOf(this).play('sfx_ui_move');
-    } else if (isCancel(code) && this.page !== 'root') {
-      this.goBack();
-      audioOf(this).play('sfx_ui_deny');
-    } else if (isConfirm(code) || code === 'KeyE') {
-      audioOf(this).play('sfx_ui_confirm');
-      rows[this.cursor]?.run();
-    }
+    if (dir === 'up' || dir === 'down') audioOf(this).play('sfx_ui_move');
+    else if (isCancel(code) && page !== 'root') audioOf(this).play('sfx_ui_deny');
+    else if (isConfirm(code) || code === 'KeyE') audioOf(this).play('sfx_ui_confirm');
+    this.controller.handleKey(code);
     if (this.scene.isActive()) this.redraw();
   }
 
-  private goBack(): void {
-    this.note = '';
-    if (this.page === 'slot') {
-      this.page = 'load';
-    } else if (this.page === 'confirmDelete') {
-      this.page = 'slot';
-    } else if (this.page === 'load' || this.page === 'importSlot' || this.page === 'confirmNew') {
-      this.page = this.page === 'importSlot' ? 'load' : 'root';
-    } else {
-      this.page = 'root';
-    }
-    this.cursor = 0;
-  }
-
-  private store(): SaveStore {
-    const context = saveContextFor(contentOf(this));
-    this.storeNote = '';
-    try {
-      const store = readStore(localStorage, context);
-      if (store.errors[0]) this.storeNote = saveErrorMessage(store.errors[0]);
-      return store;
-    } catch (error) {
-      this.storeNote = saveErrorMessage(error);
-      return emptyStore();
-    }
-  }
-
-  private blobOf(store: SaveStore, target: SaveTarget) {
-    return target === 'auto' ? store.autosave : store.slots[target];
-  }
-
-  private slotLabel(store: SaveStore, target: SaveTarget): string {
-    const name = target === 'auto' ? this.text('menu.autosave') : this.text('menu.slot', { n: target + 1 });
-    const blob = this.blobOf(store, target);
-    if (!blob) return `${name}: ${this.text('menu.slot_empty')}`;
-    const summary = slotSummary(blob);
-    return summary ? `${name}: ${summary}` : name;
-  }
-
-  private openSlot(store: SaveStore, target: SaveTarget): void {
-    if (!this.blobOf(store, target)) {
-      this.note = this.text('menu.empty');
-      return;
-    }
-    this.target = target;
-    this.page = 'slot';
-    this.cursor = 0;
-    this.note = '';
-  }
-
-  private begin(loaded: ReturnType<typeof loadAutosave>): void {
+  private begin(loaded: GameState | null): void {
     const prev = this.registry.get('session') as Session | null;
     prev?.destroy();
     const session = new Session(this.game, contentOf(this), i18nOf(this), audioOf(this), inputOf(this));
@@ -170,159 +107,35 @@ export class TitleScene extends Phaser.Scene {
     this.scene.start('Explore');
   }
 
-  private loadTarget(target: SaveTarget): void {
-    try {
-      const context = saveContextFor(contentOf(this));
-      const state = target === 'auto' ? loadAutosave(localStorage, context) : loadSlot(localStorage, target, context);
-      if (!state) this.note = this.text('menu.empty');
-      else this.begin(state);
-    } catch (error) {
-      this.note = saveErrorMessage(error);
-    }
-  }
-
-  private exportTarget(target: SaveTarget): void {
-    try {
-      const text = exportSaveText(localStorage, target);
-      if (!text) {
-        this.note = this.text('menu.empty');
-        return;
-      }
-      const name = saveDownloadName(target);
-      downloadJsonFile(name, text);
-      this.note = `${this.text('menu.export')}: ${name}`;
-    } catch (error) {
-      this.note = saveErrorMessage(error);
-    }
-  }
-
-  private importErrorMessage(error: unknown): string {
-    const code = error instanceof SaveError ? error.code : '';
-    if (code === 'save.import.version') return this.text('menu.error_import_version');
-    if (code === 'save.import.write') return this.text('menu.error_import_write');
-    return this.text('menu.error_import_format');
-  }
-
-  private async importInto(slot: SaveSlot): Promise<void> {
-    const raw = await pickJsonFile();
-    if (raw === null) return;
-    try {
-      importSaveText(raw, slot, localStorage, saveContextFor(contentOf(this)));
-      this.page = 'load';
-      this.cursor = slot;
-      this.note = this.text('ui.saved');
-    } catch (error) {
-      this.page = 'load';
-      this.cursor = slot;
-      this.note = this.importErrorMessage(error);
-    }
-    if (this.scene.isActive()) this.redraw();
-  }
-
-  private rows(): Row[] {
-    if (this.page === 'controls') {
-      return [{ label: this.text('controls.close'), run: () => { this.page = 'root'; this.cursor = 0; } }];
-    }
-    if (this.page === 'confirmNew') {
-      return [
-        { label: this.text('menu.confirm'), run: () => this.begin(null) },
-        { label: this.text('menu.cancel'), run: () => { this.page = 'root'; this.cursor = 0; } },
-      ];
-    }
-    if (this.page === 'confirmDelete') {
-      return [
-        {
-          label: this.text('menu.confirm'),
-          run: () => {
-            try {
-              if (this.target !== null && this.target !== 'auto') deleteSaveSlot(localStorage, this.target);
-            } catch (error) {
-              this.note = saveErrorMessage(error);
-            }
-            this.page = 'load';
-            this.cursor = 0;
-          },
-        },
-        { label: this.text('menu.cancel'), run: () => { this.page = 'slot'; this.cursor = 0; } },
-      ];
-    }
-    if (this.page === 'importSlot') {
-      const slots: Row[] = ([0, 1, 2] as SaveSlot[]).map((slot) => ({
-        label: this.text('menu.slot', { n: slot + 1 }),
-        run: () => void this.importInto(slot),
-      }));
-      slots.push({ label: this.text('menu.back'), run: () => { this.page = 'root'; this.cursor = 0; } });
-      return slots;
-    }
-    if (this.page === 'slot') {
-      const store = this.store();
-      const target = this.target;
-      if (target === null) {
-        this.page = 'load';
-        return this.rows();
-      }
-      const blob = this.blobOf(store, target);
-      const rows: Row[] = [];
-      if (blob) {
-        rows.push({ label: this.text('menu.load'), run: () => this.loadTarget(target) });
-      }
-      if (blob && target !== 'auto') {
-        rows.push({ label: this.text('menu.delete'), run: () => { this.page = 'confirmDelete'; this.cursor = 0; } });
-      }
-      if (blob) {
-        rows.push({ label: this.text('menu.export'), run: () => this.exportTarget(target) });
-      }
-      if (target !== 'auto') {
-        rows.push({ label: this.text('menu.import'), run: () => { this.page = 'importSlot'; this.cursor = 0; } });
-      }
-      rows.push({ label: this.text('menu.back'), run: () => { this.page = 'load'; this.cursor = 0; } });
-      return rows;
-    }
-    if (this.page === 'load') {
-      const store = this.store();
-      const rows: Row[] = ([0, 1, 2] as SaveSlot[]).map((slot) => ({
-        label: this.slotLabel(store, slot),
-        run: () => this.openSlot(store, slot),
-      }));
-      rows.push({
-        label: this.slotLabel(store, 'auto'),
-        run: () => this.openSlot(store, 'auto'),
-      });
-      rows.push({ label: this.text('menu.import'), run: () => { this.page = 'importSlot'; this.cursor = 0; } });
-      rows.push({ label: this.text('menu.back'), run: () => { this.page = 'root'; this.cursor = 0; } });
-      return rows;
-    }
-    this.storeNote = '';
-    const store = this.store();
-    const hasAuto = store.autosave !== null;
-    const hasAny = hasAuto || store.slots.some((blob) => blob !== null);
-    const rootRows: Row[] = [
-      {
-        label: this.text('menu.new'),
-        run: () => {
-          if (hasAny) {
-            this.page = 'confirmNew';
-            this.cursor = 0;
-          } else this.begin(null);
-        },
-      },
-    ];
-    if (hasAuto) {
-      rootRows.push({ label: this.text('menu.continue'), run: () => this.loadTarget('auto') });
-    }
-    if (hasAny) {
-      rootRows.push({ label: this.text('menu.load'), run: () => { this.page = 'load'; this.cursor = 0; this.note = ''; } });
-    }
-    rootRows.push({
-      label: this.text('menu.import'),
-      run: () => { this.page = 'importSlot'; this.cursor = 0; this.note = ''; },
+  private footer(tree: ReturnType<typeof i18nOf>): Phaser.GameObjects.Text {
+    const storage = this.draw.text(SCREEN_W / 2, 0, t(tree, 'menu.storage_note'), {
+      size: 8,
+      color: MUTED,
+      align: 'center',
+      width: 280,
     });
-    rootRows.push({
-      label: this.text('menu.settings'),
-      run: () => this.scene.start('Settings', { returnTo: 'Title' }),
+    storage.setOrigin(0.5, 0);
+    return storage;
+  }
+
+  private drawVersion(tree: ReturnType<typeof i18nOf>): void {
+    const version = this.draw.text(SCREEN_W - 8, SCREEN_H - 12, t(tree, 'game.version'), { size: 8, color: MUTED });
+    version.setOrigin(1, 0);
+  }
+
+  private drawRow(row: TitleRow, index: number, cursor: number, x: number, y: number, w: number, h: number, size: number): void {
+    const text = this.draw.text(x + w / 2, y, row.label, {
+      size,
+      color: index === cursor ? GOLD : INK,
+      align: 'center',
+      width: w - 8,
     });
-    rootRows.push({ label: this.text('menu.controls'), run: () => { this.page = 'controls'; this.cursor = 0; } });
-    return rootRows;
+    text.setOrigin(0.5, 0);
+    this.draw.zone(x, y - 1, w, h, () => {
+      this.controller.cursor = index;
+      void row.run();
+      if (this.scene.isActive()) this.redraw();
+    });
   }
 
   private redraw(): void {
@@ -343,95 +156,85 @@ export class TitleScene extends Phaser.Scene {
     const veil = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, 0x0e1116, 0.66);
     this.draw.add(veil);
     const g = this.draw.gfx();
-    panel(g, 84, 18, 312, SCREEN_H - 36, 0x1c232b, 0.92);
+    panel(g, TITLE_PANEL.x, TITLE_PANEL.y, TITLE_PANEL.w, TITLE_PANEL.h, 0x1c232b, 0.92);
     const title = this.draw.text(SCREEN_W / 2, 28, t(tree, 'game.title'), { size: 22, color: GOLD, align: 'center' });
     title.setOrigin(0.5, 0);
     const sub = this.draw.text(SCREEN_W / 2, 58, t(tree, 'game.subtitle'), { size: 10, color: MUTED, align: 'center', width: 280 });
     sub.setOrigin(0.5, 0);
 
-    if (this.page === 'controls') {
-      this.draw.text(104, 84, t(tree, 'controls.title'), { size: 12, color: GOLD });
+    const controller = this.controller;
+    if (controller.page === 'controls') {
+      this.draw.text(104, 80, t(tree, 'controls.title'), { size: 12, color: GOLD });
       CONTROL_KEYS.forEach((key, index) => {
-        this.draw.text(104, 104 + index * 12, t(tree, key), { size: 8, color: INK, width: 280 });
+        this.draw.text(104, 94 + index * 11, t(tree, key), { size: 8, color: INK, width: 280 });
       });
-      this.drawHint(tree);
+      const rows = controller.rows();
+      if (controller.cursor >= rows.length) controller.cursor = 0;
+      const closeRow = rows[0];
+      if (closeRow) this.drawRow(closeRow, 0, controller.cursor, 96, 206, 288, 16, 9);
+      const footer = this.footer(tree);
+      footer.setY(246 - footer.height);
+      this.drawVersion(tree);
       return;
     }
 
-    if (this.page === 'confirmNew') {
-      this.draw.text(SCREEN_W / 2, 86, this.text('menu.confirm_new'), {
-        size: 9,
-        color: INK,
+    const rows = controller.rows();
+    if (controller.cursor >= rows.length) controller.cursor = 0;
+
+    let introNode: Phaser.GameObjects.Text | null = null;
+    const makeIntro = (value: string, size: number, color: string): Phaser.GameObjects.Text => {
+      const node = this.draw.text(SCREEN_W / 2, 0, value, {
+        size,
+        color,
         align: 'center',
         width: 272,
-      }).setOrigin(0.5, 0);
-    } else if (this.page === 'confirmDelete') {
-      this.draw.text(SCREEN_W / 2, 96, this.text('menu.confirm_delete'), {
-        size: 10,
-        color: INK,
-        align: 'center',
-        width: 272,
-      }).setOrigin(0.5, 0);
-    } else if (this.page === 'slot' && this.target !== null) {
-      const store = this.store();
-      this.draw.text(SCREEN_W / 2, 82, this.slotLabel(store, this.target), {
-        size: 9,
-        color: GOLD,
-        align: 'center',
-        width: 272,
-      }).setOrigin(0.5, 0);
-    } else if (this.page === 'importSlot') {
-      this.draw.text(SCREEN_W / 2, 82, this.text('menu.import'), { size: 10, color: GOLD }).setOrigin(0.5, 0);
+      });
+      node.setOrigin(0.5, 0);
+      return node;
+    };
+    if (controller.page === 'confirmNew') {
+      introNode = makeIntro(controller.text('menu.confirm_new'), 9, INK);
+    } else if (controller.page === 'confirmDelete') {
+      introNode = makeIntro(controller.text('menu.confirm_delete'), 10, INK);
+    } else if (controller.page === 'confirmLoad') {
+      const target = controller.pendingLoad ?? controller.target;
+      const store = controller.store();
+      const label = target !== null ? controller.slotLabel(store, target) : '';
+      introNode = makeIntro(`${controller.text('menu.confirm_load')}\n${label}`, 9, INK);
+    } else if (controller.page === 'slot' && controller.target !== null) {
+      const store = controller.store();
+      introNode = makeIntro(controller.slotLabel(store, controller.target), 9, GOLD);
+    } else if (controller.page === 'importSlot') {
+      introNode = makeIntro(controller.text('menu.import'), 10, GOLD);
     }
 
-    const rows = this.rows();
-    if (this.cursor >= rows.length) this.cursor = 0;
-    const compact = rows.length > 5;
-    const step = compact ? 19 : 22;
-    const startY = this.page === 'confirmNew' || this.page === 'slot' || this.page === 'importSlot' || this.page === 'confirmDelete'
-      ? 150
-      : this.page === 'load'
-        ? 84
-        : compact
-          ? 86
-          : 96;
-    rows.forEach((row, index) => {
-      const y = startY + index * step;
-      const text = this.draw.text(SCREEN_W / 2, y, row.label, {
-        size: compact ? 9 : 11,
-        color: index === this.cursor ? GOLD : INK,
-        align: 'center',
-        width: 280,
-      });
-      text.setOrigin(0.5, 0);
-      this.draw.zone(100, y, 280, 18, () => {
-        this.cursor = index;
-        row.run();
-        if (this.scene.isActive()) this.redraw();
-      });
-    });
-    const noteText = this.note || this.storeNote;
+    const footer = this.footer(tree);
+    const noteText = controller.note || controller.storeNote;
+    let noteNode: Phaser.GameObjects.Text | null = null;
     if (noteText) {
-      const note = this.draw.text(SCREEN_W / 2, 224, noteText, {
+      noteNode = this.draw.text(SCREEN_W / 2, 0, noteText, {
         size: 8,
         color: MUTED,
         align: 'center',
         width: 280,
       });
-      note.setOrigin(0.5, 0);
+      noteNode.setOrigin(0.5, 0);
     }
-    this.drawHint(tree);
-  }
 
-  private drawHint(tree: ReturnType<typeof i18nOf>): void {
-    const storage = this.draw.text(SCREEN_W / 2, 240, t(tree, 'menu.storage_note'), {
-      size: 8,
-      color: MUTED,
-      align: 'center',
-      width: 420,
+    const layout = titleLayout({
+      introHeight: introNode?.height ?? 0,
+      rowCount: rows.length,
+      noteHeight: noteNode?.height ?? 0,
+      footerHeight: footer.height,
     });
-    storage.setOrigin(0.5, 0);
-    const version = this.draw.text(SCREEN_W - 8, SCREEN_H - 12, t(tree, 'game.version'), { size: 8, color: MUTED });
-    version.setOrigin(1, 0);
+    if (introNode) introNode.setY(layout.introY);
+    if (noteNode && layout.noteY !== null) noteNode.setY(layout.noteY);
+    footer.setY(layout.footerY);
+
+    rows.forEach((row, index) => {
+      const y = layout.rowsTop + index * layout.rowStep;
+      this.drawRow(row, index, controller.cursor, 96, y, 288, layout.rowHeight, layout.rowSize);
+    });
+    this.drawVersion(tree);
   }
 }

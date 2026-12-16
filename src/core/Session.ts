@@ -615,17 +615,19 @@ export class Session {
     }
   }
 
-  private async enterCurrent(): Promise<void> {
+  private async enterCurrent(depth = 0): Promise<void> {
     const group = activeGroup(this.state);
     if (!group) return;
     this.bus.emit('explore:room', { roomId: group.roomId });
     const room = this.content.rooms.find((entry) => entry.id === group.roomId);
-    if (room?.onEnter) await this.runEventId(room.onEnter);
+    if (room?.onEnter) await this.runEventId(room.onEnter, depth);
   }
 
-  private async runEventId(id: string): Promise<void> {
+  private async runEventId(id: string, depth = 0): Promise<void> {
     const group = activeGroup(this.state);
     if (!group || this.ended) return;
+    const beforeGroupId = group.id;
+    const beforeRoom = group.roomId;
     const next = await runEvent(this.state, eventById(this.content, id), {
       groupId: group.id,
       content: this.content,
@@ -635,6 +637,12 @@ export class Session {
       hooks: this.partyHooks(),
     }, this.io());
     this.adopt(next);
+    if (this.ended || depth >= 16) return;
+    const after = activeGroup(this.state);
+    // `teleport` starts the target room's onEnter event after the current event ends.
+    if (after && after.id === beforeGroupId && after.roomId !== beforeRoom) {
+      await this.enterCurrent(depth + 1);
+    }
   }
 
   private io(): EventIO {
@@ -698,6 +706,19 @@ export class Session {
       return id ? this.heroName(id) : '';
     }
     if (speaker === 'ghost') return this.text('monster.walled.name');
+    if (speaker.startsWith('monster:')) {
+      const id = speaker.slice('monster:'.length);
+      const monster = this.content.monsters.find((entry) => entry.id === id);
+      return monster ? this.text(monster.nameKey) : id;
+    }
+    if (speaker.startsWith('npc:')) {
+      const key = speaker.slice('npc:'.length);
+      for (const candidate of [`npc.${key}.name`, `npc.${key}`, key]) {
+        const translated = this.text(candidate);
+        if (translated !== candidate) return translated;
+      }
+      return key;
+    }
     return this.heroName(speaker);
   }
 

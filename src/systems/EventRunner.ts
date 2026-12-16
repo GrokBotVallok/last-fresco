@@ -1,7 +1,8 @@
 import type { ContentDB } from '../core/ContentLoader';
+import { isTileBlocked } from '../core/roomRuntime';
 import { Rng } from '../core/Rng';
-import type { Action, EventDef, GameState } from '../core/schemas';
-import { activeGroup, groupMembers, heroById, mapHero } from '../core/state';
+import type { Action, EventDef, GameState, HeroState } from '../core/schemas';
+import { groupMembers, heroById, mapGroup, mapHero } from '../core/state';
 import { conditionsOk } from './Conditions';
 import { expandEncounter } from './EncounterSystem';
 import { clearFlag, setFlag } from './FlagSystem';
@@ -14,7 +15,6 @@ import {
   pickupFloorAction,
   removeOne,
 } from './InventorySystem';
-import { transitionTo } from './MovementSystem';
 import { killHero, type PartyHooks } from './PartySystem';
 
 export type BattleOutcome = 'victory' | 'flee' | 'retreat' | 'groupWipe';
@@ -81,13 +81,106 @@ function hasSecondLivingGroupInRoom(state: GameState, groupId: string): boolean 
   );
 }
 
+/** `say` with a dead hero id is skipped (PLAN §2.6). */
+function isDeadSpeaker(state: GameState, ctx: EventCtx, speaker: string): boolean {
+  if (!ctx.content.heroes.some((hero) => hero.id === speaker)) return false;
+  const hero = state.heroes.find((entry) => entry.id === speaker);
+  return !hero || !hero.alive;
+}
+
+function groupWiped(state: GameState, groupId: string): boolean {
+  return !state.groups.some((entry) => entry.id === groupId);
+}
+
+function nearestFreeTile(
+  state: GameState,
+  ctx: EventCtx,
+  roomId: string,
+  origin: { x: number; y: number },
+  taken: Set<string>,
+): { x: number; y: number } {
+  const runtime = ctx.content.runtime.find((entry) => entry.id === roomId);
+  if (!runtime) return origin;
+  const seen = new Set<string>([`${origin.x},${origin.y}`]);
+  const queue: { x: number; y: number }[] = [origin];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (!cur) break;
+    const key = `${cur.x},${cur.y}`;
+    const blocked = isTileBlocked(runtime, state.flags, cur.x, cur.y);
+    if (!blocked && !taken.has(key)) return cur;
+    if (blocked && (cur.x !== origin.x || cur.y !== origin.y)) continue;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      const nextKey = `${nx},${ny}`;
+      if (seen.has(nextKey)) continue;
+      if (nx < 0 || ny < 0 || nx >= runtime.width || ny >= runtime.height) continue;
+      seen.add(nextKey);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return origin;
+}
+
+function applyTeleport(
+  state: GameState,
+  ctx: EventCtx,
+  spec: { room: string; spawn: string; groups?: 'active' | 'all'; otherSpawn?: string },
+): GameState {
+  const spawn = ctx.content.spawns[spec.room]?.[spec.spawn];
+  if (!spawn) throw new Error(`spawn:${spec.room}:${spec.spawn}`);
+  const activeId = state.activeGroupId;
+  if (!state.groups.some((entry) => entry.id === activeId)) return state;
+  let next = mapGroup(state, activeId, (entry) => ({
+    ...entry,
+    roomId: spec.room,
+    x: spawn.x,
+    y: spawn.y,
+  }));
+  if (spec.groups === 'all') {
+    const otherOrigin = spec.otherSpawn
+      ? ctx.content.spawns[spec.room]?.[spec.otherSpawn]
+      : spawn;
+    if (!otherOrigin) throw new Error(`spawn:${spec.room}:${spec.otherSpawn}`);
+    const taken = new Set<string>([`${spawn.x},${spawn.y}`]);
+    for (const group of state.groups) {
+      if (group.id === activeId) continue;
+      if (!group.members.some((id) => heroById(next, id).alive)) continue;
+      const pos = nearestFreeTile(next, ctx, spec.room, otherOrigin, taken);
+      taken.add(`${pos.x},${pos.y}`);
+      next = mapGroup(next, group.id, (entry) => ({
+        ...entry,
+        roomId: spec.room,
+        x: pos.x,
+        y: pos.y,
+      }));
+    }
+  }
+  if (!next.roomsVisited.includes(spec.room)) {
+    next = { ...next, roomsVisited: [...next.roomsVisited, spec.room] };
+  }
+  return next;
+}
+
 async function applyDamage(state: GameState, ctx: EventCtx, target: string, amount: number): Promise<GameState> {
   const members = groupMembers(state, ctx.groupId).filter((hero) => hero.alive);
-  const first = members[0];
-  if (!first) return state;
-  let hero = first;
-  if (target === 'randomMember') hero = members[ctx.rng.int(0, members.length - 1)] ?? hero;
-  else if (target !== 'leader' && target !== 'firstAlive') hero = members.find((entry) => entry.id === target) ?? hero;
+  if (members.length === 0) return state;
+  let hero: HeroState | null;
+  if (target === 'randomMember') {
+    hero = members[ctx.rng.int(0, members.length - 1)] ?? null;
+  } else if (target === 'leader' || target === 'firstAlive') {
+    hero = members[0] ?? null;
+  } else {
+    // Named hero target: a dead/absent hero is not silently replaced by the leader.
+    hero = members.find((entry) => entry.id === target) ?? null;
+  }
+  if (!hero) return state;
   const dealt = ctx.god ? 0 : amount;
   const hp = hero.hp - dealt;
   let next = mapHero(state, hero.id, (current) => ({ ...current, hp: Math.max(0, hp) }));
@@ -100,7 +193,9 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
   const conditionCtx = { groupId: ctx.groupId };
   for (const action of actions) {
     if ('say' in action) {
-      await io.say(action.say.speaker, action.say.text);
+      if (!isDeadSpeaker(current, ctx, action.say.speaker)) {
+        await io.say(action.say.speaker, action.say.text);
+      }
     } else if ('qte' in action) {
       const ok = await io.qte({ id: action.qte.id, keys: action.qte.keys, windowMs: action.qte.windowMs });
       if (ok && action.qte.onPass) current = await runActions(current, action.qte.onPass, ctx, io);
@@ -151,9 +246,9 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
           current = addFloorItem(current, roomId, action.giveItem.item, action.giveItem.x ?? group?.x ?? 0, action.giveItem.y ?? group?.y ?? 0);
         }
       } else {
+        // `to: 'slot'`: first living member with a free slot; otherwise nothing is given.
         const granted = grantItem(current, ctx.groupId, action.giveItem.item, ctx.signatureOf);
         if (granted.ok) current = granted.state;
-        else if (group) current = addFloorItem(current, group.roomId, action.giveItem.item, group.x, group.y);
       }
     } else if ('removeItem' in action) {
       const from = action.removeItem.from;
@@ -199,7 +294,7 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
     } else if ('openFresco' in action) {
       await io.openFresco(action.openFresco.id, action.openFresco.revealed);
     } else if ('teleport' in action) {
-      current = transitionTo(current, ctx.content, action.teleport.room, action.teleport.spawn);
+      current = applyTeleport(current, ctx, action.teleport);
     } else if ('startBattle' in action) {
       const encounter = ctx.content.encounters.find((entry) => entry.id === action.startBattle.encounter);
       if (!encounter) throw new Error(`encounter:${action.startBattle.encounter}`);
@@ -219,7 +314,9 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
       await io.autosave(current);
     } else if ('ending' in action) {
       current = syncRng(current, ctx.rng);
+      io.sync(current);
       await io.ending(current);
+      return current;
     } else if ('longAction' in action) {
       const spec: LongActionSpec = { ...action.longAction };
       if (
@@ -230,7 +327,10 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
         spec.durationMs = spec.fastDurationMs;
       }
       const raw = io.longAction ? await io.longAction(spec, current) : undefined;
-      if (raw && typeof raw === 'object' && 'state' in raw && raw.state) current = raw.state;
+      if (raw && typeof raw === 'object' && 'state' in raw && raw.state) {
+        current = raw.state;
+        ctx.rng = Rng.fromState(current.rngState);
+      }
       const outcome: LongActionOutcome =
         typeof raw === 'string' ? raw : raw && typeof raw === 'object' && 'result' in raw ? raw.result : 'done';
       if (outcome !== 'done') {
@@ -252,8 +352,8 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
     }
     current = syncRng(current, ctx.rng);
     io.sync(current);
-    if (!current.groups.some((entry) => entry.id === ctx.groupId)) return current;
-    if (!activeGroup(current) && current.groups.length === 0) return current;
+    // GroupWipe of the acting group stops the event immediately.
+    if (groupWiped(current, ctx.groupId)) return current;
   }
   return syncRng(current, ctx.rng);
 }

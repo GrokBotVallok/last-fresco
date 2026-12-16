@@ -229,6 +229,68 @@ describe('Session owns GameState', () => {
     }
   });
 
+  it('runs the target room onEnter after an event teleports the active group', async () => {
+    const db = await content();
+    const teleportEvent: ContentDB['events'][number] = {
+      id: 'ev_tp_test',
+      trigger: 'interact',
+      then: [{ teleport: { room: 'gallery', spawn: 'from_hall' } }],
+    };
+    const galleryEnter: ContentDB['events'][number] = {
+      id: 'ev_gallery_onenter',
+      trigger: 'enter',
+      then: [{ setFlag: 'gallery_entered' }],
+    };
+    const modified: ContentDB = {
+      ...db,
+      events: [
+        ...db.events.filter((entry) => entry.id !== 'ev_gallery_onenter' && entry.id !== 'ev_tp_test'),
+        teleportEvent,
+        galleryEnter,
+      ],
+      rooms: db.rooms.map((room) => {
+        if (room.id === 'gallery') return { ...room, onEnter: 'ev_gallery_onenter' };
+        if (room.id === 'hall') {
+          return {
+            ...room,
+            interactables: room.interactables.map((entry) =>
+              entry.object === 'save_hall' ? { ...entry, event: 'ev_tp_test' } : entry,
+            ),
+          };
+        }
+        return room;
+      }),
+    };
+    const { session } = await makeSession(modified);
+    try {
+      session.newGame(5);
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, intro_seen: true },
+        groups: session.state.groups.map((group) =>
+          group.id === 'group_a' ? { ...group, roomId: 'hall', x: 18, y: 13, dir: 'n' as const } : group,
+        ),
+      });
+      await session.interact();
+      expect(activeGroup(session.state)?.roomId).toBe('gallery');
+      expect(session.state.flags.gallery_entered).toBe(true);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('resolves monster: and npc: speaker names from i18n', async () => {
+    const { session } = await makeSession();
+    try {
+      const internals = session as unknown as { speakerName(speaker: string): string };
+      expect(internals.speakerName('monster:soot')).toBe(session.text('monster.soot.name'));
+      expect(internals.speakerName('npc:unknown_person')).toBe('unknown_person');
+      expect(internals.speakerName('narrator')).toBe('');
+    } finally {
+      session.destroy();
+    }
+  });
+
   it('passes the current Session mode to party operations and wires transferHero', async () => {
     const { session } = await makeSession();
     try {

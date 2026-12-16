@@ -313,4 +313,396 @@ describe('EventRunner v2 contracts', () => {
       expect.objectContaining({ groupId: 'group_b', previousGroupId: 'group_a' }),
     );
   });
+
+  it('evaluates top-level if/elseIf/else branches', async () => {
+    const db = await content();
+    const branched = EventSchema.parse({
+      id: 'ev_top_branch',
+      trigger: 'interact',
+      if: [{ flag: 'a' }],
+      then: [{ setFlag: 'branch_a' }],
+      elseIf: [{ if: [{ flag: 'b' }], then: [{ setFlag: 'branch_b' }] }],
+      else: [{ setFlag: 'branch_else' }],
+    });
+
+    const base = createNewGame(db, 1);
+    const withA: GameState = { ...base, flags: { a: true, b: true } };
+    const ranA = await runEvent(withA, branched, ctx(withA, db), makeIo());
+    expect(ranA.flags.branch_a).toBe(true);
+    expect(ranA.flags.branch_b).toBeUndefined();
+
+    const withB: GameState = { ...base, flags: { b: true } };
+    const ranB = await runEvent(withB, branched, ctx(withB, db), makeIo());
+    expect(ranB.flags.branch_b).toBe(true);
+    expect(ranB.flags.branch_a).toBeUndefined();
+
+    const ranElse = await runEvent(base, branched, ctx(base, db), makeIo());
+    expect(ranElse.flags.branch_else).toBe(true);
+  });
+
+  it('skips say actions whose hero speaker is dead', async () => {
+    const db = await content();
+    let state = createNewGame(db, 1);
+    state = killHero(state, 'asya');
+    const spoken: string[] = [];
+    const io = makeIo(true, {
+      say: async (_speaker, text) => {
+        spoken.push(text);
+      },
+    });
+    await runEvent(
+      state,
+      event('ev_say_dead', [
+        { say: { speaker: 'asya', text: 'dead.line' } },
+        { say: { speaker: 'lev', text: 'alive.line' } },
+        { say: { speaker: '$active', text: 'active.line' } },
+        { say: { speaker: 'narrator', text: 'narr.line' } },
+      ]),
+      ctx(state, db),
+      io,
+    );
+    expect(spoken).toEqual(['alive.line', 'active.line', 'narr.line']);
+  });
+
+  it('applies named damage without re-targeting and heals leader/all/named targets', async () => {
+    const db = await content();
+    let state = createNewGame(db, 1);
+    state = killHero(state, 'nina');
+    const levFull = heroById(state, 'lev').hp;
+    const asyaFull = heroById(state, 'asya').hp;
+    state = await runEvent(
+      state,
+      event('ev_damage_named', [
+        { damage: { target: 'nina', amount: 5 } },
+        { damage: { target: 'leader', amount: 20 } },
+        { damage: { target: 'asya', amount: 15 } },
+      ]),
+      ctx(state, db),
+      makeIo(),
+    );
+    expect(heroById(state, 'lev').hp).toBe(levFull - 20);
+    expect(heroById(state, 'asya').hp).toBe(asyaFull - 15);
+
+    state = await runEvent(
+      state,
+      event('ev_heal', [
+        { heal: { target: 'leader', amount: 10 } },
+        { heal: { target: 'asya', amount: 5 } },
+        { heal: { target: 'all', amount: 999 } },
+      ]),
+      ctx(state, db),
+      makeIo(),
+    );
+    expect(heroById(state, 'lev').hp).toBe(levFull);
+    expect(heroById(state, 'asya').hp).toBe(asyaFull);
+
+    let godState = createNewGame(db, 1);
+    const godLev = heroById(godState, 'lev').hp;
+    godState = await runEvent(
+      godState,
+      event('ev_god', [{ damage: { target: 'leader', amount: 999 } }]),
+      { ...ctx(godState, db), god: true },
+      makeIo(),
+    );
+    expect(heroById(godState, 'lev').hp).toBe(godLev);
+    expect(heroById(godState, 'lev').alive).toBe(true);
+  });
+
+  it('gives slot items to the first living member with a free slot and never drops them to the floor', async () => {
+    const db = await content();
+    let state = createNewGame(db, 1);
+    state = await runEvent(
+      state,
+      event('ev_give_slots', [
+        { giveItem: { item: 'bandage', to: 'slot' } },
+        { giveItem: { item: 'bandage', to: 'slot' } },
+      ]),
+      ctx(state, db),
+      makeIo(),
+    );
+    expect(heroById(state, 'lev').slots).toEqual(['bandage', 'bandage']);
+
+    const packed: GameState = {
+      ...state,
+      heroes: state.heroes.map((hero) =>
+        hero.groupId === 'group_a' ? { ...hero, slots: ['bandage', 'bandage'] } : hero,
+      ),
+    };
+    const beforeFloor = packed.floorItems;
+    const after = await runEvent(
+      packed,
+      event('ev_give_full', [{ giveItem: { item: 'medkit', to: 'slot' } }, { setFlag: 'after_give' }]),
+      ctx(packed, db),
+      makeIo(),
+    );
+    expect(after.flags.after_give).toBe(true);
+    expect(after.floorItems).toEqual(beforeFloor);
+    expect(heroById(after, 'lev').slots).toEqual(['bandage', 'bandage']);
+    expect(heroById(after, 'asya').slots).toEqual(['bandage', 'bandage']);
+  });
+
+  it('stops pickupFloor branch when a normal item cannot be picked up because slots are full', async () => {
+    const db = await content();
+    const base = createNewGame(db, 1);
+    const group = activeGroup(base);
+    if (!group) throw new Error('group');
+    const packed: GameState = {
+      ...base,
+      heroes: base.heroes.map((hero) =>
+        hero.groupId === 'group_a' ? { ...hero, slots: ['bandage', 'bandage'] } : hero,
+      ),
+      floorItems: { [group.roomId]: [{ itemId: 'medkit', x: group.x, y: group.y }] },
+    };
+    const after = await runEvent(
+      packed,
+      event('ev_pick_full', [
+        { pickupFloor: { x: group.x, y: group.y, item: 'medkit' } },
+        { setFlag: 'after_full' },
+      ]),
+      ctx(packed, db),
+      makeIo(),
+    );
+    expect(after.flags.after_full).toBeUndefined();
+    expect(after.floorItems[group.roomId]).toEqual([{ itemId: 'medkit', x: group.x, y: group.y }]);
+  });
+
+  it('teleports active-only and all groups with otherSpawn or nearest free tiles', async () => {
+    const db = await content();
+
+    let activeOnly = createNewGame(db, 1);
+    activeOnly = await runEvent(
+      activeOnly,
+      event('ev_tp_active', [{ teleport: { room: 'corridor', spawn: 'from_hall' } }]),
+      ctx(activeOnly, db),
+      makeIo(),
+    );
+    expect(activeOnly.groups.find((entry) => entry.id === 'group_a')).toMatchObject({
+      roomId: 'corridor',
+      x: 2,
+      y: 8,
+    });
+    expect(activeOnly.groups.find((entry) => entry.id === 'group_b')).toMatchObject({ roomId: 'hall' });
+    expect(activeOnly.roomsVisited).toContain('corridor');
+
+    let all = createNewGame(db, 1);
+    all = await runEvent(
+      all,
+      event('ev_tp_all', [
+        { teleport: { room: 'corridor', spawn: 'from_hall', groups: 'all', otherSpawn: 'from_study' } },
+      ]),
+      ctx(all, db),
+      makeIo(),
+    );
+    expect(all.groups.find((entry) => entry.id === 'group_a')).toMatchObject({
+      roomId: 'corridor',
+      x: 2,
+      y: 8,
+    });
+    expect(all.groups.find((entry) => entry.id === 'group_b')).toMatchObject({
+      roomId: 'corridor',
+      x: 12,
+      y: 2,
+    });
+
+    let near = createNewGame(db, 1);
+    near = await runEvent(
+      near,
+      event('ev_tp_near', [{ teleport: { room: 'corridor', spawn: 'from_hall', groups: 'all' } }]),
+      ctx(near, db),
+      makeIo(),
+    );
+    const a = near.groups.find((entry) => entry.id === 'group_a');
+    const b = near.groups.find((entry) => entry.id === 'group_b');
+    expect(a).toMatchObject({ roomId: 'corridor', x: 2, y: 8 });
+    expect(b?.roomId).toBe('corridor');
+    expect(b && a && b.x === a.x && b.y === a.y).toBe(false);
+  });
+
+  it('keeps returned longAction state and stops the branch on cancelled', async () => {
+    const db = await content();
+    const initial = createNewGame(db, 1);
+    let state = initial;
+    const io = makeIo(true, {
+      longAction: async (): Promise<{ result: LongActionOutcome; state: GameState }> => ({
+        result: 'cancelled',
+        state: { ...initial, rngState: 999 },
+      }),
+    });
+    state = await runEvent(
+      state,
+      event('ev_long_cancel', [
+        { longAction: { id: 'climb', durationMs: 100 } },
+        { setFlag: 'after_cancel' },
+      ]),
+      ctx(state, db),
+      io,
+    );
+    expect(state.flags.after_cancel).toBeUndefined();
+    expect(state.rngState).toBe(999);
+  });
+
+  it('continues after victory and stops the event on battle fled/groupWipe', async () => {
+    const db = await content();
+    const encounter = db.encounters[0];
+    if (!encounter) throw new Error('encounter');
+
+    let victory = createNewGame(db, 1);
+    victory = await runEvent(
+      victory,
+      event('ev_battle_v', [
+        { startBattle: { encounter: encounter.id } },
+        { setFlag: 'after_battle' },
+      ]),
+      ctx(victory, db),
+      makeIo(true, { startBattle: async (current) => ({ outcome: 'victory', state: current }) }),
+    );
+    expect(victory.flags.after_battle).toBe(true);
+
+    let fled = createNewGame(db, 1);
+    fled = await runEvent(
+      fled,
+      event('ev_battle_f', [
+        { startBattle: { encounter: encounter.id } },
+        { setFlag: 'after_fled' },
+      ]),
+      ctx(fled, db),
+      makeIo(true, { startBattle: async (current) => ({ outcome: 'flee', state: current }) }),
+    );
+    expect(fled.flags.after_fled).toBeUndefined();
+
+    let wiped = createNewGame(db, 1);
+    wiped = await runEvent(
+      wiped,
+      event('ev_battle_w', [
+        { startBattle: { encounter: encounter.id } },
+        { setFlag: 'after_wipe' },
+      ]),
+      ctx(wiped, db),
+      makeIo(true, {
+        startBattle: async (current) => {
+          const groups = current.groups.filter((entry) => entry.id !== 'group_a');
+          return { outcome: 'groupWipe', state: { ...current, groups, activeGroupId: groups[0]?.id ?? '' } };
+        },
+      }),
+    );
+    expect(wiped.flags.after_wipe).toBeUndefined();
+  });
+
+  it('stops the event when qte.onFail or a nested runEvent wipes the acting group', async () => {
+    const db = await content();
+    let base = createNewGame(db, 1);
+    base = killHero(base, 'asya');
+    base = killHero(base, 'nina');
+
+    const onGroupWipe = vi.fn();
+    const afterQte = await runEvent(
+      base,
+      event('ev_qte_wipe', [
+        {
+          qte: {
+            id: 'q',
+            keys: ['Space'],
+            windowMs: 100,
+            onFail: [{ damage: { target: 'leader', amount: 999 } }],
+          },
+        },
+        { setFlag: 'after_qte_wipe' },
+      ]),
+      { ...ctx(base, db), hooks: { onGroupWipe } },
+      makeIo(false),
+    );
+    expect(afterQte.groups.map((entry) => entry.id)).toEqual(['group_b']);
+    expect(afterQte.flags.after_qte_wipe).toBeUndefined();
+    expect(onGroupWipe).toHaveBeenCalled();
+
+    const nested = event('ev_nested_wipe', [
+      { damage: { target: 'leader', amount: 999 } },
+      { setFlag: 'nested_after' },
+    ]);
+    const extended: ContentDB = { ...db, events: [...db.events, nested] };
+    const outer = event('ev_outer_wipe', [
+      { runEvent: { event: 'ev_nested_wipe' } },
+      { setFlag: 'outer_after' },
+    ]);
+    const afterRunEvent = await runEvent(
+      base,
+      outer,
+      { ...ctx(base, extended), hooks: { onGroupWipe } },
+      makeIo(),
+    );
+    expect(afterRunEvent.flags.nested_after).toBeUndefined();
+    expect(afterRunEvent.flags.outer_after).toBeUndefined();
+  });
+
+  it('evaluates composite conditions, clears flags, dedupes notes and stops on ending', async () => {
+    const db = await content();
+    let state = createNewGame(db, 1);
+    state = killHero(state, 'nina');
+    const calls: string[] = [];
+    const io = makeIo(true, {
+      openNote: async (id) => {
+        calls.push(`note:${id}`);
+      },
+      openFresco: async (id, revealed) => {
+        calls.push(`fresco:${id}:${revealed}`);
+      },
+      autosave: async () => {
+        calls.push('autosave');
+      },
+      ending: async () => {
+        calls.push('ending');
+      },
+    });
+    state = {
+      ...state,
+      flags: { keep: true, drop: true },
+    };
+    state = await runEvent(
+      state,
+      event('ev_misc', [
+        {
+          if: {
+            if: [
+              { heroDead: 'nina' },
+              { not: { flag: 'x' } },
+              { anyOf: [{ flag: 'y' }, { heroAlive: 'lev' }] },
+              { allOf: [{ flagNot: 'z' }, { groupHasFreeSlot: true }] },
+            ],
+            then: [{ setFlag: 'cond_ok' }],
+          },
+        },
+        {
+          if: {
+            if: [{ hasItem: { item: 'lighter', scope: 'group' } }],
+            then: [{ setFlag: 'has_lighter' }],
+          },
+        },
+        { clearFlag: 'drop' },
+        { addNote: 'note_a' },
+        { addNote: 'note_a' },
+        { addNote: 'note_b' },
+        { openNote: 'note_a' },
+        { openFresco: { id: 'fresco_a', revealed: true } },
+        { autosave: true },
+      ]),
+      ctx(state, db),
+      io,
+    );
+    expect(state.flags.cond_ok).toBe(true);
+    expect(state.flags.has_lighter).toBe(true);
+    expect(state.flags.drop).not.toBe(true);
+    expect(state.flags.keep).toBe(true);
+    expect(state.notesFound).toEqual(['note_a', 'note_b']);
+    expect(calls).toEqual(['note:note_a', 'fresco:fresco_a:true', 'autosave']);
+
+    let endingState = createNewGame(db, 1);
+    endingState = await runEvent(
+      endingState,
+      event('ev_ending', [{ ending: true }, { setFlag: 'after_ending' }]),
+      ctx(endingState, db),
+      io,
+    );
+    expect(endingState.flags.after_ending).toBeUndefined();
+    expect(calls).toContain('ending');
+  });
 });

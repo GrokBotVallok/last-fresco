@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AUDIO_ALIASES, AUDIO_NAMES, AudioBus } from '../../src/ui/audio';
+import { AMBIENCE_BY_ZONE, AUDIO_NAMES, AudioBus, ambienceForRoom } from '../../src/ui/audio';
+import { ASSETS } from '../../src/systems/PrototypeSpec';
 
 class FakeSource {
   buffer: unknown = null;
@@ -66,7 +67,7 @@ afterEach(() => {
 });
 
 describe('AudioBus prototype set', () => {
-  it('declares amb_z1..z3 and sfx clips alongside retained clips', () => {
+  it('declares the canonical prototype set and matches PrototypeSpec.ASSETS', () => {
     for (const name of [
       'amb_z1',
       'amb_z2',
@@ -85,20 +86,40 @@ describe('AudioBus prototype set', () => {
     ]) {
       expect(AUDIO_NAMES).toContain(name);
     }
-    expect(AUDIO_ALIASES.hit).toBe('sfx_hit');
-    expect(AUDIO_ALIASES.heal).toBe('sfx_heal');
+    const assetAudio = ASSETS.filter((asset) => asset.startsWith('audio/')).map((asset) =>
+      asset.replace(/^audio\//, '').replace(/\.wav$/, ''),
+    );
+    expect([...AUDIO_NAMES].sort()).toEqual([...assetAudio].sort());
+    expect(AUDIO_NAMES).not.toContain('hit');
+    expect(AUDIO_NAMES).not.toContain('heal');
   });
 
-  it('loads available clips and tolerates files missing until W4', async () => {
+  it('maps prototype zones to ambience clips', () => {
+    expect(AMBIENCE_BY_ZONE).toMatchObject({
+      Z1: 'amb_z1',
+      Z2: 'amb_z2',
+      Z3: 'amb_z3',
+    });
+    expect(ambienceForRoom('z1_porch')).toBe('amb_z1');
+    expect(ambienceForRoom('z2_kitchen')).toBe('amb_z2');
+    expect(ambienceForRoom('z3_parlor')).toBe('amb_z3');
+    expect(ambienceForRoom('unknown_room')).toBe('amb_z1');
+    expect(ambienceForRoom(undefined)).toBe('amb_z1');
+  });
+
+  it('loads every canonical clip and reports missing files without failing', async () => {
     stubAudio(['amb_z1', 'sfx_camera', 'sfx_hit', 'explore']);
     const bus = new AudioBus();
     await bus.load('./');
     expect(bus.loaded()).toEqual(expect.arrayContaining(['amb_z1', 'sfx_camera', 'sfx_hit', 'explore']));
     expect(bus.loaded()).not.toContain('hit');
     expect(bus.has('amb_z1')).toBe(true);
-    expect(bus.has('hit')).toBe(true);
+    expect(bus.has('hit')).toBe(false);
+    expect(bus.has('heal')).toBe(false);
     expect(bus.has('amb_z2')).toBe(false);
-    expect(bus.missing()).toEqual(expect.arrayContaining(['amb_z2', 'sfx_death', 'heal']));
+    expect(bus.missing()).toEqual(expect.arrayContaining(['amb_z2', 'sfx_death']));
+    expect(bus.missing()).not.toContain('hit');
+    expect(bus.missing()).not.toContain('heal');
   });
 
   it('does not reject load when the network is unavailable', async () => {
@@ -110,13 +131,13 @@ describe('AudioBus prototype set', () => {
     expect(bus.loaded()).toEqual([]);
   });
 
-  it('resolves legacy heal to sfx_heal when looping and respects mute', async () => {
-    stubAudio(['sfx_heal', 'sfx_hit', 'explore']);
+  it('loops a canonical clip and respects mute', async () => {
+    stubAudio(['sfx_heal', 'sfx_hit', 'amb_z2']);
     const bus = new AudioBus();
     await bus.load('./');
     bus.unlock();
     expect(context()).toBeDefined();
-    bus.loopPlay('heal');
+    bus.loopPlay('sfx_heal');
     await vi.waitFor(() => expect(context()?.sources).toHaveLength(1));
     expect(context()?.sources[0]?.loop).toBe(true);
     expect(context()?.sources[0]?.started).toBe(1);

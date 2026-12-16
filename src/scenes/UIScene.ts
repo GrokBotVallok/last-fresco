@@ -76,6 +76,9 @@ export class UIScene extends Phaser.Scene {
   private onMenu(code: string): void {
     const session = sessionMaybe(this);
     if (!session) return;
+    const dir = menuDir(code);
+    if (dir) audioOf(this).play('sfx_ui_move');
+    else if (code === 'Escape') audioOf(this).play('sfx_ui_deny');
     if (session.mode === 'menu') this.menuInput(session, code);
     else if (session.mode === 'inventory') this.invInput(session, code);
     else if (session.mode === 'party') this.partyInput(session, code);

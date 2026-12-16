@@ -1,0 +1,38 @@
+{
+  "id": "z1_vestibule",
+  "width": 30,
+  "height": 14,
+  "floor": "wood",
+  "rows": [
+    "##############################",
+    "#....P.....##F###............#",
+    "#..o.......##.####......S....#",
+    "#............................D",
+    "#............................D",
+    "D............................#",
+    "D............................#",
+    "#............................#",
+    "#.....I.......o......N.......#",
+    "#............................#",
+    "#............................#",
+    "#............o...............#",
+    "#............................#",
+    "####D#########################"
+  ],
+  "objects": [
+    { "name": "entry", "type": "spawn", "x": 4, "y": 12 },
+    { "name": "entry_b", "type": "spawn", "x": 5, "y": 12 },
+    { "name": "from_cloakroom", "type": "spawn", "x": 1, "y": 5 },
+    { "name": "from_corridor", "type": "spawn", "x": 28, "y": 3 },
+    { "name": "door_cloak", "type": "exit", "x": 0, "y": 5 },
+    { "name": "door_cloak", "type": "exit", "x": 0, "y": 6 },
+    { "name": "door_corridor", "type": "exit", "x": 29, "y": 3 },
+    { "name": "door_corridor", "type": "exit", "x": 29, "y": 4 },
+    { "name": "front_door", "type": "interact", "x": 4, "y": 13 },
+    { "name": "plan_wall", "type": "interact", "x": 5, "y": 1 },
+    { "name": "fresco_01", "type": "interact", "x": 13, "y": 1 },
+    { "name": "save_z1", "type": "interact", "x": 24, "y": 2 },
+    { "name": "equipment_box", "type": "interact", "x": 6, "y": 8 },
+    { "name": "note_01", "type": "interact", "x": 21, "y": 8 }
+  ]
+}

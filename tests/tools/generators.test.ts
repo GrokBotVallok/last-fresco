@@ -174,6 +174,56 @@ describe('generator entry points', () => {
     ]);
   });
 
+  it('accepts a door exit in a wall and separated spawn areas when the source allows it', () => {
+    const source = {
+      id: 'z2_fixture',
+      width: 8,
+      height: 5,
+      rows: ['########', 'D..=...#', '#..=...#', '#..=...#', '########'],
+      objects: [
+        { name: 'west', type: 'spawn', x: 1, y: 1 },
+        { name: 'east', type: 'spawn', x: 6, y: 1 },
+        { name: 'door_w', type: 'exit', x: 0, y: 1 },
+      ],
+    };
+    const strictOut = tempDir('maps-strict');
+    const strictSrc = tempDir('maps-strict-src');
+    writeSource(strictSrc, source);
+    const strict = runTool('build-maps.mjs', ['--src', strictSrc, '--out', strictOut]);
+    expect(strict.status).not.toBe(0);
+    expect(strict.stderr).toContain('z2_fixture spawn east unreachable');
+
+    const out = tempDir('maps-split');
+    const src = tempDir('maps-split-src');
+    writeSource(src, { ...source, allowDisconnectedSpawns: true });
+    const result = runTool('build-maps.mjs', ['--src', src, '--out', out]);
+    expect(result.status, result.stderr).toBe(0);
+    const map = JSON.parse(readFileSync(path.join(out, 'maps/z2_fixture.tmj'), 'utf8'));
+    const walls = (map.layers as Array<{ name: string; data: number[] }>).find((layer) => layer.name === 'walls');
+    expect(walls?.data[1 * 8 + 0]).not.toBe(0);
+    const objects = map.layers[2].objects as Array<{ name: string }>;
+    expect(objects.map((obj) => obj.name)).toEqual(['west', 'east', 'door_w']);
+  });
+
+  it('rejects an interact object without any walkable approach cell', () => {
+    const out = tempDir('maps-no-approach');
+    const src = tempDir('maps-no-approach-src');
+    writeSource(src, {
+      id: 'no_approach',
+      width: 7,
+      height: 5,
+      rows: ['#######', '#.###.#', '#.###.#', '#.###.#', '#######'],
+      objects: [
+        { name: 'start', type: 'spawn', x: 1, y: 1 },
+        { name: 'lost_note', type: 'interact', x: 3, y: 2 },
+      ],
+    });
+    const result = runTool('build-maps.mjs', ['--src', src, '--out', out]);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('no_approach interact lost_note has no approach');
+    expect(listFiles(out)).toEqual([]);
+  });
+
   it('art/sound generator writes the same asset contract and no maps', () => {
     const out = tempDir('assets-out');
     const result = runTool('gen-assets.mjs', ['--out', out]);

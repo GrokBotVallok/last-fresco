@@ -916,7 +916,7 @@ function validatePrototype(content: ContentDB, opts: ValidateOptions, errors: st
     if (!hasText(content.i18n, `hint.${hint}`)) fail(`prototype: missing hint text hint.${hint}`);
   }
   for (const asset of Spec.ASSETS) {
-    if (!opts.fileExists(asset)) fail(`prototype: missing asset ${asset}`);
+    if (!opts.fileExists(asset)) fail(`missing asset ${asset}`);
   }
 
   errors.push(...validatePrototypeBfs(content));

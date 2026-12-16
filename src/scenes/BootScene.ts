@@ -1,12 +1,11 @@
 import Phaser from 'phaser';
 import { loadContent } from '../core/ContentLoader';
+import { MAP_IDS } from '../core/mapIds';
 import { validateContent } from '../systems/ContentValidate';
 import { audioOf } from '../ui/registry';
 import { bindDebug } from '../ui/debugPanel';
 import { labelTouch } from '../ui/touchControls';
 import { FONT } from '../ui/theme';
-
-const MAPS = ['z1_porch'];
 
 export class BootScene extends Phaser.Scene {
   private failed = '';
@@ -19,7 +18,7 @@ export class BootScene extends Phaser.Scene {
     const base = import.meta.env.BASE_URL;
     this.load.setBaseURL(base);
     this.load.image('mansion', 'tilesets/mansion.png');
-    for (const id of MAPS) this.load.tilemapTiledJSON(id, `maps/${id}.tmj`);
+    for (const id of MAP_IDS) this.load.tilemapTiledJSON(id, `maps/${id}.tmj`);
     this.load.spritesheet('heroes', 'art/sprites/heroes.png', { frameWidth: 16, frameHeight: 24 });
     this.load.spritesheet('portraits', 'art/portraits.png', { frameWidth: 32, frameHeight: 40 });
     this.load.spritesheet('icons', 'art/icons.png', { frameWidth: 16, frameHeight: 16 });

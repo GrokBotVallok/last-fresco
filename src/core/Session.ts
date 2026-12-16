@@ -259,6 +259,15 @@ export class Session {
     await this.occupy(async () => {
       const found = findInteract(this.state, this.content);
       if (!found) return;
+      if (found.floor) {
+        const group = activeGroup(this.state);
+        if (group) this.takeFloor(group.roomId, found.floor.x, found.floor.y);
+        return;
+      }
+      if (found.locked) {
+        this.toast(this.text('door.locked'));
+        return;
+      }
       if (found.exit) {
         this.adopt(transitionTo(this.state, this.content, found.exit.to, found.exit.spawn));
         await this.enterCurrent();

@@ -229,6 +229,49 @@ describe('Session owns GameState', () => {
     }
   });
 
+  it('picks up floor items on interaction and reports locked exits', async () => {
+    const db = await content();
+    const lockedDb: ContentDB = {
+      ...db,
+      rooms: db.rooms.map((room) =>
+        room.id === 'hall'
+          ? {
+              ...room,
+              exits: [
+                ...room.exits,
+                { object: 'party_b', to: 'corridor', spawn: 'from_hall', requires: { flag: 'locked_probe' } },
+              ],
+            }
+          : room,
+      ),
+    };
+    const { session } = await makeSession(lockedDb);
+    try {
+      session.newGame(5);
+      const group = activeGroup(session.state);
+      if (!group) throw new Error('group');
+      session.assume({
+        ...session.state,
+        floorItems: { [group.roomId]: [{ itemId: 'camera', x: group.x, y: group.y }] },
+      });
+      await session.interact();
+      expect(session.state.storyBag).toContain('camera');
+      expect(session.state.floorItems[group.roomId]).toBeUndefined();
+      expect(activeGroup(session.state)?.roomId).toBe(group.roomId);
+
+      session.assume({
+        ...session.state,
+        groups: session.state.groups.map((entry) =>
+          entry.id === group.id ? { ...entry, x: 14, y: 7, dir: 's' as const } : entry,
+        ),
+      });
+      await session.interact();
+      expect(session.toastText).toBe('Заперто.');
+    } finally {
+      session.destroy();
+    }
+  });
+
   it('passes the current Session mode to party operations and wires transferHero', async () => {
     const { session } = await makeSession();
     try {

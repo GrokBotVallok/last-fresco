@@ -43,10 +43,19 @@ export class DocumentScene extends Phaser.Scene {
         image.setOrigin(0, 0);
         image.setDisplaySize(192, 128);
       }
+    } else if (doc.kind === 'note' && note?.image) {
+      const key = this.textures.exists(doc.id) ? doc.id : note.image;
+      if (this.textures.exists(key)) {
+        const image = this.draw.image(20, 44, key);
+        image.setOrigin(0, 0);
+        image.setDisplaySize(140, 175);
+      }
     }
     const bodyKey = doc.kind === 'fresco' && doc.revealed && note?.revealedKey ? note.revealedKey : note?.bodyKey;
     const top = doc.kind === 'fresco' ? 180 : 44;
-    if (bodyKey) this.draw.text(20, top, session.text(bodyKey), { size: 13, color: INK, width: 276 });
+    const bodyX = doc.kind === 'note' ? 168 : 20;
+    const bodyWidth = doc.kind === 'note' ? 132 : 276;
+    if (bodyKey) this.draw.text(bodyX, top, session.text(bodyKey), { size: 13, color: INK, width: bodyWidth });
     this.draw.text(328, 16, session.text('ui.inventory'), { size: 14, color: GOLD });
     const group = activeGroup(session.state);
     let y = 42;

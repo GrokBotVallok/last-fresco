@@ -254,6 +254,45 @@ describe('generator entry points', () => {
     }
     expect(opaque).toBe(128 * 64);
   });
+
+  it('keeps monster sprites inside their canvas so nothing is clipped at the border', () => {
+    for (const id of ['wet_shadow', 'mold_rat', 'rag_doll', 'boss_butler']) {
+      const png = decodePng(readFileSync(path.join(repoRoot, `public/art/sprites/${id}.png`)));
+      const alphaAt = (x: number, y: number) => png.pixels[(y * png.width + x) * 4 + 3];
+      for (let x = 0; x < png.width; x += 1) {
+        expect(alphaAt(x, 0), `${id} top edge`).toBe(0);
+        expect(alphaAt(x, png.height - 1), `${id} bottom edge`).toBe(0);
+      }
+      for (let y = 0; y < png.height; y += 1) {
+        expect(alphaAt(0, y), `${id} left edge`).toBe(0);
+        expect(alphaAt(png.width - 1, y), `${id} right edge`).toBe(0);
+      }
+      let opaque = 0;
+      for (let i = 3; i < png.pixels.length; i += 4) if (png.pixels[i] > 0) opaque += 1;
+      expect(opaque, `${id} opaque pixels`).toBeGreaterThan(400);
+    }
+  });
+
+  it('uses only full #RRGGBB literals so rgba() never receives malformed colors', () => {
+    const source = readFileSync(path.join(repoRoot, 'tools/gen-assets.mjs'), 'utf8');
+    const literalColors = [...source.matchAll(/['"]#([0-9a-fA-F]+)['"]/g)];
+    const invalid = literalColors.filter((match) => match[1].length !== 6).map((match) => match[0]);
+    expect(invalid).toEqual([]);
+    const rgbaColors = [...source.matchAll(/rgba\('#([0-9a-fA-F]+)'/g)];
+    const badRgba = rgbaColors.filter((match) => match[1].length !== 6).map((match) => match[0]);
+    expect(badRgba).toEqual([]);
+  });
+
+  it('tears the note_01 notebook edge with real transparency', () => {
+    const png = decodePng(readFileSync(path.join(repoRoot, 'public/art/notes/note_01.png')));
+    let transparentEdge = 0;
+    for (let y = 0; y < png.height; y += 1) {
+      if (png.pixels[(y * png.width) * 4 + 3] === 0) transparentEdge += 1;
+    }
+    expect(transparentEdge).toBeGreaterThan(10);
+    // inner part of the sheet stays opaque
+    expect(png.pixels[(100 * png.width + 80) * 4 + 3]).toBe(255);
+  });
 });
 
 function decodePng(buf: Buffer): { width: number; height: number; pixels: Buffer } {

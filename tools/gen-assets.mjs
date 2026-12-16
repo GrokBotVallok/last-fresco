@@ -459,7 +459,7 @@ function person(img, ox, oy, pal, dir) {
       // ремень фотоаппарата через грудь и корпус камеры на боку
       for (let i = 0; i < 5; i += 1) put(5 + i, 10 + i, '#141414');
       box(8, 13, 3, 3, '#161616');
-      put(9, 14, '#9bb');
+      put(9, 14, '#99bbbb');
       if (dir === 'n') box(3, 12, 3, 3, '#3a2a24');
     }
     if (mark === 'kit') {
@@ -500,7 +500,7 @@ function person(img, ox, oy, pal, dir) {
     if (mark === 'camera') {
       for (let i = 0; i < 5; i += 1) p(6 - (i % 3), 10 + i, '#141414');
       b(8, 12, 3, 3, '#161616');
-      p(9, 13, '#9bb');
+      p(9, 13, '#99bbbb');
     }
     if (mark === 'kit') {
       b(8, 12, 4, 4, '#6a5a3a');
@@ -546,12 +546,12 @@ function portrait(img, ox, pal) {
   // shoulders and coat
   img.rect(ox + 4, 25, 24, 13, coat);
   img.rect(ox + 13, 25, 6, 13, shirt);
-  img.rect(ox + 7, 28, 3, 10, '#00000022');
-  img.rect(ox + 22, 28, 3, 10, '#00000022');
+  img.rect(ox + 7, 28, 3, 10, rgba('#000000', 0x22));
+  img.rect(ox + 22, 28, 3, 10, rgba('#000000', 0x22));
   // neck and head
   img.rect(ox + 13, 21, 6, 5, skin);
   img.rect(ox + 8, 8, 16, 15, skin);
-  img.rect(ox + 10, 23, 12, 1, '#00000033');
+  img.rect(ox + 10, 23, 12, 1, rgba('#000000', 0x33));
   // hair (per hero)
   if (pal.id === 'lera' || pal.id === 'sonya') {
     img.rect(ox + 6, 5, 20, 7, hair);
@@ -574,10 +574,10 @@ function portrait(img, ox, pal) {
   img.rect(ox + 19, 13, 2, 2, INK);
   img.px(ox + 11, 13, '#e8dcd0');
   img.px(ox + 19, 13, '#e8dcd0');
-  img.rect(ox + 15, 15, 2, 1, '#00000022');
+  img.rect(ox + 15, 15, 2, 1, rgba('#000000', 0x22));
   img.rect(ox + 13, 19, 6, 1, '#a85a52');
   if (pal.id === 'gleb') {
-    img.rect(ox + 11, 22, 10, 1, '#1a120e55');
+    img.rect(ox + 11, 22, 10, 1, rgba('#1a120e', 0x55));
     img.rect(ox + 14, 26, 4, 12, trim);
     img.px(ox + 15, 25, trim);
   }
@@ -610,7 +610,7 @@ function portrait(img, ox, pal) {
     img.rect(ox + 6, 4, 20, 2, '#5a6468');
     img.rect(ox + 8, 25, 16, 2, trim);
     img.rect(ox + 23, 32, 5, 6, '#161616');
-    img.rect(ox + 24, 33, 3, 2, '#9bb');
+    img.rect(ox + 24, 33, 3, 2, '#99bbbb');
     img.px(ox + 25, 37, '#e2b14a');
   }
   // frame
@@ -680,7 +680,7 @@ function drawIcons(root) {
   icon(4, (x, y) => {
     icons.rect(x + 4, y + 3, 8, 11, '#2a2a2e');
     icons.rect(x + 5, y + 4, 6, 4, '#3a3a40');
-    icons.rect(x + 5, y + 5, 4, 1, '#9bb');
+    icons.rect(x + 5, y + 5, 4, 1, '#99bbbb');
     icons.rect(x + 5, y + 9, 2, 2, '#c04a2a');
     icons.rect(x + 8, y + 9, 3, 1, '#8a9094');
     icons.rect(x + 8, y + 11, 3, 1, '#8a9094');
@@ -929,7 +929,7 @@ function drawRagDoll(img) {
   img.rect(22, 34, 8, 1, thread);
   img.rect(34, 38, 8, 1, thread);
   // straw/tow sticking out
-  for (const [x, y, dx, dy] of [[21, 10, -3, -2], [43, 8, 3, -3], [42, 22, 4, 1], [20, 26, -4, 2], [28, 2, -1, -2], [35, 3, 2, -2]]) {
+  for (const [x, y, dx, dy] of [[21, 10, -3, -2], [43, 9, 2, -2], [42, 22, 4, 1], [20, 26, -4, 2], [28, 4, -1, -1], [35, 5, 2, -1]]) {
     img.px(x, y, towLight);
     img.px(x + dx, y + dy, towLight);
     img.px(x + dx * 2, y + dy * 2, tow);
@@ -1037,18 +1037,9 @@ function drawMonsters(root) {
   drawRagDoll(doll);
   doll.save(path.join(root, 'art/sprites/rag_doll.png'));
 
-  const butlerArt = monsterCanvas(64);
-  drawBossButler(butlerArt);
   const butler = monsterCanvas(80);
-  // Centre the 64x64 butler art inside the 80x80 boss frame.
-  for (let y = 0; y < 64; y += 1) {
-    for (let x = 0; x < 64; x += 1) {
-      const i = (y * 64 + x) * 4;
-      const a = butlerArt.data[i + 3];
-      if (a === 0) continue;
-      butler.px(x + 8, y + 8, [butlerArt.data[i], butlerArt.data[i + 1], butlerArt.data[i + 2], a]);
-    }
-  }
+  // Drawn directly in the 80x80 boss frame; the figure occupies x 18..76, y 2..77.
+  drawBossButler(butler);
   butler.save(path.join(root, 'art/sprites/boss_butler.png'));
 }
 
@@ -1086,9 +1077,13 @@ function drawNotes(root) {
   paperSheet(n1, 0, 0, '#dcd6c4', 101);
   for (let y = 18; y < 190; y += 10) n1.rect(10, y, 140, 1, rgba('#7a8a9a', 90));
   for (let x = 14; x < 150; x += 10) n1.rect(x, 12, 1, 178, rgba('#7a8a9a', 80));
-  // ragged notebook edge
+  // ragged notebook edge (clears alpha along the torn edge)
   for (let y = 0; y < 200; y += 3) {
-    if (hash(1, y, 102) > 0.4) n1.px(1, y, rgba('#14100e', 0));
+    if (hash(1, y, 102) > 0.4) {
+      n1.clear(0, y);
+      n1.clear(1, y);
+      if (hash(2, y, 102) > 0.7) n1.clear(2, y);
+    }
   }
   // handwriting
   const ink1 = '#2a3a5a';

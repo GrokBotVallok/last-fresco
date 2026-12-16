@@ -68,6 +68,15 @@ export class Img {
     this.data[i + 3] = Math.round(outA * 255);
   }
 
+  clear(x, y) {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const i = (y * this.w + x) * 4;
+    this.data[i] = 0;
+    this.data[i + 1] = 0;
+    this.data[i + 2] = 0;
+    this.data[i + 3] = 0;
+  }
+
   rect(x, y, w, h, color) {
     for (let yy = 0; yy < h; yy += 1) for (let xx = 0; xx < w; xx += 1) this.px(x + xx, y + yy, color);
   }

@@ -3,7 +3,7 @@ import { DIR_VEC } from '../core/dir';
 import { isTileBlocked, type RoomRuntime } from '../core/roomRuntime';
 import { Rng } from '../core/Rng';
 import type { Dir, ExitDef, GameState, RoomDef } from '../core/schemas';
-import { activeGroup, mapGroup } from '../core/state';
+import { activeGroup, heroById, mapGroup } from '../core/state';
 import { rollEncounter } from './EncounterSystem';
 
 export interface MovePlan {
@@ -23,13 +23,99 @@ function runtimeOf(content: ContentDB, roomId: string): RoomRuntime {
   return runtime;
 }
 
+export interface TeleportSpec {
+  room: string;
+  spawn: string;
+  groups?: 'active' | 'all';
+  otherSpawn?: string;
+}
+
+function placeGroup(state: GameState, groupId: string, roomId: string, x: number, y: number): GameState {
+  if (!state.groups.some((group) => group.id === groupId)) return state;
+  let next = mapGroup(state, groupId, (current) => ({ ...current, roomId, x, y }));
+  if (!next.roomsVisited.includes(roomId)) next = { ...next, roomsVisited: [...next.roomsVisited, roomId] };
+  return next;
+}
+
+export function teleportGroup(
+  state: GameState,
+  content: ContentDB,
+  groupId: string,
+  roomId: string,
+  spawnName: string,
+): GameState {
+  const spawn = content.spawns[roomId]?.[spawnName];
+  if (!spawn) throw new Error(`spawn:${roomId}:${spawnName}`);
+  return placeGroup(state, groupId, roomId, spawn.x, spawn.y);
+}
+
 export function transitionTo(state: GameState, content: ContentDB, roomId: string, spawnName: string): GameState {
   const group = activeGroup(state);
   if (!group) return state;
-  const spawn = content.spawns[roomId]?.[spawnName];
-  if (!spawn) throw new Error(`spawn:${roomId}:${spawnName}`);
-  let next = mapGroup(state, group.id, (current) => ({ ...current, roomId, x: spawn.x, y: spawn.y }));
-  if (!next.roomsVisited.includes(roomId)) next = { ...next, roomsVisited: [...next.roomsVisited, roomId] };
+  return teleportGroup(state, content, group.id, roomId, spawnName);
+}
+
+function nearestFreeTile(
+  state: GameState,
+  content: ContentDB,
+  roomId: string,
+  origin: { x: number; y: number },
+  taken: Set<string>,
+): { x: number; y: number } | null {
+  const runtime = runtimeOf(content, roomId);
+  const seen = new Set<string>();
+  const queue: { x: number; y: number }[] = [origin];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (!cur) break;
+    const key = `${cur.x},${cur.y}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const blocked = isTileBlocked(runtime, state.flags, cur.x, cur.y);
+    if (!blocked && !taken.has(key)) return cur;
+    if (blocked && (cur.x !== origin.x || cur.y !== origin.y)) continue;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (nx < 0 || ny < 0 || nx >= runtime.width || ny >= runtime.height) continue;
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return null;
+}
+
+/**
+ * Moves the acting group (`groupId`, or the active group by default) to `spawn`.
+ * With `groups: 'all'` every other living group follows to `otherSpawn` (or the
+ * nearest free tile around it); occupied/blocked tiles are never reused.
+ */
+export function teleportGroups(
+  state: GameState,
+  content: ContentDB,
+  spec: TeleportSpec,
+  groupId = state.activeGroupId,
+): GameState {
+  if (!state.groups.some((group) => group.id === groupId)) return state;
+  const spawn = content.spawns[spec.room]?.[spec.spawn];
+  if (!spawn) throw new Error(`spawn:${spec.room}:${spec.spawn}`);
+  let next = teleportGroup(state, content, groupId, spec.room, spec.spawn);
+  if (spec.groups !== 'all') return next;
+  const otherOrigin = spec.otherSpawn ? content.spawns[spec.room]?.[spec.otherSpawn] : spawn;
+  if (!otherOrigin) throw new Error(`spawn:${spec.room}:${spec.otherSpawn}`);
+  const taken = new Set<string>([`${spawn.x},${spawn.y}`]);
+  for (const group of state.groups) {
+    if (group.id === groupId) continue;
+    if (!group.members.some((id) => heroById(next, id).alive)) continue;
+    const pos = nearestFreeTile(next, content, spec.room, otherOrigin, taken);
+    if (!pos) throw new Error(`teleport:no_free_tile:${spec.room}`);
+    taken.add(`${pos.x},${pos.y}`);
+    next = placeGroup(next, group.id, spec.room, pos.x, pos.y);
+  }
   return next;
 }
 

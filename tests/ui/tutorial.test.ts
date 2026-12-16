@@ -123,7 +123,7 @@ describe('tutorial hint catalog (03 §5)', () => {
     expect(pickHint(qte)?.id).toBe('ui_tut_qte');
 
     state.flags.front_door_sealed = true;
-    const sealed = ctxFor(db, state, { settings: { showHints: false }, mode: 'explore' });
+    const sealed = ctxFor(db, state, { settings: { showHints: false }, mode: 'explore', event: 'house_entered' });
     expect(pickHint(sealed)?.id).toBe('ui_tut_sealed');
   });
 

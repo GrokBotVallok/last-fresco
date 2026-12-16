@@ -19,6 +19,7 @@ import {
   type SettingsData,
 } from '../ui/settings';
 import {
+  hintById,
   markHintSeen as persistHintSeen,
   pickHint,
   resetHints as clearHintFlags,
@@ -39,7 +40,7 @@ import {
   type SayOptions,
 } from '../systems/EventRunner';
 import { createNewGame } from '../systems/GameFactory';
-import { dropItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
+import { dropItem, hasItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
 import {
   killHero,
@@ -169,7 +170,9 @@ export class Session {
   menuKey: ((code: string) => void) | null = null;
   longAction: LongActionRuntime | null = null;
   settings: SettingsData;
-  hint: { id: string; textKey: string; text: string } | null = null;
+  hint: { id: string; textKey: string; text: string; acked: boolean } | null = null;
+  /** Timestamp of the current dialogue line, used for the text-speed reveal. */
+  lineStartedAt = 0;
 
   private booted = false;
   private ended = false;
@@ -192,6 +195,7 @@ export class Session {
   private longActionCancel: (() => void) | null = null;
   private busyToastAt = 0;
   private hintEvent: string | null = null;
+  private lastHintAt: Record<string, number> = {};
 
   constructor(
     private game: GameLike,
@@ -267,6 +271,7 @@ export class Session {
     clearHintFlags();
     this.hint = null;
     this.hintEvent = null;
+    this.lastHintAt = {};
     this.recomputeHint();
     this.refresh();
   }
@@ -274,6 +279,16 @@ export class Session {
   markHintSeen(id: string): void {
     persistHintSeen(id);
     if (this.hint?.id === id) this.hint = null;
+  }
+
+  /** Marks the currently displayed hint as shown (called by the rendering scene). */
+  ackHint(id: string): void {
+    if (!this.hint || this.hint.id !== id || this.hint.acked) return;
+    this.hint.acked = true;
+    const now = Date.now();
+    this.lastHintAt[id] = now;
+    const def = hintById(id);
+    if (def?.oneShot) persistHintSeen(id);
   }
 
   /** Signals a discrete tutorial trigger and recomputes the active hint. */
@@ -284,17 +299,28 @@ export class Session {
   }
 
   /** Current tutorial hint (non-blocking advice strip), if any. */
-  peekHint(): { id: string; textKey: string; text: string } | null {
+  peekHint(): { id: string; textKey: string; text: string; acked: boolean } | null {
     return this.hint;
   }
 
   private recomputeHint(): void {
+    if (this.hint && !this.hint.acked) {
+      const def = hintById(this.hint.id);
+      if (def && def.modes.includes(this.mode)) {
+        // Keep a pending hint visible until the active scene actually renders it.
+        this.hintEvent = null;
+        return;
+      }
+    }
+    this.hint = null;
     const ctx: HintContext = {
       state: this.state,
       content: this.content,
       settings: { showHints: this.settings.showHints },
       mode: this.mode,
       event: this.hintEvent ?? undefined,
+      now: Date.now(),
+      lastShownAt: this.lastHintAt,
     };
     this.hintEvent = null;
     syncObsoleteHints(ctx);
@@ -303,8 +329,29 @@ export class Session {
       this.hint = null;
       return;
     }
-    this.hint = { id: pick.id, textKey: pick.textKey, text: this.text(pick.textKey) };
-    if (pick.oneShot) persistHintSeen(pick.id);
+    this.hint = { id: pick.id, textKey: pick.textKey, text: this.text(pick.textKey), acked: false };
+  }
+
+  /** Emits the appropriate tutorial trigger for an interacted event (03 §5). */
+  private signalInteractionHint(eventId: string): void {
+    const flags = this.state.flags;
+    if (eventId === 'ev_z1_corridor_door' && flags.read_note_01 !== true) {
+      this.signalHint('door_need_note');
+    } else if (
+      eventId === 'ev_z2_parlor_door' &&
+      flags.lock_parlor_open !== true &&
+      !hasItem(this.state, 'key_parlor', 'bag') &&
+      !hasItem(this.state, 'lockpicks', 'group') &&
+      !hasItem(this.state, 'lockpicks_spare', 'bag')
+    ) {
+      this.signalHint('parlor_door_locked');
+    } else if (eventId === 'ev_z2_beam') {
+      this.signalHint('beam_interact');
+    } else if (eventId === 'ev_fresco_02') {
+      this.signalHint('fresco_02_interact');
+    } else if (eventId === 'ev_box_equipment') {
+      this.signalHint('box_opened');
+    }
   }
 
   async bootRoom(): Promise<void> {
@@ -539,8 +586,17 @@ export class Session {
       const rng = Rng.fromState(this.state.rngState);
       const plan = planMove(this.state, this.content, dir, rng, { encounters: !this.noEncounters });
       this.adopt(plan.state);
-      if (plan.blocked || !plan.moved || this.ended) return;
+      if (plan.blocked || !plan.moved || this.ended) {
+        if (plan.blocked && activeGroup(this.state)?.roomId === 'z1_porch') this.signalHint('interact_far');
+        return;
+      }
       this.markHintSeen('ui_tut_move');
+      if (
+        activeGroup(this.state)?.roomId === 'z1_cloakroom' &&
+        this.state.flags.tutorial_shadow_done === true
+      ) {
+        this.signalHint('cooldown_step');
+      }
       for (const id of plan.picked) this.toast(this.text('item.picked', { name: this.itemName(id) }));
       if (plan.full) this.toast(this.text('item.full'));
       if (plan.exit) {
@@ -561,7 +617,10 @@ export class Session {
     if (this.busyDepth > 0 || this.mode !== 'explore' || this.ended) return;
     await this.occupy(async () => {
       const found = findInteract(this.state, this.content);
-      if (!found) return;
+      if (!found) {
+        if (activeGroup(this.state)?.roomId === 'z1_porch') this.signalHint('interact_far');
+        return;
+      }
       this.markHintSeen('ui_tut_interact_far');
       if (found.floor) {
         const group = activeGroup(this.state);
@@ -577,7 +636,10 @@ export class Session {
         await this.enterCurrent();
         return;
       }
-      if (found.eventId) await this.runEventId(found.eventId);
+      if (found.eventId) {
+        this.signalInteractionHint(found.eventId);
+        await this.runEventId(found.eventId);
+      }
     });
   }
 
@@ -1146,6 +1208,7 @@ export class Session {
       text: this.text(textKey),
       portraitId: this.speakerHeroId(speaker),
     };
+    this.lineStartedAt = Date.now();
     this.mode = 'dialog';
     this.refresh();
     this.clearSayTimer();
@@ -1210,6 +1273,7 @@ export class Session {
     const firstRead = doc.firstRead ?? this.state.flags[`read_${doc.id}`] !== true;
     this.doc = { ...doc, firstRead };
     this.mode = 'doc';
+    this.recomputeHint();
     this.refresh();
     if (this.game.scene.isActive('Document')) this.game.scene.stop('Document');
     this.game.scene.start('Document');
@@ -1260,6 +1324,9 @@ export class Session {
     this.syncAmbience(activeGroup(this.state)?.roomId ?? this.content.manifest.startRoom);
     this.markHintSeen('ui_tut_battle_basic');
     this.markHintSeen('ui_tut_battle_after_first');
+    this.markHintSeen('ui_tut_boss_no_kit');
+    this.markHintSeen('ui_tut_boss_seams');
+    if (result.outcome === 'victory') this.markHintSeen('ui_tut_flee');
     if (encounterId === 'enc_tutorial_shadow' && result.outcome === 'victory') {
       this.hintEvent = 'tutorial_battle_won';
     }
@@ -1302,6 +1369,7 @@ export class Session {
     const before = new Set(this.state.heroes.filter((hero) => hero.alive).map((hero) => hero.id));
     const beforeRoom = activeGroup(this.state)?.roomId;
     const beforeTruth = this.state.counters.truth_count ?? 0;
+    const beforeSealed = this.state.flags.front_door_sealed === true;
     this.state = next;
     const died = next.heroes.some((hero) => before.has(hero.id) && !hero.alive);
     const gainedTruth = (next.counters.truth_count ?? 0) > beforeTruth;
@@ -1324,6 +1392,7 @@ export class Session {
     const afterRoom = activeGroup(this.state)?.roomId;
     if (afterRoom && afterRoom !== beforeRoom) this.bus.emit('explore:room', { roomId: afterRoom });
     this.bus.emit('state:changed', undefined);
+    if (!beforeSealed && this.state.flags.front_door_sealed === true) this.hintEvent = 'house_entered';
     this.recomputeHint();
     this.refresh();
     if (!this.ended && this.state.groups.length === 0) this.goEnding();

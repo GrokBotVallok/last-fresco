@@ -159,6 +159,8 @@ export class PrototypeEndScene extends Phaser.Scene {
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
     panel(g, 14, 10, SCREEN_W - 28, SCREEN_H - 20, 0x1c232b, 0.98);
     if (!session) return;
+    const tutorialHint = session.peekHint();
+    if (tutorialHint?.id === 'ui_tut_ending_save') session.ackHint(tutorialHint.id);
     const title = this.draw.text(SCREEN_W / 2, 18, session.text('prototype_end.title'), { size: 16, color: GOLD });
     title.setOrigin(0.5, 0);
 

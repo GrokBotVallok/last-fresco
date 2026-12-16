@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
+import { hintById } from '../ui/tutorial';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import {
   groupActionState,
@@ -237,6 +238,11 @@ export class GroupScene extends Phaser.Scene {
     }
     if (model.cards.length === 2 && !model.sameRoom) {
       this.draw.text(238, 216, session.text('ui.different_rooms'), { size: 8, color: MUTED, width: SCREEN_W - 258 });
+    }
+    const hint = session.peekHint();
+    if (hint && hintById(hint.id)?.modes.includes('groups')) {
+      this.draw.text(238, 232, hint.text, { size: 8, color: GOLD, width: SCREEN_W - 258 });
+      session.ackHint(hint.id);
     }
     this.draw.text(SCREEN_W - 20, SCREEN_H - 20, session.text('ui.close_hint'), {
       size: 8,

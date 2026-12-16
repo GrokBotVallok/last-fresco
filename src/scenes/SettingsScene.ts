@@ -3,6 +3,7 @@ import type { Session } from '../core/Session';
 import { audioOf, i18nOf, inputOf, sessionMaybe } from '../ui/registry';
 import {
   applyAudioSettings,
+  formatSettingRow,
   loadSettings,
   nextTextSpeed,
   patchSettings,
@@ -213,22 +214,22 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private rowValue(row: RowKind, settings: SettingsData): string {
-    if (row.type === 'volume') return `${this.text(row.label)}: ${settings[row.key]}%`;
+    if (row.type === 'volume') return formatSettingRow(this.text(row.label), `${settings[row.key]}%`);
     if (row.type === 'speed') {
       const key = `settings.text_speed_${settings.textSpeed}`;
-      return `${this.text(row.label)}: ${this.text(key)}`;
+      return formatSettingRow(this.text(row.label), this.text(key));
     }
     if (row.type === 'toggle') {
       if (row.key === 'qteWindowPlus') {
         const value = settings.qteWindowPlus ? this.text('settings.qte_window_plus') : this.text('settings.off');
-        return `${this.text(row.label)}: ${value}`;
+        return formatSettingRow(this.text(row.label), value);
       }
       if (row.key === 'screenShake' && settings.reduceAnimations) {
-        return `${this.text(row.label)}: ${this.text('settings.disabled')}`;
+        return formatSettingRow(this.text(row.label), this.text('settings.disabled'));
       }
-      return `${this.text(row.label)}: ${this.text(settings[row.key] ? 'settings.on' : 'settings.off')}`;
+      return formatSettingRow(this.text(row.label), this.text(settings[row.key] ? 'settings.on' : 'settings.off'));
     }
-    if (row.type === 'static') return `${this.text(row.label)}: ${this.text(row.valueKey)}`;
+    if (row.type === 'static') return formatSettingRow(this.text(row.label), this.text(row.valueKey));
     return this.text(row.label);
   }
 

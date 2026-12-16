@@ -40,6 +40,8 @@ export interface HintDef {
   textKey: string | ((ctx: HintContext) => string);
   /** Modes in which the hint is allowed to appear. */
   modes: readonly string[];
+  /** Event signals that trigger this hint (used to prioritise contextual hints). */
+  triggerEvent?: string | readonly string[];
   /** Critical event/refusal texts survive "hints off" (03 §1.4/§7.1). */
   critical?: boolean;
   /** One-shot hint: flag is set as soon as it is shown. */
@@ -127,6 +129,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_interact_far',
     textKey: 'hint.ui_tut_interact_far',
     modes: EXPLORE,
+    triggerEvent: 'interact_far',
     oneShot: true,
     show: (ctx) => ctx.event === 'interact_far' && roomOf(ctx) === 'z1_porch',
   },
@@ -134,9 +137,10 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_sealed',
     textKey: 'hint.ui_tut_sealed',
     modes: ['explore', 'dialog'],
+    triggerEvent: 'house_entered',
     critical: true,
     oneShot: true,
-    show: (ctx) => flag(ctx, 'front_door_sealed') && roomOf(ctx) === 'z1_porch',
+    show: (ctx) => flag(ctx, 'front_door_sealed') && ctx.event === 'house_entered',
   },
   {
     id: 'ui_tut_group_switch',
@@ -166,6 +170,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_map_key',
     textKey: 'hint.ui_tut_map_key',
     modes: EXPLORE,
+    triggerEvent: 'map_denied',
     critical: true,
     oneShot: true,
     show: (ctx) => ctx.event === 'map_denied',
@@ -189,14 +194,16 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_journal_empty',
     textKey: 'hint.ui_tut_journal_empty',
     modes: ['explore', 'journal'],
+    triggerEvent: 'journal_empty',
     critical: true,
     oneShot: true,
-    show: (ctx) => ctx.state.notesFound.length === 0 && ctx.event === 'journal_empty',
+    show: (ctx) => ctx.event === 'journal_empty' && ctx.state.notesFound.length === 0,
   },
   {
     id: 'ui_tut_inventory',
     textKey: 'hint.ui_tut_inventory',
     modes: EXPLORE,
+    triggerEvent: 'box_opened',
     oneShot: true,
     show: (ctx) =>
       roomOf(ctx) === 'z1_vestibule' &&
@@ -213,6 +220,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_door_tutorial',
     textKey: 'hint.ui_tut_door_tutorial',
     modes: ['explore', 'dialog'],
+    triggerEvent: 'door_need_note',
     critical: true,
     oneShot: true,
     show: (ctx) => ctx.event === 'door_need_note' && roomOf(ctx) === 'z1_vestibule' && !flag(ctx, 'read_note_01'),
@@ -222,6 +230,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_battle_basic',
     textKey: 'hint.ui_tut_battle_basic',
     modes: BATTLE,
+    triggerEvent: 'battle_command',
     oneShot: true,
     show: (ctx) => ctx.event === 'battle_command',
   },
@@ -229,6 +238,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_battle_after_first',
     textKey: 'hint.ui_tut_battle_after_first',
     modes: BATTLE,
+    triggerEvent: 'battle_after_first',
     oneShot: true,
     show: (ctx) => ctx.event === 'battle_after_first',
   },
@@ -236,6 +246,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_flee',
     textKey: 'hint.ui_tut_flee',
     modes: BATTLE,
+    triggerEvent: 'flee_selected',
     oneShot: true,
     show: (ctx) => ctx.event === 'flee_selected',
   },
@@ -243,6 +254,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_cooldown',
     textKey: 'hint.ui_tut_cooldown',
     modes: EXPLORE,
+    triggerEvent: 'cooldown_step',
     oneShot: true,
     show: (ctx) => ctx.event === 'cooldown_step' && roomOf(ctx) === 'z1_cloakroom',
   },
@@ -250,6 +262,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_optional_cloakroom',
     textKey: 'hint.ui_tut_optional_cloakroom',
     modes: EXPLORE,
+    triggerEvent: 'tutorial_battle_won',
     oneShot: true,
     show: (ctx) => ctx.event === 'tutorial_battle_won' && roomOf(ctx) === 'z1_vestibule',
   },
@@ -265,6 +278,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_qte_fail',
     textKey: 'hint.ui_tut_qte_fail',
     modes: ['explore', 'dialog', 'qte'],
+    triggerEvent: 'qte_failed',
     oneShot: true,
     show: (ctx) => ctx.event === 'qte_failed',
   },
@@ -272,6 +286,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_beam',
     textKey: 'hint.ui_tut_beam',
     modes: EXPLORE,
+    triggerEvent: 'beam_interact',
     oneShot: true,
     show: (ctx) => ctx.event === 'beam_interact' && roomOf(ctx) === 'z2_corridor',
   },
@@ -321,6 +336,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_parlor_door',
     textKey: 'hint.ui_tut_parlor_door',
     modes: ['explore', 'dialog'],
+    triggerEvent: 'parlor_door_locked',
     critical: true,
     oneShot: true,
     show: (ctx) => ctx.event === 'parlor_door_locked',
@@ -338,6 +354,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_fresco_flash',
     textKey: 'hint.ui_tut_fresco_flash',
     modes: EXPLORE,
+    triggerEvent: 'fresco_02_interact',
     oneShot: true,
     show: (ctx) =>
       ctx.event === 'fresco_02_interact' &&
@@ -350,6 +367,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_fresco_flash_ok',
     textKey: 'hint.ui_tut_fresco_flash_ok',
     modes: EXPLORE,
+    triggerEvent: 'fresco_02_interact',
     oneShot: true,
     show: (ctx) =>
       ctx.event === 'fresco_02_interact' &&
@@ -371,6 +389,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_boss_intro',
     textKey: 'hint.ui_tut_boss_intro',
     modes: BATTLE,
+    triggerEvent: 'boss_intro',
     oneShot: true,
     show: (ctx) => ctx.event === 'boss_intro',
   },
@@ -378,6 +397,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_boss_no_kit',
     textKey: 'hint.ui_tut_boss_no_kit',
     modes: BATTLE,
+    triggerEvent: 'boss_round2',
     oneShot: true,
     show: (ctx) =>
       ctx.event === 'boss_round2' &&
@@ -389,6 +409,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     id: 'ui_tut_boss_seams',
     textKey: 'hint.ui_tut_boss_seams',
     modes: BATTLE,
+    triggerEvent: 'boss_seams_open',
     oneShot: true,
     show: (ctx) => ctx.event === 'boss_seams_open',
   },
@@ -434,7 +455,7 @@ export const HINT_CATALOG: readonly HintDef[] = [
     textKey: 'hint.ui_tut_ending_save',
     modes: ['prototypeEnd', 'ending'],
     critical: true,
-    oneShot: false,
+    oneShot: true,
     show: () => true,
   },
 ];
@@ -534,39 +555,50 @@ export function syncObsoleteHints(ctx: HintContext): void {
 export function pickHint(ctx: HintContext): HintPick | null {
   const mode = ctx.mode ?? 'explore';
   const store = storageOr(ctx.storage);
-  for (const def of HINT_CATALOG) {
-    if (!def.modes.includes(mode)) continue;
-    if (isHintSeen(def.id, store)) continue;
-    if (!ctx.settings.showHints && def.critical !== true) continue;
-    let obsolete = false;
-    if (def.obsolete) {
-      try {
-        obsolete = def.obsolete(ctx);
-      } catch {
-        obsolete = false;
+  const eventMatches = (def: HintDef): boolean => {
+    if (ctx.event === undefined) return false;
+    if (typeof def.triggerEvent === 'string') return def.triggerEvent === ctx.event;
+    return def.triggerEvent?.includes(ctx.event) === true;
+  };
+  const passes = ctx.event !== undefined ? [true, false] : [false];
+  for (const eventPass of passes) {
+    for (const def of HINT_CATALOG) {
+      const matchesEvent = eventMatches(def);
+      if (eventPass && !matchesEvent) continue;
+      if (!eventPass && matchesEvent) continue;
+      if (!def.modes.includes(mode)) continue;
+      if (isHintSeen(def.id, store)) continue;
+      if (!ctx.settings.showHints && def.critical !== true) continue;
+      let obsolete = false;
+      if (def.obsolete) {
+        try {
+          obsolete = def.obsolete(ctx);
+        } catch {
+          obsolete = false;
+        }
       }
+      if (obsolete) {
+        markHintSeen(def.id, store);
+        continue;
+      }
+      if (def.repeatMs && ctx.now !== undefined && ctx.lastShownAt) {
+        const last = ctx.lastShownAt[def.id];
+        if (last !== undefined && ctx.now - last < def.repeatMs) continue;
+      }
+      let visible = false;
+      try {
+        visible = def.show(ctx);
+      } catch {
+        visible = false;
+      }
+      if (!visible) continue;
+      return {
+        id: def.id,
+        textKey: hintTextKey(def, ctx),
+        critical: def.critical === true,
+        oneShot: def.oneShot,
+      };
     }
-    if (obsolete) {
-      markHintSeen(def.id, store);
-      continue;
-    }
-    if (def.repeatMs && ctx.now !== undefined && ctx.lastShownAt) {
-      const last = ctx.lastShownAt[def.id];
-      if (last !== undefined && ctx.now - last < def.repeatMs) continue;
-    }
-    let visible = false;
-    try {
-      visible = def.show(ctx);
-    } catch {
-      visible = false;
-    }
-    if (!visible) continue;
-    return {
-      id: def.id,
-      textKey: hintTextKey(def, ctx),
-      critical: def.critical === true,
-      oneShot: def.oneShot,
-    };
   }
   return null;
 }

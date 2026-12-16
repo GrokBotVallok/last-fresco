@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   SETTINGS_KEY,
@@ -6,12 +6,14 @@ import {
   consumeWarning,
   effectiveGain,
   effectiveShake,
+  formatSettingRow,
   fxPlan,
   loadSettings,
   nextTextSpeed,
   patchSettings,
   qteWindowMs,
   resetSettings,
+  revealText,
   saveSettings,
   shouldShowWarning,
   textSpeedCps,
@@ -110,13 +112,25 @@ describe('settings model (03 §8.1)', () => {
     expect(storage.data.get(SETTINGS_KEY)).toBeDefined();
   });
 
-  it('maps text speed settings to characters per second', () => {
+  it('maps text speed settings to characters per second and reveals dialogue text', () => {
     expect(textSpeedCps({ textSpeed: 'slow' })).toBe(25);
     expect(textSpeedCps({ textSpeed: 'normal' })).toBe(40);
     expect(textSpeedCps({ textSpeed: 'fast' })).toBe(80);
     expect(textSpeedCps({ textSpeed: 'instant' })).toBe(0);
     expect(nextTextSpeed('normal', 1)).toBe('fast');
     expect(nextTextSpeed('slow', -1)).toBe('instant');
+
+    expect(revealText('Привет, мир', 0, 40)).toBe('');
+    expect(revealText('Привет, мир', 100, 40)).toBe('Прив');
+    expect(revealText('Привет, мир', 200, 40)).toBe('Привет, ');
+    expect(revealText('Привет, мир', 1_000, 40)).toBe('Привет, мир');
+    expect(revealText('Привет, мир', 0, 0)).toBe('Привет, мир');
+  });
+
+  it('does not double the colon in settings row labels', () => {
+    expect(formatSettingRow('Громкость: общая', '80%')).toBe('Громкость: общая — 80%');
+    expect(formatSettingRow('Скорость текста', 'Обычно')).toBe('Скорость текста: Обычно');
+    expect(formatSettingRow('Увеличенное окно QTE', '+50%')).toBe('Увеличенное окно QTE: +50%');
   });
 
   it('stretches QTE windows by 50% only when enabled (2250/1800)', () => {
@@ -216,6 +230,42 @@ describe('settings model (03 §8.1)', () => {
       ).toBe(stateBefore);
     } finally {
       session.destroy();
+    }
+  });
+
+  it('persists Session settings separately from saves and keeps tutorial flags on reset', async () => {
+    const db = await content();
+    const storage = memoryStorage({
+      'game.save.v2.slot1': '{"keep":true}',
+      ui_tut_move: '1',
+    });
+    vi.stubGlobal('localStorage', storage);
+    const audio = { muted: false, unlock: () => undefined, loopPlay: () => undefined, play: () => undefined, stop: () => undefined } as unknown as AudioBus;
+    const game = {
+      scene: {
+        isActive: () => false,
+        isPaused: () => false,
+        start: () => undefined,
+        stop: () => undefined,
+        pause: () => undefined,
+        resume: () => undefined,
+        bringToTop: () => undefined,
+      },
+      registry: { set: () => undefined },
+    } as unknown as GameLike;
+    const session = new Session(game, db, db.i18n, audio, new InputAdapter());
+    try {
+      session.updateSettings({ textSpeed: 'fast', reduceFlashes: true });
+      const stored = JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}') as Partial<SettingsData>;
+      expect(stored.textSpeed).toBe('fast');
+      expect(stored.reduceFlashes).toBe(true);
+      session.resetSettings();
+      expect(storage.getItem('game.save.v2.slot1')).toBe('{"keep":true}');
+      expect(storage.getItem('ui_tut_move')).toBe('1');
+      expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
+    } finally {
+      session.destroy();
+      vi.unstubAllGlobals();
     }
   });
 

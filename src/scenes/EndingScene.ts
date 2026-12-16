@@ -155,6 +155,8 @@ export class EndingScene extends Phaser.Scene {
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
     panel(g, 14, 10, SCREEN_W - 28, SCREEN_H - 20, 0x1c232b, 0.98);
     if (!session) return;
+    const tutorialHint = session.peekHint();
+    if (tutorialHint?.id === 'ui_tut_ending_save') session.ackHint(tutorialHint.id);
     if (this.page === 'root') {
       const ending = resolveEnding(session.content.endings, session.state);
       this.draw.text(28, 22, session.text(ending.titleKey), { size: 18, color: GOLD, width: SCREEN_W - 56 });

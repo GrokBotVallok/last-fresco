@@ -158,6 +158,18 @@ export function effectiveGain(
   return master * ratio;
 }
 
+/** Formats a settings row without doubling an existing colon in the label. */
+export function formatSettingRow(label: string, value: string): string {
+  return label.includes(':') ? `${label} — ${value}` : `${label}: ${value}`;
+}
+
+/** Reveals dialogue text progressively according to the text speed setting (0 = instant). */
+export function revealText(text: string, elapsedMs: number, cps: number): string {
+  if (cps <= 0) return text;
+  const chars = Math.max(0, Math.floor((Math.max(0, elapsedMs) / 1000) * cps));
+  return chars >= text.length ? text : text.slice(0, chars);
+}
+
 /** Print speed in characters per second (0 = instant). */
 export function textSpeedCps(settings: Pick<SettingsData, 'textSpeed'>): number {
   switch (settings.textSpeed) {

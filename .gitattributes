@@ -1,0 +1,2 @@
+# Generated map ids must stay LF so regeneration is deterministic on Windows.
+src/core/mapIds.ts text eol=lf

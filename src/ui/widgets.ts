@@ -96,7 +96,11 @@ export function clock(seconds: number): string {
 }
 
 export function isConfirm(code: string): boolean {
-  return code === 'Enter' || code === 'Space' || code === 'NumpadEnter';
+  return code === 'Enter' || code === 'Space' || code === 'NumpadEnter' || code === 'KeyZ';
+}
+
+export function isCancel(code: string): boolean {
+  return code === 'Escape' || code === 'KeyX';
 }
 
 export function menuDir(code: string): 'up' | 'down' | 'left' | 'right' | null {

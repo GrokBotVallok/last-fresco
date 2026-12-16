@@ -10,11 +10,18 @@ import { activeGroup, survivors } from './state';
 import { ambienceForRoom, type AudioBus } from '../ui/audio';
 import type { InputAdapter } from '../ui/InputAdapter';
 import { DIRS, DIR_VEC } from './dir';
-import { isConfirm } from '../ui/widgets';
-import { showEnding, showTitle } from '../scenes/flow';
+import { isCancel, isConfirm } from '../ui/widgets';
+import { SCREEN_SCENES, showEnding, showPrototypeEnd, showTitle, type ScreenMode } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
-import { expandEncounter } from '../systems/EncounterSystem';
-import { eventById, runEvent, type EventIO, type SayOptions } from '../systems/EventRunner';
+import { expandEncounter, virtualSteps } from '../systems/EncounterSystem';
+import {
+  eventById,
+  runEvent,
+  type EventIO,
+  type LongActionOutcome,
+  type LongActionSpec,
+  type SayOptions,
+} from '../systems/EventRunner';
 import { createNewGame } from '../systems/GameFactory';
 import { dropItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
@@ -45,13 +52,19 @@ export type PlayMode =
   | 'title'
   | 'explore'
   | 'dialog'
+  | 'doc'
+  | 'qte'
+  | 'longAction'
+  | 'battle'
   | 'menu'
   | 'inventory'
-  | 'party'
-  | 'notes'
-  | 'battle'
-  | 'qte'
-  | 'doc'
+  | 'groups'
+  | 'journal'
+  | 'map'
+  | 'save'
+  | 'pause'
+  | 'settings'
+  | 'prototypeEnd'
   | 'ending';
 
 /** Structural slice of the engine game object that Session needs; keeps core free of engine imports. */
@@ -74,12 +87,44 @@ export interface DocRequest {
   kind: 'note' | 'fresco';
   id: string;
   revealed: boolean;
+  /** True on the first read (before `read_<id>` is set by the event). */
+  firstRead?: boolean;
 }
 
 export interface QteSpec {
   id: string;
   keys: string[];
   windowMs: number;
+}
+
+export interface DialogueLine {
+  speaker: string;
+  text: string;
+  portraitId?: string;
+}
+
+export interface LongActionRuntime {
+  spec: LongActionSpec;
+  startedAt: number;
+  durationMs: number;
+  remainingMs: number;
+  interruptOnEncounter: boolean;
+}
+
+const SCREEN_MODES: readonly ScreenMode[] = [
+  'menu',
+  'inventory',
+  'groups',
+  'journal',
+  'map',
+  'save',
+  'pause',
+  'settings',
+  'prototypeEnd',
+];
+
+function isScreenMode(mode: PlayMode): mode is ScreenMode {
+  return (SCREEN_MODES as readonly string[]).includes(mode);
 }
 
 /**
@@ -95,7 +140,7 @@ export class Session {
   noEncounters = false;
   /** Presses through dialogs, QTEs and battles. Used by the screenshot playthrough. */
   autoplay = false;
-  line: { speaker: string; text: string } | null = null;
+  line: DialogueLine | null = null;
   toastText = '';
   toastUntil = 0;
   endingId = '';
@@ -106,6 +151,7 @@ export class Session {
   qteKey: ((code: string) => void) | null = null;
   docKey: ((code: string) => void) | null = null;
   menuKey: ((code: string) => void) | null = null;
+  longAction: LongActionRuntime | null = null;
 
   private booted = false;
   private ended = false;
@@ -116,10 +162,15 @@ export class Session {
   private saySkippable = true;
   private qteResolve: ((ok: boolean) => void) | null = null;
   private docResolve: (() => void) | null = null;
+  private docFromJournal = false;
   private battleResolve: ((result: BattleResult) => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private pendingWipe: GroupWipeInfo | null = null;
   private pendingActive: BecomeActiveInfo | null = null;
+  private screenResolve: (() => void) | null = null;
+  private settingsReturn: 'explore' | 'pause' = 'explore';
+  private longActionCancel: (() => void) | null = null;
+  private busyToastAt = 0;
 
   constructor(
     private game: GameLike,
@@ -138,6 +189,7 @@ export class Session {
 
   destroy(): void {
     this.clearSayTimer();
+    this.longActionCancel?.();
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
     this.bus.clear();
@@ -163,6 +215,7 @@ export class Session {
     this.noEncounters = false;
     this.pendingWipe = null;
     this.pendingActive = null;
+    this.docFromJournal = false;
   }
 
   async bootRoom(): Promise<void> {
@@ -211,21 +264,105 @@ export class Session {
       this.docKey?.(code);
       return;
     }
+    if (this.mode === 'longAction') {
+      if (isCancel(code)) this.longActionCancel?.();
+      else if (code === 'KeyG' || code === 'KeyI' || code === 'KeyJ' || code === 'KeyM' || code === 'Tab') {
+        if (Date.now() >= this.busyToastAt) {
+          this.busyToastAt = Date.now() + 2000;
+          this.toast(this.text('ui.busy'));
+        }
+      }
+      return;
+    }
     if (this.mode === 'dialog') {
       if (isConfirm(code) || code === 'KeyE') this.advance();
       return;
     }
-    if (this.mode === 'menu' || this.mode === 'inventory' || this.mode === 'party' || this.mode === 'notes') {
+    if (isScreenMode(this.mode)) {
       this.menuKey?.(code);
       return;
     }
     if (this.mode !== 'explore' || this.busyDepth > 0) return;
-    if (code === 'KeyI') this.openMode('inventory');
-    else if (code === 'KeyP') this.openMode('party');
-    else if (code === 'KeyN') this.openMode('notes');
-    else if (code === 'KeyQ' || code === 'Tab') this.cycleGroup();
-    else if (code === 'Escape') this.openMode('menu');
+    if (code === 'KeyI') void this.openScreen('inventory');
+    else if (code === 'KeyG') this.openGroups();
+    else if (code === 'KeyJ') void this.openScreen('journal');
+    else if (code === 'KeyM') this.openMap();
+    else if (code === 'Tab') this.cycleGroup();
+    else if (isCancel(code)) void this.openScreen('pause');
     else if (isConfirm(code) || code === 'KeyE') void this.interact();
+  }
+
+  /** Opens the map screen only after the wall plan has been found. */
+  openMap(): void {
+    if (this.state.flags.map_opened !== true) {
+      this.audio.play('sfx_ui_deny');
+      this.toast(this.text('ui.map_unavailable'));
+      return;
+    }
+    void this.openScreen('map');
+  }
+
+  /** Opens the group screen only after the vestibule introduction. */
+  openGroups(): void {
+    if (this.state.flags.intro_vestibule_seen !== true) {
+      this.audio.play('sfx_ui_deny');
+      this.toast(this.text('ui.groups_unavailable'));
+      return;
+    }
+    void this.openScreen('groups');
+  }
+
+  openSettings(returnTo: 'explore' | 'pause' = 'explore'): void {
+    this.settingsReturn = returnTo;
+    this.startScreen('settings');
+  }
+
+  closeSettings(): void {
+    if (this.settingsReturn === 'pause') {
+      this.settingsReturn = 'explore';
+      this.startScreen('pause');
+      return;
+    }
+    this.closeScreen();
+  }
+
+  /** Opens a modal screen scene and resolves when the screen closes. */
+  openScreen(mode: ScreenMode): Promise<void> {
+    this.startScreen(mode);
+    return new Promise((resolve) => {
+      this.screenResolve = resolve;
+    });
+  }
+
+  closeScreen(): void {
+    const key = this.currentScreenKey();
+    if (key && this.game.scene.isActive(key)) this.game.scene.stop(key);
+    if (isScreenMode(this.mode)) this.mode = 'explore';
+    this.settleScreen();
+    this.refresh();
+  }
+
+  private currentScreenKey(): string | null {
+    return isScreenMode(this.mode) ? SCREEN_SCENES[this.mode] : null;
+  }
+
+  private settleScreen(): void {
+    const resolve = this.screenResolve;
+    this.screenResolve = null;
+    resolve?.();
+  }
+
+  private startScreen(mode: ScreenMode): void {
+    const target = SCREEN_SCENES[mode];
+    const oldKey = this.currentScreenKey();
+    if (oldKey && oldKey !== target && this.game.scene.isActive(oldKey)) this.game.scene.stop(oldKey);
+    this.settleScreen();
+    this.mode = mode;
+    this.audio.play('sfx_ui_confirm');
+    this.refresh();
+    if (this.game.scene.isActive(target)) this.game.scene.stop(target);
+    this.game.scene.start(target);
+    this.game.scene.bringToTop(target);
   }
 
   advance(): void {
@@ -298,11 +435,19 @@ export class Session {
   }
 
   cycleGroup(): void {
+    const alive = this.state.groups.filter((group) => group.members.some((id) => this.heroAlive(id)));
+    if (alive.length < 2) {
+      this.toast(this.text('ui.no_second_group'));
+      return;
+    }
     const ids = this.state.groups.map((group) => group.id);
-    if (ids.length < 2) return;
     const index = ids.indexOf(this.state.activeGroupId);
     const next = ids[(index + 1) % ids.length];
     if (next) this.switchTo(next);
+  }
+
+  private heroAlive(id: string): boolean {
+    return this.state.heroes.some((hero) => hero.id === id && hero.alive);
   }
 
   switchTo(groupId: string): void {
@@ -356,6 +501,13 @@ export class Session {
     const result = useFieldItem(this.state, this.content, heroId, itemId, targetId);
     this.adopt(result.state);
     if (result.error) {
+      if (result.error === 'item.not_now') {
+        const target = this.state.heroes.find((hero) => hero.id === targetId);
+        if (target && target.hp >= target.maxHp) {
+          this.toast(this.text('ui.full_hp'));
+          return;
+        }
+      }
       this.toast(this.text(result.error));
       return;
     }
@@ -392,12 +544,14 @@ export class Session {
     if (result.left.length > 0) this.toast(this.text('item.full'));
   }
 
-  saveTo(slot: 0 | 1 | 2): void {
+  saveTo(slot: 0 | 1 | 2): boolean {
     try {
       saveToSlot(localStorage, slot, this.state, this.label(), this.saveContext());
-      this.toast(this.text('save.saved', { n: slot + 1 }));
+      this.toast(this.text('ui.saved'));
+      return true;
     } catch (error) {
-      this.toast(error instanceof SaveError ? error.message : this.text('menu.empty'));
+      this.toast(error instanceof SaveError ? this.text('ui.storage_error') : this.text('ui.storage_error'));
+      return false;
     }
   }
 
@@ -415,9 +569,11 @@ export class Session {
       return false;
     }
     this.state = next;
+    this.booted = false;
     this.ended = false;
     this.mode = 'explore';
     this.line = null;
+    this.docFromJournal = false;
     const roomId = activeGroup(next)?.roomId ?? this.content.manifest.startRoom;
     this.bus.emit('state:changed', undefined);
     this.bus.emit('explore:room', { roomId });
@@ -426,11 +582,6 @@ export class Session {
   }
 
   toTitle(): void {
-    try {
-      writeAutosave(localStorage, this.state, this.label(), this.saveContext());
-    } catch {
-      /* ignore quota */
-    }
     this.audio.stop();
     this.destroy();
     this.game.registry.set('session', null);
@@ -495,6 +646,15 @@ export class Session {
 
   openNote(id: string): Promise<void> {
     return this.showDoc({ kind: 'note', id, revealed: false });
+  }
+
+  /** Opens a document from the journal; closing it returns to the journal screen. */
+  openJournalDoc(id: string): void {
+    const note = this.content.notes.find((entry) => entry.id === id);
+    const kind = note?.kind ?? 'note';
+    if (this.game.scene.isActive(SCREEN_SCENES.journal)) this.game.scene.stop(SCREEN_SCENES.journal);
+    this.docFromJournal = true;
+    void this.showDoc({ kind, id, revealed: kind === 'fresco' });
   }
 
   resolveBattle(result: BattleResult): void {
@@ -565,9 +725,16 @@ export class Session {
     this.docResolve = null;
     if (this.game.scene.isActive('Document')) this.game.scene.stop('Document');
     this.doc = null;
+    const back = this.docFromJournal;
+    this.docFromJournal = false;
     if (this.mode === 'doc') this.mode = 'explore';
     resolve();
     this.refresh();
+    if (back && !this.ended && activeGroup(this.state)) {
+      queueMicrotask(() => {
+        if (!this.ended && this.mode === 'explore') void this.openScreen('journal');
+      });
+    }
   }
 
   heroName(id: string): string {
@@ -612,12 +779,6 @@ export class Session {
   toast(text: string): void {
     this.toastText = text;
     this.toastUntil = Date.now() + 2400;
-    this.refresh();
-  }
-
-  private openMode(mode: 'inventory' | 'party' | 'notes' | 'menu'): void {
-    this.mode = mode;
-    this.audio.play('sfx_ui_confirm');
     this.refresh();
   }
 
@@ -667,16 +828,21 @@ export class Session {
     if (!group || this.ended) return;
     const beforeGroupId = group.id;
     const beforeRoom = group.roomId;
-    const next = await runEvent(this.state, eventById(this.content, id), {
-      groupId: group.id,
-      content: this.content,
-      rng: Rng.fromState(this.state.rngState),
-      god: this.god,
-      signatureOf: (heroId) => signatureOf(this.content, heroId),
-      hooks: this.partyHooks(),
-    }, this.io());
+    const next = await runEvent(
+      this.state,
+      eventById(this.content, id),
+      {
+        groupId: group.id,
+        content: this.content,
+        rng: Rng.fromState(this.state.rngState),
+        god: this.god,
+        signatureOf: (heroId) => signatureOf(this.content, heroId),
+        hooks: this.partyHooks(),
+      },
+      this.io(),
+    );
     this.adopt(next);
-    if (this.ended || depth >= 16) return;
+    if (this.ended || this.mode === 'prototypeEnd' || this.mode === 'ending' || depth >= 16) return;
     const after = activeGroup(this.state);
     // `teleport` starts the target room's onEnter event after the current event ends.
     if (after && after.id === beforeGroupId && after.roomId !== beforeRoom) {
@@ -702,35 +868,108 @@ export class Session {
       prototypeEnd: (state) => {
         this.adopt(state);
         if (this.state.heroes.some((hero) => hero.alive)) this.writeAuto(this.text('save.autosave'));
-        this.bus.emit('prototype:end', undefined);
+        this.mode = 'prototypeEnd';
+        this.refresh();
+        showPrototypeEnd(this.game);
       },
-      openMap: () => {
-        this.bus.emit('ui:openMap', undefined);
-      },
-      openSave: () => {
-        this.bus.emit('ui:openSave', undefined);
-      },
+      openMap: () => this.openScreen('map'),
+      openSave: () => this.openScreen('save'),
       fx: (spec) => {
         if (spec.kind === 'flash') this.audio.play('sfx_camera');
         this.bus.emit('fx', spec);
       },
-      longAction: (spec) => {
-        this.bus.emit('longAction:start', { id: spec.id, durationMs: spec.durationMs, labelKey: spec.labelKey });
-        if (this.autoplay) return 'done';
-        return new Promise((resolve) => {
-          setTimeout(() => {
-            this.bus.emit('longAction:end', { id: spec.id });
-            resolve('done');
-          }, Math.max(0, spec.durationMs));
-        });
-      },
+      longAction: (spec) => this.runLongAction(spec),
       sync: (state) => this.adopt(state),
     };
   }
 
+  private runLongAction(spec: LongActionSpec): Promise<LongActionOutcome> {
+    const durationMs = Math.max(0, spec.durationMs);
+    const startedAt = Date.now();
+    this.mode = 'longAction';
+    this.longAction = {
+      spec,
+      startedAt,
+      durationMs,
+      remainingMs: durationMs,
+      interruptOnEncounter: spec.interruptOnEncounter === true,
+    };
+    this.audio.play('sfx_ui_confirm');
+    this.refresh();
+    this.bus.emit('longAction:start', { id: spec.id, durationMs, labelKey: spec.labelKey });
+    if (this.autoplay) {
+      this.longAction = null;
+      this.mode = 'explore';
+      this.refresh();
+      return Promise.resolve('done');
+    }
+    return new Promise<LongActionOutcome>((resolve) => {
+      let last = startedAt;
+      let accumulator = 0;
+      let finished = false;
+      let timer: ReturnType<typeof setInterval> | null = null;
+      const finish = (outcome: LongActionOutcome) => {
+        if (finished) return;
+        finished = true;
+        if (timer !== null) clearInterval(timer);
+        this.longAction = null;
+        this.longActionCancel = null;
+        if (this.mode === 'longAction') this.mode = 'explore';
+        this.bus.emit('longAction:end', { id: spec.id });
+        this.refresh();
+        resolve(outcome);
+      };
+      this.longActionCancel = () => finish('cancelled');
+      timer = setInterval(() => {
+        if (finished) return;
+        const now = Date.now();
+        const elapsed = Math.max(0, now - last);
+        last = now;
+        const spent = Math.max(0, now - startedAt);
+        if (this.longAction) this.longAction.remainingMs = Math.max(0, durationMs - spent);
+        if (spec.interruptOnEncounter === true) {
+          const group = activeGroup(this.state);
+          const room = group ? this.content.rooms.find((entry) => entry.id === group.roomId) : undefined;
+          const rng = Rng.fromState(this.state.rngState);
+          const rolled = virtualSteps(
+            this.state,
+            room?.encounter,
+            this.content.encounters,
+            rng,
+            room?.id,
+            elapsed,
+            accumulator,
+          );
+          accumulator = rolled.accumulatorMs;
+          this.adopt(rolled.state);
+          if (rolled.monsters) {
+            const monsters = rolled.monsters;
+            finish('interrupted');
+            setTimeout(() => {
+              void this.occupy(async () => {
+                const fought = await this.playBattle(this.state, this.encounterIdFor(monsters));
+                this.adopt(fought.state);
+              });
+            }, 0);
+            return;
+          }
+        }
+        if (spent >= durationMs) {
+          finish('done');
+          return;
+        }
+        this.refresh();
+      }, 100);
+    });
+  }
+
   private say(speaker: string, textKey: string, opts?: SayOptions): Promise<void> {
     this.audio.play('sfx_ui_move');
-    this.line = { speaker: this.speakerName(speaker), text: this.text(textKey) };
+    this.line = {
+      speaker: this.speakerName(speaker),
+      text: this.text(textKey),
+      portraitId: this.speakerHeroId(speaker),
+    };
     this.mode = 'dialog';
     this.refresh();
     this.clearSayTimer();
@@ -745,6 +984,12 @@ export class Session {
       }
       if (this.autoplay) setTimeout(() => this.finishSay(), 30);
     });
+  }
+
+  private speakerHeroId(speaker: string): string | undefined {
+    if (speaker === '$active') return leaderId(this.state) ?? undefined;
+    if (this.content.heroes.some((entry) => entry.id === speaker)) return speaker;
+    return undefined;
   }
 
   private speakerName(speaker: string): string {
@@ -784,7 +1029,8 @@ export class Session {
   }
 
   private showDoc(doc: DocRequest): Promise<void> {
-    this.doc = doc;
+    const firstRead = doc.firstRead ?? this.state.flags[`read_${doc.id}`] !== true;
+    this.doc = { ...doc, firstRead };
     this.mode = 'doc';
     this.refresh();
     if (this.game.scene.isActive('Document')) this.game.scene.stop('Document');
@@ -886,6 +1132,7 @@ export class Session {
     else if (gainedTruth) this.audio.play('sfx_truth');
     if (wipe) this.toast(this.text('party.wiped', { id: this.groupLabel(wipe.groupId) }));
     else if (died) this.toast(this.text('save.death'));
+    else if (gainedTruth) this.toast(this.text('ui.truth_toast'));
     const activated = this.pendingActive;
     this.pendingActive = null;
     const afterRoom = activeGroup(this.state)?.roomId;
@@ -908,7 +1155,7 @@ export class Session {
     this.audio.stop();
     this.refresh();
     this.bus.emit('ending', { id: this.endingId });
-    if (!this.game.scene.isActive('UI')) showEnding(this.game);
+    showEnding(this.game);
   }
 
   private writeAuto(toastKey: string): void {

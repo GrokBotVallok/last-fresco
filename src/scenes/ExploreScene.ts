@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { TILE } from '../core/constants';
+import { SCREEN_H, SCREEN_W, TILE } from '../core/constants';
 import { DIR_FRAME } from '../core/dir';
 import type { RoomRuntime } from '../core/roomRuntime';
 import { activeGroup, heroById } from '../core/state';
 import { sessionOf } from '../ui/registry';
+import { BACKDROP, GOLD, MUTED } from '../ui/theme';
 import { DrawList } from '../ui/widgets';
-import { GOLD, MUTED } from '../ui/theme';
 import { takeShot } from './shot';
 
 export class ExploreScene extends Phaser.Scene {
@@ -18,15 +18,17 @@ export class ExploreScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor('#100c0a');
+    this.cameras.main.setBackgroundColor(BACKDROP);
     if (!this.scene.isActive('UI')) this.scene.launch('UI');
     this.scene.bringToTop('UI');
     const session = sessionOf(this);
     const offState = session.bus.on('state:changed', () => this.redrawActors());
     const offRoom = session.bus.on('explore:room', ({ roomId }) => this.showRoom(roomId));
+    const offFx = session.bus.on('fx', (spec) => this.playFx(spec));
     const shutdown = () => {
       offState();
       offRoom();
+      offFx();
       this.map?.destroy();
       this.map = null;
       this.draw.clear();
@@ -60,8 +62,18 @@ export class ExploreScene extends Phaser.Scene {
           this.map = map;
         }
       }
+      this.cameras.main.fadeIn(250, 14, 17, 22);
     }
     this.redrawActors();
+  }
+
+  private playFx(spec: { kind: 'flash' | 'fade'; durationMs?: number }): void {
+    const duration = Math.max(60, spec.durationMs ?? (spec.kind === 'flash' ? 60 : 250));
+    const color = spec.kind === 'flash' ? 0xffffff : 0x0e1116;
+    const alpha = spec.kind === 'flash' ? 0.8 : 0.65;
+    const overlay = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, color, alpha);
+    overlay.setDepth(900);
+    this.time.delayedCall(duration, () => overlay.destroy());
   }
 
   private redrawActors(): void {
@@ -69,12 +81,12 @@ export class ExploreScene extends Phaser.Scene {
     const session = sessionOf(this);
     const runtime = session.content.runtime.find((room) => room.id === this.roomId);
     if (!runtime) return;
-    this.drawMarks(session.state.flags, runtime);
+    this.drawMarks(runtime);
     const here = session.state.floorItems[this.roomId] ?? [];
     here.forEach((item, index) => {
       const def = session.content.items.find((entry) => entry.id === item.itemId);
       const icon = this.draw.image(
-        item.x * TILE + 8 + (index % 3) * 5,
+        item.x * TILE + TILE / 2 + (index % 3) * 5,
         item.y * TILE + 10,
         'icons',
         def?.icon ?? 0,
@@ -84,19 +96,24 @@ export class ExploreScene extends Phaser.Scene {
     const groups = session.state.groups.filter((group) => group.roomId === this.roomId);
     for (const group of groups) {
       const active = group.id === session.state.activeGroupId;
-      group.members.forEach((id, index) => {
-        const hero = heroById(session.state, id);
+      const living = group.members.filter((id) => heroById(session.state, id).alive);
+      living.forEach((id, index) => {
         const def = session.content.heroes.find((entry) => entry.id === id);
         const ox = [0, 8, -8][index] ?? 0;
         const oy = [0, 2, 3][index] ?? 0;
-        const x = group.x * TILE + 8 + ox + (active ? 0 : 3);
-        const y = group.y * TILE + 16 + oy;
-        const sprite = this.draw.image(x, y, 'heroes', (def?.spriteRow ?? 0) * 4 + DIR_FRAME[group.dir]);
+        const x = group.x * TILE + TILE / 2 + ox + (active ? 0 : 3);
+        const y = group.y * TILE + TILE + oy;
+        const sprite = this.draw.image(
+          x,
+          y,
+          'heroes',
+          (def?.spriteRow ?? 0) * 4 + DIR_FRAME[group.dir],
+        );
         sprite.setOrigin(0.5, 1);
         sprite.setDepth(group.y * 10 + 5 + index + (active ? 3 : 0));
         if (!active) sprite.setAlpha(0.8);
         if (index === 0) {
-          const name = this.draw.text(x, y - 26, session.heroName(hero.id).split(' ')[0] ?? '', {
+          const name = this.draw.text(x, y - 26, session.heroName(id).split(' ')[0] ?? '', {
             size: 10,
             color: active ? GOLD : MUTED,
           });
@@ -107,17 +124,24 @@ export class ExploreScene extends Phaser.Scene {
     }
   }
 
-  private drawMarks(flags: Record<string, boolean>, runtime: RoomRuntime): void {
+  private drawMarks(runtime: RoomRuntime): void {
+    const session = sessionOf(this);
+    const flags = session.state.flags;
+    const room = session.content.rooms.find((entry) => entry.id === this.roomId);
     const g = this.draw.gfx();
     g.setDepth(1);
     for (const obj of runtime.objects) {
       if (obj.type === 'spawn') continue;
-      if (obj.untilFlag && flags[obj.untilFlag] === true) continue;
+      if (obj.untilFlag && flags[obj.untilFlag] !== true) continue;
+      const listed =
+        room?.exits.some((exit) => exit.object === obj.name) ||
+        room?.interactables.some((entry) => entry.object === obj.name);
+      if (!listed && obj.trigger !== 'step') continue;
       const blocked = runtime.blocked[obj.y]?.[obj.x] === true;
       const x = obj.x;
       const y = blocked ? Math.min(runtime.height - 1, obj.y + 1) : obj.y;
       g.fillStyle(0xe2b14a, 0.9);
-      g.fillRect(x * TILE + 6, y * TILE + 12, 4, 3);
+      g.fillRect(x * TILE + 6, y * TILE + 12, 4, 4);
     }
   }
 }

@@ -151,7 +151,7 @@ describe('Session owns GameState', () => {
 
       session.mode = 'explore';
       session.handleKey('Escape');
-      expect(session.mode).toBe('menu');
+      expect(session.mode).toBe('pause');
       expect(game.registry.get('session')).toBeUndefined();
     } finally {
       session.destroy();
@@ -389,7 +389,7 @@ describe('Session owns GameState', () => {
       expect(session.state.groups).toHaveLength(2);
       expect(session.toastText).toBe(session.text('party.now'));
 
-      session.mode = 'party';
+      session.mode = 'groups';
       session.transferHero('sonya', 'group_b');
       expect(session.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['gleb', 'lera']);
       expect(session.state.groups.find((group) => group.id === 'group_b')?.members).toEqual([
@@ -398,6 +398,75 @@ describe('Session owns GameState', () => {
         'sonya',
       ]);
       expect(session.state.activeGroupId).toBe('group_a');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('routes prototype screen modes and gates map/groups by flags', async () => {
+    const { session, game } = await makeSession();
+    try {
+      session.newGame(5);
+      session.mode = 'explore';
+      session.handleKey('KeyM');
+      expect(session.mode).toBe('explore');
+      expect(session.toastText).toBe(session.text('ui.map_unavailable'));
+
+      session.handleKey('KeyG');
+      expect(session.mode).toBe('explore');
+      expect(session.toastText).toBe(session.text('ui.groups_unavailable'));
+
+      session.handleKey('KeyJ');
+      expect(session.mode).toBe('journal');
+      expect(game.started).toContain('Journal');
+      session.closeScreen();
+      expect(session.mode).toBe('explore');
+
+      session.handleKey('KeyX');
+      expect(session.mode).toBe('pause');
+      expect(game.started).toContain('Pause');
+      session.closeScreen();
+
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, map_opened: true, intro_vestibule_seen: true },
+      });
+      session.handleKey('KeyM');
+      expect(session.mode).toBe('map');
+      expect(game.started).toContain('Map');
+      session.closeScreen();
+      expect(session.mode).toBe('explore');
+
+      session.handleKey('KeyG');
+      expect(session.mode).toBe('groups');
+      expect(game.started).toContain('Group');
+      session.closeScreen();
+      expect(session.mode).toBe('explore');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('cancels a longAction with Esc/X and stops the rest of the event branch', async () => {
+    const db = withInteractEvent(await content(), {
+      id: 'ev_long_probe',
+      trigger: 'interact',
+      then: [
+        { longAction: { id: 'knock_wall', durationMs: 5000, interruptOnEncounter: false, labelKey: 'long_action.knock_wall' } },
+        { setFlag: 'long_probe_done' },
+      ],
+    });
+    const { session } = await makeSession(db);
+    try {
+      session.newGame(5);
+      const pending = session.interact();
+      await vi.waitFor(() => expect(session.mode).toBe('longAction'));
+      expect(session.longAction?.spec.id).toBe('knock_wall');
+      session.handleKey('Escape');
+      await pending;
+      expect(session.mode).toBe('explore');
+      expect(session.longAction).toBeNull();
+      expect(session.state.flags.long_probe_done).toBeUndefined();
     } finally {
       session.destroy();
     }

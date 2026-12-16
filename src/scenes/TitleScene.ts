@@ -5,11 +5,24 @@ import { ambienceForRoom } from '../ui/audio';
 import { audioOf, contentOf, i18nOf, inputOf } from '../ui/registry';
 import { Session } from '../core/Session';
 import { t } from '../core/i18n';
-import { DrawList, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { debugFlag, querySeed } from './shot';
 
-type Page = 'root' | 'load';
+type Page = 'root' | 'load' | 'controls';
+
+const CONTROL_KEYS = [
+  'controls.move',
+  'controls.interact',
+  'controls.back',
+  'controls.switch',
+  'controls.groups',
+  'controls.inventory',
+  'controls.journal',
+  'controls.map',
+  'controls.qte',
+  'controls.battle',
+];
 
 export class TitleScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -24,7 +37,11 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor('#100c0a');
+    this.page = 'root';
+    this.cursor = 0;
+    this.note = '';
+    this.storeNote = '';
+    this.cameras.main.setBackgroundColor('#0e1116');
     const off = () => {
       this.backdrop?.destroy();
       this.backdrop = null;
@@ -45,9 +62,11 @@ export class TitleScene extends Phaser.Scene {
     const rows = this.rows();
     const dir = menuDir(code);
     if (dir === 'up' || dir === 'down') {
-      this.cursor = dir === 'up' ? (this.cursor - 1 + rows.length) % rows.length : (this.cursor + 1) % rows.length;
+      if (rows.length > 0) {
+        this.cursor = dir === 'up' ? (this.cursor - 1 + rows.length) % rows.length : (this.cursor + 1) % rows.length;
+      }
       audioOf(this).play('sfx_ui_move');
-    } else if (code === 'Escape' && this.page !== 'root') {
+    } else if (isCancel(code) && this.page !== 'root') {
       this.page = 'root';
       this.cursor = 0;
       audioOf(this).play('sfx_ui_deny');
@@ -58,20 +77,28 @@ export class TitleScene extends Phaser.Scene {
     if (this.scene.isActive()) this.redraw();
   }
 
+  private store(): SaveStore {
+    const context = saveContextFor(contentOf(this));
+    this.storeNote = '';
+    try {
+      const store = readStore(localStorage, context);
+      if (store.errors[0]) this.storeNote = saveErrorMessage(store.errors[0]);
+      return store;
+    } catch (error) {
+      this.storeNote = saveErrorMessage(error);
+      return emptyStore();
+    }
+  }
+
   private rows(): { label: string; run: () => void }[] {
     const tree = i18nOf(this);
     const text = (key: string, vars?: Record<string, string | number>) => t(tree, key, vars);
+    if (this.page === 'controls') {
+      return [{ label: text('controls.close'), run: () => { this.page = 'root'; this.cursor = 0; } }];
+    }
     if (this.page === 'load') {
       const context = saveContextFor(contentOf(this));
-      let store: SaveStore;
-      this.storeNote = '';
-      try {
-        store = readStore(localStorage, context);
-        if (store.errors[0]) this.storeNote = saveErrorMessage(store.errors[0]);
-      } catch (error) {
-        this.storeNote = saveErrorMessage(error);
-        store = emptyStore();
-      }
+      const store = this.store();
       const slots = store.slots.map((blob, index) => ({
         label: blob ? `${text('menu.slot', { n: index + 1 })}: ${blob.label}` : `${text('menu.slot', { n: index + 1 })}: ${text('menu.slot_empty')}`,
         run: () => {
@@ -101,9 +128,14 @@ export class TitleScene extends Phaser.Scene {
       return slots;
     }
     this.storeNote = '';
-    return [
+    const store = this.store();
+    const hasAuto = store.autosave !== null;
+    const hasAny = hasAuto || store.slots.some((blob) => blob !== null);
+    const rootRows: { label: string; run: () => void }[] = [
       { label: text('menu.new'), run: () => this.begin(null) },
-      {
+    ];
+    if (hasAuto) {
+      rootRows.push({
         label: text('menu.continue'),
         run: () => {
           try {
@@ -114,9 +146,17 @@ export class TitleScene extends Phaser.Scene {
             this.note = saveErrorMessage(error);
           }
         },
-      },
-      { label: text('menu.load'), run: () => { this.page = 'load'; this.cursor = 0; } },
-    ];
+      });
+    }
+    if (hasAny) {
+      rootRows.push({ label: text('menu.load'), run: () => { this.page = 'load'; this.cursor = 0; } });
+    }
+    rootRows.push({
+      label: text('menu.settings'),
+      run: () => this.scene.start('Settings', { returnTo: 'Title' }),
+    });
+    rootRows.push({ label: text('menu.controls'), run: () => { this.page = 'controls'; this.cursor = 0; } });
+    return rootRows;
   }
 
   private begin(loaded: ReturnType<typeof loadAutosave>): void {
@@ -152,25 +192,37 @@ export class TitleScene extends Phaser.Scene {
         this.backdrop = map;
       }
     }
-    const veil = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, 0x100c0a, 0.66);
+    const veil = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, 0x0e1116, 0.66);
     this.draw.add(veil);
     const g = this.draw.gfx();
-    panel(g, 90, 28, 300, 250, 0x140e0c, 0.88);
-    const title = this.draw.text(SCREEN_W / 2, 44, t(tree, 'game.title'), { size: 28, color: GOLD, align: 'center' });
+    panel(g, 84, 18, 312, SCREEN_H - 36, 0x1c232b, 0.92);
+    const title = this.draw.text(SCREEN_W / 2, 30, t(tree, 'game.title'), { size: 22, color: GOLD, align: 'center' });
     title.setOrigin(0.5, 0);
-    const sub = this.draw.text(SCREEN_W / 2, 82, t(tree, 'game.subtitle'), { size: 13, color: MUTED, align: 'center', width: 260 });
+    const sub = this.draw.text(SCREEN_W / 2, 62, t(tree, 'game.subtitle'), { size: 10, color: MUTED, align: 'center', width: 280 });
     sub.setOrigin(0.5, 0);
+
+    if (this.page === 'controls') {
+      this.draw.text(104, 88, t(tree, 'controls.title'), { size: 12, color: GOLD });
+      CONTROL_KEYS.forEach((key, index) => {
+        this.draw.text(104, 108 + index * 12, t(tree, key), { size: 8, color: INK, width: 280 });
+      });
+      this.drawHint(tree);
+      return;
+    }
+
     const rows = this.rows();
     if (this.cursor >= rows.length) this.cursor = 0;
+    const startY = this.page === 'load' ? 86 : 96;
     rows.forEach((row, index) => {
-      const y = 124 + index * 28;
+      const y = startY + index * 22;
       const text = this.draw.text(SCREEN_W / 2, y, row.label, {
-        size: 18,
+        size: 12,
         color: index === this.cursor ? GOLD : INK,
         align: 'center',
+        width: 280,
       });
       text.setOrigin(0.5, 0);
-      this.draw.zone(120, y, 240, 26, () => {
+      this.draw.zone(100, y, 280, 20, () => {
         this.cursor = index;
         row.run();
         if (this.scene.isActive()) this.redraw();
@@ -178,10 +230,21 @@ export class TitleScene extends Phaser.Scene {
     });
     const noteText = this.note || this.storeNote;
     if (noteText) {
-      const note = this.draw.text(SCREEN_W / 2, 236, noteText, { size: 13, color: MUTED, align: 'center' });
+      const note = this.draw.text(SCREEN_W / 2, 226, noteText, { size: 8, color: MUTED, align: 'center', width: 280 });
       note.setOrigin(0.5, 0);
     }
-    const hint = this.draw.text(SCREEN_W / 2, 286, t(tree, 'menu.hint'), { size: 12, color: MUTED, align: 'center', width: 440 });
-    hint.setOrigin(0.5, 0);
+    this.drawHint(tree);
+  }
+
+  private drawHint(tree: ReturnType<typeof i18nOf>): void {
+    const storage = this.draw.text(SCREEN_W / 2, 238, t(tree, 'menu.storage_note'), {
+      size: 8,
+      color: MUTED,
+      align: 'center',
+      width: 420,
+    });
+    storage.setOrigin(0.5, 0);
+    const version = this.draw.text(SCREEN_W - 8, SCREEN_H - 12, t(tree, 'game.version'), { size: 8, color: MUTED });
+    version.setOrigin(1, 0);
   }
 }

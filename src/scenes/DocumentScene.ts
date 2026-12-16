@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { sessionOf } from '../ui/registry';
+import { hintById } from '../ui/tutorial';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
 
@@ -94,6 +95,11 @@ export class DocumentScene extends Phaser.Scene {
       } else {
         panel(g, 20, 30, NOTE_W, NOTE_H, 0xe6dcc4, 1);
       }
+      const hint = session.peekHint();
+      if (hint && hintById(hint.id)?.modes.includes('doc')) {
+        this.draw.text(196, 246, hint.text, { size: 8, color: MUTED, width: 260 });
+        session.ackHint(hint.id);
+      }
       const body = bodyKey ? session.text(bodyKey) : '';
       const lines = wrapLines(body, 22);
       const maxLines = 12;
@@ -145,6 +151,11 @@ export class DocumentScene extends Phaser.Scene {
         g.lineStyle(1, 0xd9b36a, 0.9);
         g.strokeRect(x - 2, y - 2, badge.width + 8, badge.height + 4);
         y += 16;
+      }
+      const hint = session.peekHint();
+      if (hint && hintById(hint.id)?.modes.includes('doc')) {
+        this.draw.text(20, 246, hint.text, { size: 8, color: MUTED, width: SCREEN_W - 40 });
+        session.ackHint(hint.id);
       }
       const body = bodyKey ? session.text(bodyKey) : '';
       const lines = wrapLines(body, 16);

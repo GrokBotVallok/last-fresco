@@ -2,6 +2,7 @@ import type { GameLike } from '../core/Session';
 
 export const SCENE_KEYS = {
   boot: 'Boot',
+  warning: 'Warning',
   title: 'Title',
   explore: 'Explore',
   ui: 'UI',
@@ -43,8 +44,8 @@ export const SCREEN_SCENES: Record<ScreenMode, string> = {
   prototypeEnd: SCENE_KEYS.prototypeEnd,
 };
 
-/** Startup scene chain: Boot loads assets/content, Title owns menus, Explore renders the room. */
-export const SCENE_FLOW = [SCENE_KEYS.boot, SCENE_KEYS.title, SCENE_KEYS.explore] as const;
+/** Startup scene chain: Boot loads assets/content, Warning precedes the title, Explore renders the room. */
+export const SCENE_FLOW = [SCENE_KEYS.boot, SCENE_KEYS.warning, SCENE_KEYS.title, SCENE_KEYS.explore] as const;
 
 const PLAY = [
   SCENE_KEYS.explore,
@@ -52,6 +53,7 @@ const PLAY = [
   SCENE_KEYS.qte,
   SCENE_KEYS.document,
   SCENE_KEYS.ui,
+  SCENE_KEYS.warning,
   SCENE_KEYS.title,
   SCENE_KEYS.ending,
   SCENE_KEYS.map,

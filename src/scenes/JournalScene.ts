@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
+import { hintById } from '../ui/tutorial';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { journalModel, type JournalDocView, type JournalModel } from '../ui/views';
 import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
@@ -175,6 +176,11 @@ export class JournalScene extends Phaser.Scene {
   }
 
   private drawClose(session: Session): void {
+    const hint = session.peekHint();
+    if (hint && hintById(hint.id)?.modes.includes('journal')) {
+      this.draw.text(20, SCREEN_H - 24, hint.text, { size: 8, color: GOLD, width: 330 });
+      session.ackHint(hint.id);
+    }
     const close = this.draw.text(SCREEN_W - 20, SCREEN_H - 24, session.text('journal.close'), { size: 9, color: MUTED });
     close.setOrigin(1, 0);
     this.draw.zone(SCREEN_W - 100, SCREEN_H - 28, 84, 18, () => session.closeScreen());

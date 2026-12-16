@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { QteSpec } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
+import { hintById } from '../ui/tutorial';
 import { DANGER, GOLD, INK, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, bar, panel } from '../ui/widgets';
 
@@ -72,6 +73,11 @@ export class QTEScene extends Phaser.Scene {
     this.draw.zone(panelX + panelW / 2 - 70, 166, 140, 22, () => {
       if (!this.finished) this.finish(true);
     });
+    const hint = session.peekHint();
+    if (hint && hintById(hint.id)?.modes.includes('qte')) {
+      this.draw.text(panelX + 16, 183, hint.text, { size: 8, color: INK, width: panelW - 32 });
+      session.ackHint(hint.id);
+    }
   }
 
   update(): void {

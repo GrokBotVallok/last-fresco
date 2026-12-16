@@ -39,9 +39,10 @@ function sceneSource(name: string): string {
 }
 
 describe('scene flow', () => {
-  it('declares the Boot -> Title -> Explore chain', () => {
-    expect(SCENE_FLOW).toEqual(['Boot', 'Title', 'Explore']);
+  it('declares the Boot -> Warning -> Title -> Explore chain', () => {
+    expect(SCENE_FLOW).toEqual(['Boot', 'Warning', 'Title', 'Explore']);
     expect(SCENE_KEYS.boot).toBe('Boot');
+    expect(SCENE_KEYS.warning).toBe('Warning');
     expect(SCENE_KEYS.title).toBe('Title');
     expect(SCENE_KEYS.explore).toBe('Explore');
   });

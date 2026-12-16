@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { activeGroup, heroById } from '../core/state';
 import { inputOf, sessionMaybe, sessionOf } from '../ui/registry';
+import { revealText, textSpeedCps } from '../ui/settings';
 import { HUD_H } from '../core/constants';
 import { DANGER, GOLD, HUD_Y, INK, MUTED, SCREEN_W } from '../ui/theme';
 import { DrawList, bar, panel } from '../ui/widgets';
@@ -27,6 +28,8 @@ const HIDDEN_MODES = new Set([
 export class UIScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private lastLongDraw = 0;
+  private lastDialogDraw = 0;
+  private dialogDoneLine: Session['line'] = null;
   private bindings: { offRefresh: () => void; offEnding: () => void } | null = null;
 
   constructor() {
@@ -59,6 +62,23 @@ export class UIScene extends Phaser.Scene {
     if (session.mode === 'longAction' && Date.now() - this.lastLongDraw >= 100) {
       this.lastLongDraw = Date.now();
       this.redraw();
+    }
+    if (session.mode === 'dialog' && session.line) {
+      const cps = textSpeedCps(session.settings);
+      if (cps > 0) {
+        const now = Date.now();
+        const shown = revealText(session.line.text, now - session.lineStartedAt, cps);
+        if (shown.length >= session.line.text.length) {
+          // Always paint the completed line once, even if the last tick already revealed it.
+          if (this.dialogDoneLine !== session.line) {
+            this.dialogDoneLine = session.line;
+            this.redraw();
+          }
+        } else if (now - this.lastDialogDraw >= 50) {
+          this.lastDialogDraw = now;
+          this.redraw();
+        }
+      }
     }
   }
 
@@ -168,6 +188,14 @@ export class UIScene extends Phaser.Scene {
     if (explore) {
       this.draw.zone(4, HUD_Y + 2, 306, 26, () => session.handleKey('Enter'));
     }
+    if (explore) {
+      const hint = session.peekHint();
+      if (hint) {
+        const line = this.draw.text(8, HUD_Y + 23, hint.text, { size: 8, color: GOLD, width: 318 });
+        line.setDepth(10);
+        session.ackHint(hint.id);
+      }
+    }
     const invChip = this.draw.text(SCREEN_W - 150, HUD_Y + 22, `I ${session.text('ui.inventory')}`, {
       size: 8,
       color: MUTED,
@@ -201,6 +229,12 @@ export class UIScene extends Phaser.Scene {
       const warn = this.draw.text(8, HUD_Y + 31, session.text('long_action.may_interrupt'), { size: 8, color: DANGER });
       warn.setDepth(10);
     }
+    const hint = session.peekHint();
+    if (hint) {
+      panel(g, 8, HUD_Y - 18, 340, 16, 0x1c232b, 0.96);
+      this.draw.text(12, HUD_Y - 14, hint.text, { size: 8, color: GOLD, width: 332 }).setDepth(10);
+      session.ackHint(hint.id);
+    }
   }
 
   private drawDialog(session: Session): void {
@@ -218,11 +252,13 @@ export class UIScene extends Phaser.Scene {
       }
       textX = 50;
     }
+    const cps = textSpeedCps(session.settings);
+    const shown = revealText(line.text, Date.now() - session.lineStartedAt, cps);
     if (line.speaker) {
       this.draw.text(textX, HUD_Y + 3, line.speaker, { size: 9, color: GOLD });
-      this.draw.text(textX, HUD_Y + 14, line.text, { size: 9, color: INK, width: SCREEN_W - textX - 16 });
+      this.draw.text(textX, HUD_Y + 14, shown, { size: 9, color: INK, width: SCREEN_W - textX - 16 });
     } else {
-      this.draw.text(textX, HUD_Y + 6, line.text, { size: 9, color: INK, width: SCREEN_W - textX - 16 });
+      this.draw.text(textX, HUD_Y + 6, shown, { size: 9, color: INK, width: SCREEN_W - textX - 16 });
     }
     const next = this.draw.text(SCREEN_W - 10, HUD_Y + HUD_H - 12, session.text('ui.next'), {
       size: 8,

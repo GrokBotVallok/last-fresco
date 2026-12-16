@@ -14,7 +14,7 @@ import { setFlag } from '../../src/systems/FlagSystem';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { switchGroup } from '../../src/systems/PartySystem';
 import { validateContent } from '../../src/systems/ContentValidate';
-import { content, walkTo } from '../helpers';
+import { content, interactExit, walkTo } from '../helpers';
 
 function scriptIo(): EventIO {
   return {
@@ -63,12 +63,16 @@ describe('content', () => {
     if (!toCamera.ok) throw new Error(toCamera.error);
     state = toCamera.state;
     state = walkTo(state, db, 12, 0);
+    expect(activeGroup(state)?.roomId).toBe('hall');
+    state = interactExit(state, db);
     expect(activeGroup(state)?.roomId).toBe('gallery');
     state = await runEvent(state, eventById(db, 'ev_fresco_gallery'), ctx(state, db), io);
     expect(state.flags.fresco_truth_seen).toBe(true);
     state = walkTo(state, db, 12, 15);
+    state = interactExit(state, db);
     expect(activeGroup(state)?.roomId).toBe('hall');
     state = walkTo(state, db, 23, 10);
+    state = interactExit(state, db);
     expect(activeGroup(state)?.roomId).toBe('corridor');
     state = await runEvent(state, eventById(db, 'ev_study_door'), ctx(state, db), io);
     expect(state.flags.study_door_open).toBe(true);
@@ -76,10 +80,13 @@ describe('content', () => {
     if (!withKit.ok) throw new Error(withKit.error);
     state = withKit.state;
     state = walkTo(state, db, 23, 10);
+    state = interactExit(state, db);
     expect(activeGroup(state)?.roomId).toBe('corridor');
     state = walkTo(state, db, 12, 0);
+    state = interactExit(state, db);
     expect(activeGroup(state)?.roomId).toBe('study');
     state = walkTo(state, db, 23, 8);
+    state = interactExit(state, db);
     expect(activeGroup(state)?.roomId).toBe('atelier');
 
     const fight = buildBattle(state, db, ['walled'], true);

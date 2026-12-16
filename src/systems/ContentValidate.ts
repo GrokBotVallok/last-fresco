@@ -351,8 +351,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
       if (!content.spawns[exit.to]?.[exit.spawn]) fail(`spawn ${exit.to}:${exit.spawn}`);
       if (!names.has(exit.object)) fail(`exit object ${room.id}:${exit.object}`);
       links.push({ from: room.id, to: exit.to, needFlag: exit.requires?.flag });
-      const obj = runtime.objects.find((entry) => entry.name === exit.object);
-      if (obj && runtime.blocked[obj.y]?.[obj.x]) fail(`exit ${exit.object} sits in a wall`);
     }
     for (const interactable of room.interactables) {
       if (!eventIds.has(interactable.event)) fail(`event ${interactable.event}`);

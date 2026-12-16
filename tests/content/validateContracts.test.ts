@@ -22,6 +22,15 @@ describe('ContentValidate v2 contracts', () => {
     expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
   });
 
+  it('requires the party.no_second UI text', async () => {
+    const db = await content();
+    const clone = cloneContent(db);
+    const party = clone.i18n.party as Record<string, unknown>;
+    delete party.no_second;
+    const errors = validateContent(clone, { fileExists: () => true });
+    expect(errors).toContain('missing text party.no_second');
+  });
+
   it('validates nested else actions and new action/condition references', async () => {
     const db = await content();
     const clone = cloneContent(db);

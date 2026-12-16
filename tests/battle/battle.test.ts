@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { applyBattleResult } from '../../src/battle/applyBattle';
 import { BattleEngine, playBattle } from '../../src/battle/BattleEngine';
 import { buildBattle } from '../../src/battle/setup';
 import type { Command, EngineConfig } from '../../src/battle/types';
@@ -149,5 +150,40 @@ describe('BattleEngine', () => {
       if (hero.prayer > 0 && hero.hp <= hero.maxHp * 0.8) return { type: 'pray' };
       return { type: 'attack', targetIndex: 0 };
     }).log).toEqual(result.log);
+  });
+
+  it('passes hooks and the battle room to killHero in applyBattleResult', async () => {
+    const db = await content();
+    const state = createNewGame(db, 11);
+    const onGroupWipe = vi.fn();
+    const onBecomeActive = vi.fn();
+    const group = state.groups.find((entry) => entry.id === 'group_a');
+    if (!group) throw new Error('group');
+    const heroes = group.members.map((id) => ({
+      id,
+      hp: 0,
+      prayer: 0,
+      alive: false,
+      items: [{ id: db.heroes.find((hero) => hero.id === id)?.uniqueItem ?? '' }],
+    }));
+    const next = applyBattleResult(
+      state,
+      { outcome: 'groupWipe', heroes, log: [], rngState: state.rngState },
+      db,
+      { hooks: { onGroupWipe, onBecomeActive }, roomId: 'gallery' },
+    );
+    expect(next.groups.map((entry) => entry.id)).toEqual(['group_b']);
+    expect(next.activeGroupId).toBe('group_b');
+    expect(next.counters.encounter_cooldown).toBe(20);
+    expect(next.floorItems.gallery?.map((item) => item.itemId).sort()).toEqual(
+      ['lighter', 'medkit', 'vacuum'].sort(),
+    );
+    expect(next.floorItems[group.roomId]).toBeUndefined();
+    expect(onGroupWipe).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_a', activatedGroupId: 'group_b' }),
+    );
+    expect(onBecomeActive).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_b', previousGroupId: 'group_a' }),
+    );
   });
 });

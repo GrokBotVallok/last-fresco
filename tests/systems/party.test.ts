@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { t } from '../../src/core/i18n';
 import type { GameState } from '../../src/core/schemas';
 import { activeGroup, heroById } from '../../src/core/state';
 import { createNewGame } from '../../src/systems/GameFactory';
@@ -369,5 +370,58 @@ describe('PartySystem', () => {
     const errors = validatePartyInvariants(broken);
     expect(errors.length).toBeGreaterThan(0);
     expect(errors.some((error) => error.includes('non-canonical group id'))).toBe(true);
+  });
+
+  it('drops dead hero tools in an explicit death room (battle/QTE/event) instead of the group room', async () => {
+    const state = await newGame();
+    const group = activeGroup(state);
+    if (!group) throw new Error('group');
+    const died = killHero(state, 'lev', { roomId: 'gallery' });
+    expect(died.floorItems[group.roomId]).toBeUndefined();
+    expect(died.floorItems.gallery).toEqual([{ itemId: 'lighter', x: group.x, y: group.y }]);
+
+    const viaString = killHero(state, 'lev', 'study');
+    expect(viaString.floorItems.study).toEqual([{ itemId: 'lighter', x: group.x, y: group.y }]);
+    expect(viaString.floorItems[group.roomId]).toBeUndefined();
+  });
+
+  it('refuses transfer, split and merge outside exploration/party/groups modes', async () => {
+    const base = withFlag(await newGame(), 'intro_vestibule_seen');
+    const alone = withoutGroup(base, 'group_b');
+    const sized = {
+      ...base,
+      groups: base.groups.map((group) =>
+        group.id === 'group_a' ? { ...group, members: ['lev'] } : group,
+      ),
+      heroes: base.heroes.map((hero) =>
+        hero.id === 'asya' || hero.id === 'nina'
+          ? { ...hero, alive: false, hp: 0, groupId: '', uniqueItem: null, slots: [null, null] as [null, null] }
+          : hero,
+      ),
+    };
+    for (const mode of ['battle', 'qte', 'dialog', 'doc', 'longAction']) {
+      const moved = transferHero(base, 'nina', 'group_a', 'group_b', { mode });
+      expect(moved.ok).toBe(false);
+      if (!moved.ok) expect(moved.error).toBe('party.now');
+
+      const split = splitGroup(alone, 'group_a', ['nina'], mode);
+      expect(split.ok).toBe(false);
+      if (!split.ok) expect(split.error).toBe('party.now');
+
+      const merged = mergeGroups(sized, 'group_a', 'group_b', { mode });
+      expect(merged.ok).toBe(false);
+      if (!merged.ok) expect(merged.error).toBe('party.now');
+    }
+
+    expect(transferHero(base, 'nina', 'group_a', 'group_b', 'party').ok).toBe(true);
+    expect(splitGroup(alone, 'group_a', ['nina'], 'party').ok).toBe(true);
+    expect(mergeGroups(sized, 'group_a', 'group_b', 'party').ok).toBe(true);
+  });
+
+  it('ships UI text for party.no_second and party.wiped', async () => {
+    const db = await content();
+    expect(t(db.i18n, 'party.no_second')).toBe('Вторая связка ещё не с вами.');
+    expect(t(db.i18n, 'party.no_second')).not.toBe('party.no_second');
+    expect(t(db.i18n, 'party.wiped', { id: 'A' })).toBe('Связка A погибла…');
   });
 });

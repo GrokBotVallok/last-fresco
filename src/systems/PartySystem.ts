@@ -45,7 +45,8 @@ export interface BecomeActiveResult {
   becameActive: boolean;
 }
 
-const ALLOWED_PARTY_MODES = new Set(['explore', 'groups', 'group']);
+/** Session modes where party operations are allowed (old `party` menu and future `groups` scene). */
+const ALLOWED_PARTY_MODES = new Set(['explore', 'party', 'groups']);
 
 function modeAllowed(options?: PartyOperationOptions | string): boolean {
   const mode = typeof options === 'string' ? options : options?.mode;

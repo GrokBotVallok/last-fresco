@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { signatureOf } from '../../src/core/ContentLoader';
 import { Rng } from '../../src/core/Rng';
@@ -6,6 +6,7 @@ import { EventSchema, type Action, type EventDef, type GameState } from '../../s
 import { activeGroup, heroById } from '../../src/core/state';
 import { runEvent, type EventIO, type LongActionOutcome, type LongActionSpec } from '../../src/systems/EventRunner';
 import { createNewGame } from '../../src/systems/GameFactory';
+import { killHero } from '../../src/systems/PartySystem';
 import { content } from '../helpers';
 
 type TestIo = EventIO & { calls: string[]; says: string[]; longSpecs: LongActionSpec[] };
@@ -283,5 +284,33 @@ describe('EventRunner v2 contracts', () => {
     expect(fromA.flags.group_missing).toBe(true);
     expect(fromA.flags.group_has).toBeUndefined();
     expect(fromA.flags.any_has).toBe(true);
+  });
+
+  it('passes GroupWipe/onBecomeActive hooks to killHero and stops the event on a wipe', async () => {
+    const db = await content();
+    let state = createNewGame(db, 1);
+    state = killHero(state, 'asya');
+    state = killHero(state, 'nina');
+    const onGroupWipe = vi.fn();
+    const onBecomeActive = vi.fn();
+    const wipeEvent = event('ev_wipe_test', [
+      { damage: { target: 'leader', amount: 999 } },
+      { setFlag: 'after_damage' },
+    ]);
+    const next = await runEvent(
+      state,
+      wipeEvent,
+      { ...ctx(state, db), hooks: { onGroupWipe, onBecomeActive } },
+      makeIo(),
+    );
+    expect(next.groups.map((group) => group.id)).toEqual(['group_b']);
+    expect(next.activeGroupId).toBe('group_b');
+    expect(next.flags.after_damage).toBeUndefined();
+    expect(onGroupWipe).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_a', activatedGroupId: 'group_b' }),
+    );
+    expect(onBecomeActive).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_b', previousGroupId: 'group_a' }),
+    );
   });
 });

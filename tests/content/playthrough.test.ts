@@ -82,14 +82,14 @@ describe('content', () => {
     state = walkTo(state, db, 23, 8);
     expect(activeGroup(state)?.roomId).toBe('atelier');
 
-    const fight = buildBattle(state, db, ['walled'], true);
-    const policy = (engine: { status: () => { kind: string; heroId?: string }; combatant: (id: string) => { hp: number; maxHp: number; prayer: number; items: { id: string; kind: string; charges?: number }[] }; heroIndex: (id: string) => number }): Command => {
+    const fight = buildBattle(state, db, 'enc_boss');
+    const policy = (engine: { status: () => { kind: string; heroId?: string }; combatant: (id: string) => { hp: number; maxHp: number; prayer: number; items: { id: string; kind: string }[] }; heroIndex: (id: string) => number }): Command => {
       const status = engine.status();
       if (status.kind !== 'input' || !status.heroId) throw new Error(status.kind);
       const hero = engine.combatant(status.heroId);
-      const kit = hero.items.find((item) => item.kind === 'heal' && (item.charges == null || item.charges > 0));
+      const kit = hero.items.find((item) => item.kind === 'heal');
       if (hero.hp <= hero.maxHp * 0.6 && kit) return { type: 'item', itemId: kit.id, targetIndex: engine.heroIndex(status.heroId) };
-      if (hero.prayer > 0 && hero.hp <= hero.maxHp * 0.85) return { type: 'pray' };
+      if (hero.prayer > 0 && hero.hp <= hero.maxHp * 0.85) return { type: 'pray', targetIndex: 0 };
       return { type: 'attack', targetIndex: 0 };
     };
     const result = playBattle(fight, policy);

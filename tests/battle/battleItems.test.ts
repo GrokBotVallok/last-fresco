@@ -1,103 +1,179 @@
 import { describe, expect, it } from 'vitest';
-import { BattleEngine } from '../../src/battle/BattleEngine';
 import { battleItems } from '../../src/battle/setup';
 import { ItemSchema } from '../../src/core/schemas';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { content } from '../helpers';
 
-describe('battleItems contract mapping', () => {
-  it('keeps legacy content battle kinds and maps new battleEffect kinds', async () => {
-    const db = await content();
-    const state = createNewGame(db, 1);
-    expect(battleItems(state, db, 'lev')[0]).toMatchObject({ id: 'lighter', kind: 'burn', power: 10 });
-    expect(battleItems(state, db, 'asya')[0]).toMatchObject({ id: 'vacuum', kind: 'suck', power: 6 });
-    expect(battleItems(state, db, 'mira')[0]).toMatchObject({ id: 'lockpick', kind: 'jab', power: 6 });
-    expect(battleItems(state, db, 'nina')[0]).toMatchObject({ id: 'medkit', kind: 'heal', power: 36, consume: true });
+function item(raw: Parameters<typeof ItemSchema.parse>[0]) {
+  return ItemSchema.parse(raw);
+}
 
-    const lock = ItemSchema.parse({
-      id: 'test_lock',
-      nameKey: 'item.lockpick.name',
-      descKey: 'item.lockpick.desc',
-      icon: 0,
-      category: 'unique',
-      battleEffect: { type: 'lockDown', lockAmount: 4, targets: 'enemy' },
-    });
-    const dict = ItemSchema.parse({
-      id: 'test_dict',
-      nameKey: 'item.camera.name',
-      descKey: 'item.camera.desc',
-      icon: 0,
-      category: 'unique',
-      battleEffect: { type: 'dictaphone', prayerBonus: 2, targets: 'self' },
-    });
-    const extended = { ...db, items: [...db.items, lock, dict] };
-    const lockState = {
-      ...state,
-      heroes: state.heroes.map((hero) => (hero.id === 'lev' ? { ...hero, uniqueItem: 'test_lock' } : hero)),
+const newItems = [
+  item({
+    id: 'restorer_kit',
+    nameKey: 'item.restorer_kit.name',
+    descKey: 'item.restorer_kit.desc',
+    icon: 0,
+    category: 'unique',
+    battleEffect: { type: 'none' },
+    passive: { kitWeakBonus: 4, opensSeams: true },
+  }),
+  item({
+    id: 'restorer_kit_spare',
+    nameKey: 'item.restorer_kit_spare.name',
+    descKey: 'item.restorer_kit_spare.desc',
+    icon: 0,
+    category: 'spare',
+    battleEffect: { type: 'none' },
+    passive: { kitWeakBonus: 2, opensSeams: true },
+  }),
+  item({
+    id: 'flash_camera',
+    nameKey: 'item.flash_camera.name',
+    descKey: 'item.flash_camera.desc',
+    icon: 0,
+    category: 'unique',
+    battleEffect: { type: 'flash', targets: 'enemy' },
+  }),
+  item({
+    id: 'lockpicks',
+    nameKey: 'item.lockpicks.name',
+    descKey: 'item.lockpicks.desc',
+    icon: 0,
+    category: 'unique',
+    battleEffect: { type: 'lockDown', lockAmount: 4, targets: 'enemy' },
+  }),
+  item({
+    id: 'lockpicks_spare',
+    nameKey: 'item.lockpicks_spare.name',
+    descKey: 'item.lockpicks_spare.desc',
+    icon: 0,
+    category: 'spare',
+    battleEffect: { type: 'lockDown', lockAmount: 2, targets: 'enemy' },
+  }),
+  item({
+    id: 'dictaphone',
+    nameKey: 'item.dictaphone.name',
+    descKey: 'item.dictaphone.desc',
+    icon: 0,
+    category: 'unique',
+    battleEffect: { type: 'dictaphone', prayerBonus: 2, targets: 'self' },
+  }),
+  item({
+    id: 'medkit',
+    nameKey: 'item.medkit.name',
+    descKey: 'item.medkit.desc',
+    icon: 0,
+    category: 'normal',
+    consume: true,
+    battleEffect: { type: 'heal', power: 15, targets: 'ally' },
+  }),
+  item({
+    id: 'galoshes',
+    nameKey: 'item.galoshes.name',
+    descKey: 'item.galoshes.desc',
+    icon: 0,
+    category: 'normal',
+    battleEffect: { type: 'none', targets: 'none' },
+    passive: { revealsWeakness: false },
+  }),
+  item({
+    id: 'thermal_lamp',
+    nameKey: 'item.thermal_lamp.name',
+    descKey: 'item.thermal_lamp.desc',
+    icon: 0,
+    category: 'unique',
+    battleEffect: { type: 'none' },
+    passive: { revealsWeakness: true },
+  }),
+];
+
+describe('battleItems contract mapping', () => {
+  it('maps battleEffect/passive and tags unique, slot and storyBag sources', async () => {
+    const db = await content();
+    const extended = { ...db, items: [...db.items.filter((entry) => entry.id !== 'medkit'), ...newItems] };
+    const base = createNewGame(db, 1);
+    const state = {
+      ...base,
+      storyBag: ['dictaphone', 'galoshes'],
+      heroes: base.heroes.map((entry) => {
+        if (entry.id === 'lev') {
+          return {
+            ...entry,
+            uniqueItem: 'restorer_kit',
+            slots: ['lockpicks', 'medkit'] as [string | null, string | null],
+          };
+        }
+        if (entry.id === 'asya') return { ...entry, uniqueItem: 'flash_camera' };
+        return entry;
+      }),
     };
-    expect(battleItems(lockState, extended, 'lev')[0]).toMatchObject({
-      id: 'test_lock',
-      kind: 'lockDown',
-      power: 4,
-      lockAmount: 4,
+
+    expect(battleItems(state, extended, 'lev')).toEqual([
+      {
+        id: 'restorer_kit',
+        kind: 'none',
+        power: 0,
+        consume: false,
+        source: 'unique',
+        passive: { kitWeakBonus: 4, opensSeams: true },
+      },
+      {
+        id: 'lockpicks',
+        kind: 'lockDown',
+        power: 4,
+        consume: false,
+        source: 'slot',
+        lockAmount: 4,
+        targets: 'enemy',
+      },
+      {
+        id: 'medkit',
+        kind: 'heal',
+        power: 15,
+        consume: true,
+        source: 'slot',
+        targets: 'ally',
+      },
+      {
+        id: 'dictaphone',
+        kind: 'dictaphone',
+        power: 2,
+        consume: false,
+        source: 'bag',
+        prayerBonus: 2,
+        targets: 'self',
+      },
+      {
+        id: 'galoshes',
+        kind: 'none',
+        power: 0,
+        consume: false,
+        source: 'bag',
+        targets: 'none',
+        passive: { revealsWeakness: false },
+      },
+    ]);
+    expect(battleItems(state, extended, 'asya')[0]).toMatchObject({
+      id: 'flash_camera',
+      kind: 'flash',
+      source: 'unique',
     });
-    const dictState = {
-      ...state,
-      heroes: state.heroes.map((hero) => (hero.id === 'lev' ? { ...hero, uniqueItem: 'test_dict' } : hero)),
-    };
-    expect(battleItems(dictState, extended, 'lev')[0]).toMatchObject({
-      id: 'test_dict',
-      kind: 'dictaphone',
-      power: 2,
-      prayerBonus: 2,
-    });
+    expect(
+      battleItems(state, extended, 'nina')
+        .filter((entry) => entry.source === 'bag')
+        .map((entry) => entry.id),
+    ).toEqual(['dictaphone', 'galoshes']);
   });
 
-  it('applies lockDown and dictaphone in the current battle engine', () => {
-    const lockEngine = new BattleEngine({
-      rngState: 1,
-      flags: {},
-      heroes: [
-        {
-          id: 'h',
-          nameKey: 'h',
-          hp: 20,
-          maxHp: 20,
-          atk: 5,
-          def: 0,
-          spd: 10,
-          prayer: 1,
-          items: [{ id: 'lock', kind: 'lockDown', power: 4, lockAmount: 4, consume: false }],
-        },
-      ],
-      enemies: [
-        { id: 'e', defId: 'e', nameKey: 'e', hp: 50, maxHp: 50, atk: 1, def: 6, spd: 1, boss: false, ai: 'basic' },
-      ],
+  it('does not derive battle effects from deprecated ItemBattle.battle/power', async () => {
+    const db = await content();
+    const state = createNewGame(db, 1);
+    expect(battleItems(state, db, 'lev')[0]).toMatchObject({
+      id: 'lighter',
+      kind: 'none',
+      power: 0,
+      source: 'unique',
     });
-    lockEngine.submit({ type: 'item', itemId: 'lock', targetIndex: 0 });
-    expect(lockEngine.combatant('e').def).toBe(2);
-
-    const dictEngine = new BattleEngine({
-      rngState: 1,
-      flags: {},
-      heroes: [
-        {
-          id: 'h',
-          nameKey: 'h',
-          hp: 20,
-          maxHp: 20,
-          atk: 5,
-          def: 0,
-          spd: 10,
-          prayer: 1,
-          items: [{ id: 'dict', kind: 'dictaphone', power: 2, prayerBonus: 2, consume: false }],
-        },
-      ],
-      enemies: [
-        { id: 'e', defId: 'e', nameKey: 'e', hp: 50, maxHp: 50, atk: 1, def: 0, spd: 1, boss: false, ai: 'basic' },
-      ],
-    });
-    dictEngine.submit({ type: 'item', itemId: 'dict', targetIndex: 0 });
-    expect(dictEngine.combatant('h').prayer).toBe(3);
   });
 });

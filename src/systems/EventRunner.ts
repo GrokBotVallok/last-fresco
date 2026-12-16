@@ -2,8 +2,8 @@ import type { ContentDB } from '../core/ContentLoader';
 import { Rng } from '../core/Rng';
 import type { Action, EventDef, GameState } from '../core/schemas';
 import { activeGroup, groupMembers, heroById, mapHero } from '../core/state';
+import type { BattleOutcome } from '../battle/types';
 import { conditionsOk } from './Conditions';
-import { expandEncounter } from './EncounterSystem';
 import { clearFlag, setFlag } from './FlagSystem';
 import {
   addFloorItem,
@@ -17,7 +17,7 @@ import {
 import { transitionTo } from './MovementSystem';
 import { killHero, type PartyHooks } from './PartySystem';
 
-export type BattleOutcome = 'victory' | 'flee' | 'retreat' | 'groupWipe';
+export type { BattleOutcome };
 export type LongActionOutcome = 'done' | 'interrupted' | 'cancelled';
 
 export interface LongActionSpec {
@@ -36,7 +36,7 @@ export interface EventIO {
   qte(spec: { id: string; keys: string[]; windowMs: number }): Promise<boolean>;
   openNote(id: string): Promise<void>;
   openFresco(id: string, revealed: boolean): Promise<void>;
-  startBattle(state: GameState, monsters: string[], boss: boolean): Promise<{ outcome: BattleOutcome; state: GameState }>;
+  startBattle(state: GameState, encounterId: string): Promise<{ outcome: BattleOutcome; state: GameState }>;
   autosave(state: GameState): Promise<void>;
   ending(state: GameState): Promise<void>;
   sync(state: GameState): void;
@@ -203,13 +203,9 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
     } else if ('startBattle' in action) {
       const encounter = ctx.content.encounters.find((entry) => entry.id === action.startBattle.encounter);
       if (!encounter) throw new Error(`encounter:${action.startBattle.encounter}`);
-      const monsters = expandEncounter(encounter);
-      const boss =
-        encounter.kind === 'boss' ||
-        monsters.some((monsterId) => ctx.content.monsters.find((monster) => monster.id === monsterId)?.boss === true);
       current = syncRng(current, ctx.rng);
       io.sync(current);
-      const fought = await io.startBattle(current, monsters, boss);
+      const fought = await io.startBattle(current, encounter.id);
       current = fought.state;
       ctx.rng = Rng.fromState(current.rngState);
       io.sync(current);

@@ -26,9 +26,15 @@ export interface SaveStore {
 
 export interface SaveContext {
   /** Hero ids from the current content (`content.heroes`). Unknown heroes reject the save. */
-  knownHeroIds?: Iterable<string>;
+  knownHeroIds: Iterable<string>;
   /** Entry tile per room, used to place legacy string floor items. */
   roomEntry?: Record<string, { x: number; y: number }>;
+}
+
+/** Structural subset of ContentDB needed to build a save context. */
+export interface SaveContentSource {
+  heroes: readonly { id: string }[];
+  spawns: Record<string, Record<string, { x: number; y: number }>>;
 }
 
 export class SaveError extends Error {
@@ -41,14 +47,44 @@ export class SaveError extends Error {
   }
 }
 
+export function saveErrorMessage(error: unknown): string {
+  return error instanceof SaveError ? error.message : SAVE_REJECTED_MESSAGE;
+}
+
+const ENTRY_SPAWNS = ['entry', 'entry_b', 'party', 'party_a'];
+
+function pickEntryTile(spawns: Record<string, { x: number; y: number }>): { x: number; y: number } | null {
+  for (const name of ENTRY_SPAWNS) {
+    const tile = spawns[name];
+    if (tile) return { x: tile.x, y: tile.y };
+  }
+  for (const [name, tile] of Object.entries(spawns)) {
+    if (name.startsWith('from_')) return { x: tile.x, y: tile.y };
+  }
+  const first = Object.values(spawns)[0];
+  return first ? { x: first.x, y: first.y } : null;
+}
+
+/** Builds the required read/load context from the loaded content database. */
+export function saveContextFor(content: SaveContentSource): SaveContext {
+  const roomEntry: Record<string, { x: number; y: number }> = {};
+  for (const [roomId, spawns] of Object.entries(content.spawns)) {
+    const tile = pickEntryTile(spawns);
+    if (tile) roomEntry[roomId] = tile;
+  }
+  return { knownHeroIds: content.heroes.map((hero) => hero.id), roomEntry };
+}
+
 type RawRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is RawRecord {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isPreV2State(raw: unknown): boolean {
-  return isRecord(raw) && Number(raw.schemaVersion ?? 0) !== SCHEMA_VERSION;
+function entryTileFor(context: SaveContext, roomId: string): { x: number; y: number } {
+  const tile = context.roomEntry?.[roomId];
+  if (!tile) throw new SaveError(`save.floor:${roomId}`);
+  return tile;
 }
 
 function migrateFloorEntry(
@@ -71,32 +107,41 @@ function migrateFloorEntry(
   out[roomId] = list;
 }
 
+function activeRoomFromRaw(raw: RawRecord): string | null {
+  const groups = Array.isArray(raw.groups) ? raw.groups : [];
+  const groupRecords = groups.filter(isRecord);
+  const activeId = typeof raw.activeGroupId === 'string' ? raw.activeGroupId : '';
+  const group = groupRecords.find((entry) => entry.id === activeId) ?? groupRecords[0];
+  return group && typeof group.roomId === 'string' ? group.roomId : null;
+}
+
 /**
  * v1 stored floor loot as a flat list `{ itemId, roomId, x, y }`; v2 keys it by room.
- * Legacy string entries become items on the room entry tile.
+ * Legacy string entries become items on the room entry tile from current content.
  */
 function migrateFloorItems(
   raw: unknown,
-  roomEntry?: Record<string, { x: number; y: number }>,
+  context: SaveContext,
+  defaultRoomId: string | null,
 ): Record<string, FloorItem[]> {
-  const tileFor = (roomId: string) => roomEntry?.[roomId] ?? { x: 0, y: 0 };
   const out: Record<string, FloorItem[]> = {};
 
   if (isRecord(raw)) {
     for (const [roomId, list] of Object.entries(raw)) {
-      const fallback = tileFor(roomId);
       if (typeof list === 'string') {
-        migrateFloorEntry(out, roomId, list, undefined, undefined, fallback);
+        const tile = entryTileFor(context, roomId);
+        migrateFloorEntry(out, roomId, list, tile.x, tile.y, tile);
         continue;
       }
       if (!Array.isArray(list)) continue;
       for (const entry of list) {
         if (typeof entry === 'string') {
-          migrateFloorEntry(out, roomId, entry, undefined, undefined, fallback);
+          const tile = entryTileFor(context, roomId);
+          migrateFloorEntry(out, roomId, entry, tile.x, tile.y, tile);
           continue;
         }
         if (!isRecord(entry) || typeof entry.itemId !== 'string') continue;
-        migrateFloorEntry(out, roomId, entry.itemId, entry.x, entry.y, fallback);
+        migrateFloorEntry(out, roomId, entry.itemId, entry.x, entry.y, context.roomEntry?.[roomId] ?? { x: 0, y: 0 });
       }
     }
     return out;
@@ -105,22 +150,30 @@ function migrateFloorItems(
   if (!Array.isArray(raw)) return out;
   for (const entry of raw) {
     if (typeof entry === 'string') {
-      const fallback = tileFor('unknown');
-      migrateFloorEntry(out, 'unknown', entry, undefined, undefined, fallback);
+      if (!defaultRoomId) throw new SaveError('save.floor:unknown');
+      const tile = entryTileFor(context, defaultRoomId);
+      migrateFloorEntry(out, defaultRoomId, entry, tile.x, tile.y, tile);
       continue;
     }
     if (!isRecord(entry) || typeof entry.itemId !== 'string') continue;
     const roomId = typeof entry.roomId === 'string' && entry.roomId.length > 0 ? entry.roomId : 'unknown';
-    migrateFloorEntry(out, roomId, entry.itemId, entry.x, entry.y, tileFor(roomId));
+    migrateFloorEntry(
+      out,
+      roomId,
+      entry.itemId,
+      entry.x,
+      entry.y,
+      context.roomEntry?.[roomId] ?? { x: 0, y: 0 },
+    );
   }
   return out;
 }
 
 /** v1 -> v2 migration. v1 fields `charges` and `stepsSinceEncounter` are dropped. */
-function migrateToV2(input: RawRecord, context?: SaveContext): RawRecord {
+function migrateToV2(input: RawRecord, context: SaveContext): RawRecord {
   const out: RawRecord = { ...input };
 
-  out.floorItems = migrateFloorItems(input.floorItems, context?.roomEntry);
+  out.floorItems = migrateFloorItems(input.floorItems, context, activeRoomFromRaw(input));
 
   const storyBag = Array.isArray(input.storyBag)
     ? [...new Set(input.storyBag.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0))]
@@ -161,7 +214,7 @@ function migrateToV2(input: RawRecord, context?: SaveContext): RawRecord {
   return out;
 }
 
-type Migration = (raw: RawRecord, context?: SaveContext) => RawRecord;
+type Migration = (raw: RawRecord, context: SaveContext) => RawRecord;
 
 const MIGRATIONS: Record<number, Migration> = {
   0: migrateToV2,
@@ -178,14 +231,14 @@ function parseState(raw: RawRecord): GameState {
  * Enforce the party invariants from 02 §3.1: 1–2 living groups of 1–3 living heroes,
  * every living hero belongs to exactly one group, `groupId` agrees with the group,
  * dead heroes are not in `members`, and `activeGroupId` points at a living group.
- * v1 snapshots are also moved to the canonical `group_a`/`group_b` ids.
+ * Saves are always checked against the current content hero ids.
  */
-function normalizeState(state: GameState, canonicalGroupIds: boolean, context?: SaveContext): GameState {
-  const known = context?.knownHeroIds ? new Set(context.knownHeroIds) : null;
+function normalizeState(state: GameState, canonicalGroupIds: boolean, context: SaveContext): GameState {
+  const known = new Set(context.knownHeroIds);
   const heroIds = new Set<string>();
   for (const hero of state.heroes) {
     if (heroIds.has(hero.id)) throw new SaveError('save.heroes');
-    if (known && !known.has(hero.id)) throw new SaveError(`save.heroes:${hero.id}`);
+    if (!known.has(hero.id)) throw new SaveError(`save.heroes:${hero.id}`);
     heroIds.add(hero.id);
   }
 
@@ -292,7 +345,7 @@ function normalizeState(state: GameState, canonicalGroupIds: boolean, context?: 
   };
 }
 
-export function migrate(input: unknown, context?: SaveContext): GameState {
+export function migrate(input: unknown, context: SaveContext): GameState {
   if (!isRecord(input)) throw new SaveError('save.bad');
   let raw: RawRecord = { ...input };
   const initialVersion = Number(raw.schemaVersion ?? 0);
@@ -313,12 +366,10 @@ export function migrate(input: unknown, context?: SaveContext): GameState {
   return parseState(normalized as unknown as RawRecord);
 }
 
-function decodeBlob(raw: unknown, context?: SaveContext): SaveBlob | null {
+function decodeBlob(raw: unknown, context: SaveContext): SaveBlob | null {
   if (raw == null) return null;
   if (!isRecord(raw)) throw new SaveError('save.blob');
   if (raw.state == null) throw new SaveError('save.blob');
-  // Old slices stored before schema v2 must be checked against current content heroes.
-  if (isPreV2State(raw.state) && !context?.knownHeroIds) throw new SaveError('save.heroes');
   return {
     savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '',
     label: typeof raw.label === 'string' ? raw.label : '',
@@ -326,7 +377,7 @@ function decodeBlob(raw: unknown, context?: SaveContext): SaveBlob | null {
   };
 }
 
-function decodeKey(storage: Storage, key: string, context?: SaveContext): SaveBlob | null {
+function decodeKey(storage: Storage, key: string, context: SaveContext): SaveBlob | null {
   const text = storage.getItem(key);
   if (text === null) return null;
   let parsed: unknown;
@@ -340,10 +391,6 @@ function decodeKey(storage: Storage, key: string, context?: SaveContext): SaveBl
 
 export function emptyStore(): SaveStore {
   return { slots: [null, null, null], autosave: null };
-}
-
-function hasV2Keys(storage: Storage): boolean {
-  return SAVE_KEYS.some((key) => storage.getItem(key) !== null);
 }
 
 interface LegacyStore {
@@ -367,33 +414,31 @@ function readLegacyStore(storage: Storage): LegacyStore | null {
   };
 }
 
-function readV2Store(storage: Storage, context?: SaveContext): SaveStore {
-  const slots = SAVE_SLOT_KEYS.map((key) => decodeKey(storage, key, context));
-  return {
-    slots: [slots[0] ?? null, slots[1] ?? null, slots[2] ?? null],
-    autosave: decodeKey(storage, SAVE_AUTO_KEY, context),
-  };
-}
-
-/** One-time shape migration from `poslednyaya-freska:v1` into the four v2 keys. */
-function migrateLegacyStore(storage: Storage, legacy: LegacyStore, context?: SaveContext): SaveStore {
-  // Decode everything before writing: a rejected slice leaves the legacy store intact.
-  const slots: [SaveBlob | null, SaveBlob | null, SaveBlob | null] = [
-    decodeBlob(legacy.slots[0], context),
-    decodeBlob(legacy.slots[1], context),
-    decodeBlob(legacy.slots[2], context),
+/**
+ * Runs whenever the legacy key still exists, regardless of v2 keys already present:
+ * an existing v2 blob wins for its slot, missing slots are filled from legacy, and
+ * the legacy key is removed only after every pending entry was written successfully.
+ * A rejected slice aborts the whole migration and leaves the legacy store intact.
+ */
+function migrateLegacyIfNeeded(storage: Storage, context: SaveContext): void {
+  const legacy = readLegacyStore(storage);
+  if (!legacy) return;
+  const pending: [string, unknown][] = [
+    [SAVE_SLOT_KEYS[0], legacy.slots[0]],
+    [SAVE_SLOT_KEYS[1], legacy.slots[1]],
+    [SAVE_SLOT_KEYS[2], legacy.slots[2]],
+    [SAVE_AUTO_KEY, legacy.autosave],
   ];
-  const autosave = decodeBlob(legacy.autosave, context);
-  const entries: [string, SaveBlob | null][] = [
-    [SAVE_SLOT_KEYS[0], slots[0]],
-    [SAVE_SLOT_KEYS[1], slots[1]],
-    [SAVE_SLOT_KEYS[2], slots[2]],
-    [SAVE_AUTO_KEY, autosave],
-  ];
+  const ready: [string, SaveBlob][] = [];
+  for (const [key, raw] of pending) {
+    if (raw == null) continue;
+    if (storage.getItem(key) !== null) continue;
+    const blob = decodeBlob(raw, context);
+    if (blob) ready.push([key, blob]);
+  }
   const written: string[] = [];
   try {
-    for (const [key, blob] of entries) {
-      if (!blob) continue;
+    for (const [key, blob] of ready) {
       storage.setItem(key, JSON.stringify(blob));
       written.push(key);
     }
@@ -402,14 +447,18 @@ function migrateLegacyStore(storage: Storage, legacy: LegacyStore, context?: Sav
     throw error;
   }
   storage.removeItem(LEGACY_SAVE_KEY);
-  return { slots, autosave };
 }
 
-export function readStore(storage: Storage, context?: SaveContext): SaveStore {
-  if (!hasV2Keys(storage)) {
-    const legacy = readLegacyStore(storage);
-    if (legacy) return migrateLegacyStore(storage, legacy, context);
-  }
+function readV2Store(storage: Storage, context: SaveContext): SaveStore {
+  const slots = SAVE_SLOT_KEYS.map((key) => decodeKey(storage, key, context));
+  return {
+    slots: [slots[0] ?? null, slots[1] ?? null, slots[2] ?? null],
+    autosave: decodeKey(storage, SAVE_AUTO_KEY, context),
+  };
+}
+
+export function readStore(storage: Storage, context: SaveContext): SaveStore {
+  migrateLegacyIfNeeded(storage, context);
   return readV2Store(storage, context);
 }
 
@@ -418,18 +467,17 @@ export function saveToSlot(
   slot: 0 | 1 | 2,
   state: GameState,
   label: string,
+  context: SaveContext,
   now = new Date(),
-  context?: SaveContext,
 ): SaveBlob {
   const blob: SaveBlob = { savedAt: now.toISOString(), label, state: migrate(state, context) };
+  migrateLegacyIfNeeded(storage, context);
   storage.setItem(SAVE_SLOT_KEYS[slot], JSON.stringify(blob));
   return blob;
 }
 
-export function loadSlot(storage: Storage, slot: 0 | 1 | 2, context?: SaveContext): GameState | null {
-  if (!hasV2Keys(storage)) {
-    return readStore(storage, context).slots[slot]?.state ?? null;
-  }
+export function loadSlot(storage: Storage, slot: 0 | 1 | 2, context: SaveContext): GameState | null {
+  migrateLegacyIfNeeded(storage, context);
   return decodeKey(storage, SAVE_SLOT_KEYS[slot], context)?.state ?? null;
 }
 
@@ -437,17 +485,16 @@ export function autosave(
   storage: Storage,
   state: GameState,
   label: string,
+  context: SaveContext,
   now = new Date(),
-  context?: SaveContext,
 ): SaveBlob {
   const blob: SaveBlob = { savedAt: now.toISOString(), label, state: migrate(state, context) };
+  migrateLegacyIfNeeded(storage, context);
   storage.setItem(SAVE_AUTO_KEY, JSON.stringify(blob));
   return blob;
 }
 
-export function loadAutosave(storage: Storage, context?: SaveContext): GameState | null {
-  if (!hasV2Keys(storage)) {
-    return readStore(storage, context).autosave?.state ?? null;
-  }
+export function loadAutosave(storage: Storage, context: SaveContext): GameState | null {
+  migrateLegacyIfNeeded(storage, context);
   return decodeKey(storage, SAVE_AUTO_KEY, context)?.state ?? null;
 }

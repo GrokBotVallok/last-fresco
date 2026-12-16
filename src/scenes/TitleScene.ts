@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { loadAutosave, loadSlot, readStore } from '../systems/SaveSystem';
+import { emptyStore, loadAutosave, loadSlot, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
 import { audioOf, contentOf, i18nOf, inputOf } from '../ui/registry';
 import { Session } from '../core/Session';
 import { t } from '../core/i18n';
@@ -54,22 +54,37 @@ export class TitleScene extends Phaser.Scene {
     const tree = i18nOf(this);
     const text = (key: string, vars?: Record<string, string | number>) => t(tree, key, vars);
     if (this.page === 'load') {
-      const store = readStore(localStorage);
+      let store: SaveStore;
+      try {
+        store = readStore(localStorage, saveContextFor(contentOf(this)));
+      } catch (error) {
+        this.note = saveErrorMessage(error);
+        store = emptyStore();
+      }
+      const context = saveContextFor(contentOf(this));
       const slots = store.slots.map((blob, index) => ({
         label: blob ? `${text('menu.slot', { n: index + 1 })}: ${blob.label}` : `${text('menu.slot', { n: index + 1 })}: ${text('menu.slot_empty')}`,
         run: () => {
-          const state = loadSlot(localStorage, index as 0 | 1 | 2);
-          if (!state) this.note = text('menu.empty');
-          else this.begin(state);
+          try {
+            const state = loadSlot(localStorage, index as 0 | 1 | 2, context);
+            if (!state) this.note = text('menu.empty');
+            else this.begin(state);
+          } catch (error) {
+            this.note = saveErrorMessage(error);
+          }
         },
       }));
       const auto = store.autosave;
       slots.push({
         label: auto ? `${text('menu.autosave')}: ${auto.label}` : `${text('menu.autosave')}: ${text('menu.slot_empty')}`,
         run: () => {
-          const state = loadAutosave(localStorage);
-          if (!state) this.note = text('menu.empty');
-          else this.begin(state);
+          try {
+            const state = loadAutosave(localStorage, context);
+            if (!state) this.note = text('menu.empty');
+            else this.begin(state);
+          } catch (error) {
+            this.note = saveErrorMessage(error);
+          }
         },
       });
       slots.push({ label: text('menu.back'), run: () => { this.page = 'root'; this.cursor = 0; } });
@@ -80,9 +95,13 @@ export class TitleScene extends Phaser.Scene {
       {
         label: text('menu.continue'),
         run: () => {
-          const state = loadAutosave(localStorage);
-          if (!state) this.note = text('menu.empty');
-          else this.begin(state);
+          try {
+            const state = loadAutosave(localStorage, saveContextFor(contentOf(this)));
+            if (!state) this.note = text('menu.empty');
+            else this.begin(state);
+          } catch (error) {
+            this.note = saveErrorMessage(error);
+          }
         },
       },
       { label: text('menu.load'), run: () => { this.page = 'load'; this.cursor = 0; } },

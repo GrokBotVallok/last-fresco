@@ -14,7 +14,9 @@ import {
   SAVE_REJECTED_MESSAGE,
   SAVE_SLOT_KEYS,
   SaveError,
+  saveContextFor,
   saveToSlot,
+  type SaveContext,
 } from '../../src/systems/SaveSystem';
 import { content } from '../helpers';
 
@@ -52,16 +54,28 @@ function legacySnapshot(db: ContentDB, seed: number): Record<string, unknown> {
   return legacy;
 }
 
+/** Mirrors the entry-tile priority used by saveContextFor. */
+function entryTilePriority(spawns: Record<string, { x: number; y: number }>): { x: number; y: number } {
+  for (const name of ['entry', 'entry_b', 'party', 'party_a']) {
+    const tile = spawns[name];
+    if (tile) return tile;
+  }
+  for (const [name, tile] of Object.entries(spawns)) {
+    if (name.startsWith('from_')) return tile;
+  }
+  return Object.values(spawns)[0];
+}
+
 describe('SaveSystem', () => {
   it('migrates a version 1 snapshot to v2 and canonicalizes group ids', async () => {
     const db = await content();
-    const knownHeroIds = db.heroes.map((hero) => hero.id);
+    const context = saveContextFor(db);
     const legacy = {
       ...legacySnapshot(db, 9),
-      activeGroupId: 'g2',
+      activeGroupId: 'group_b',
     };
 
-    const next = migrate(legacy, { knownHeroIds });
+    const next = migrate(legacy, context);
 
     expect(next.schemaVersion).toBe(SCHEMA_VERSION);
     expect(next.schemaVersion).toBe(2);
@@ -86,6 +100,7 @@ describe('SaveSystem', () => {
 
   it('fills v2 defaults when migrating a version 0 snapshot', async () => {
     const db = await content();
+    const context = saveContextFor(db);
     const current = createNewGame(db, 4);
     const legacy: Record<string, unknown> = { ...current, schemaVersion: 0 };
     delete legacy.storyBag;
@@ -98,7 +113,7 @@ describe('SaveSystem', () => {
     delete legacy.roomsVisited;
     delete legacy.flags;
 
-    const next = migrate(legacy);
+    const next = migrate(legacy, context);
 
     expect(next.schemaVersion).toBe(2);
     expect(next.storyBag).toEqual([]);
@@ -116,17 +131,19 @@ describe('SaveSystem', () => {
 
   it('converts legacy string floor items to the room entry tile', async () => {
     const db = await content();
-    const knownHeroIds = db.heroes.map((hero) => hero.id);
+    const context = saveContextFor(db);
     const legacy = {
       ...legacySnapshot(db, 3),
       floorItems: { hall: ['medkit', { itemId: 'lighter', x: 1, y: 2 }] },
     };
 
-    const next = migrate(legacy, { knownHeroIds, roomEntry: { hall: { x: 7, y: 8 } } });
+    const next = migrate(legacy, context);
 
+    const tile = context.roomEntry?.hall ?? entryTilePriority(db.spawns.hall);
+    expect(context.roomEntry?.hall).toEqual(tile);
     expect(next.floorItems).toEqual({
       hall: [
-        { itemId: 'medkit', x: 7, y: 8 },
+        { itemId: 'medkit', x: tile.x, y: tile.y },
         { itemId: 'lighter', x: 1, y: 2 },
       ],
     });
@@ -134,7 +151,7 @@ describe('SaveSystem', () => {
 
   it('repairs group invariants and falls back to a valid active group', async () => {
     const db = await content();
-    const knownHeroIds = db.heroes.map((hero) => hero.id);
+    const context = saveContextFor(db);
     const base = createNewGame(db, 6);
     const broken = {
       ...legacySnapshot(db, 6),
@@ -149,7 +166,7 @@ describe('SaveSystem', () => {
       ),
     };
 
-    const next = migrate(broken, { knownHeroIds });
+    const next = migrate(broken, context);
 
     expect(next.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
     expect(next.activeGroupId).toBe('group_a');
@@ -170,7 +187,7 @@ describe('SaveSystem', () => {
 
   it('rejects a save with more than two groups using a clear message', async () => {
     const db = await content();
-    const knownHeroIds = db.heroes.map((hero) => hero.id);
+    const context = saveContextFor(db);
     const base = createNewGame(db, 6);
     const threeGroups = {
       ...base,
@@ -181,36 +198,53 @@ describe('SaveSystem', () => {
       ],
     };
 
-    expect(() => migrate(threeGroups, { knownHeroIds })).toThrow(SaveError);
-    expect(() => migrate(threeGroups, { knownHeroIds })).toThrow(SAVE_REJECTED_MESSAGE);
+    expect(() => migrate(threeGroups, context)).toThrow(SaveError);
+    expect(() => migrate(threeGroups, context)).toThrow(SAVE_REJECTED_MESSAGE);
   });
 
   it('rejects the old vertical slice when its heroes are not in current content', async () => {
     const db = await content();
     const oldSlice = createNewGame(db, 5);
 
+    let caught: unknown;
+    let failed = false;
     try {
       migrate(oldSlice, { knownHeroIds: PROTOTYPE_HERO_IDS });
-      throw new Error('expected rejection');
     } catch (error) {
-      expect(error).toBeInstanceOf(SaveError);
-      expect((error as SaveError).message).toBe(SAVE_REJECTED_MESSAGE);
-      expect((error as SaveError).code).toMatch(/^save\.heroes/);
+      caught = error;
+      failed = true;
     }
+    expect(failed).toBe(true);
+    expect(caught).toBeInstanceOf(SaveError);
+    expect((caught as SaveError).message).toBe(SAVE_REJECTED_MESSAGE);
+    expect((caught as SaveError).code).toMatch(/^save\.heroes/);
+  });
+
+  it('requires a save context with knownHeroIds', async () => {
+    const db = await content();
+    const state = createNewGame(db, 5);
+    let failed = false;
+    try {
+      migrate(state, {} as unknown as SaveContext);
+    } catch {
+      failed = true;
+    }
+    expect(failed).toBe(true);
   });
 
   it('writes separate v2 JSON blobs under the four new keys', async () => {
     const db = await content();
+    const context = saveContextFor(db);
     const storage = memory();
     const first = createNewGame(db, 1);
     const second = createNewGame(db, 2);
     const third = createNewGame(db, 3);
     const savedAt = new Date('2026-01-02T03:04:05.000Z');
 
-    saveToSlot(storage, 0, first, 'A', savedAt);
-    saveToSlot(storage, 1, second, 'B', savedAt);
-    saveToSlot(storage, 2, third, 'C', savedAt);
-    autosave(storage, { ...first, playTimeSec: 40 }, 'auto', savedAt);
+    saveToSlot(storage, 0, first, 'A', context, savedAt);
+    saveToSlot(storage, 1, second, 'B', context, savedAt);
+    saveToSlot(storage, 2, third, 'C', context, savedAt);
+    autosave(storage, { ...first, playTimeSec: 40 }, 'auto', context, savedAt);
 
     for (const key of SAVE_KEYS) expect(storage.getItem(key)).not.toBeNull();
     expect(storage.getItem(LEGACY_SAVE_KEY)).toBeNull();
@@ -220,30 +254,30 @@ describe('SaveSystem', () => {
     expect(raw.label).toBe('A');
     expect(raw.savedAt).toBe(savedAt.toISOString());
 
-    expect(loadSlot(storage, 0)?.seed).toBe(1);
-    expect(loadSlot(storage, 1)?.seed).toBe(2);
-    expect(loadSlot(storage, 2)?.seed).toBe(3);
-    expect(loadAutosave(storage)?.playTimeSec).toBe(40);
-    expect(loadSlot(storage, 0)?.playTimeSec).toBe(0);
+    expect(loadSlot(storage, 0, context)?.seed).toBe(1);
+    expect(loadSlot(storage, 1, context)?.seed).toBe(2);
+    expect(loadSlot(storage, 2, context)?.seed).toBe(3);
+    expect(loadAutosave(storage, context)?.playTimeSec).toBe(40);
+    expect(loadSlot(storage, 0, context)?.playTimeSec).toBe(0);
 
     // Overwriting one slot leaves the others alone.
-    saveToSlot(storage, 1, createNewGame(db, 22), 'B2', savedAt);
-    expect(loadSlot(storage, 0)?.seed).toBe(1);
-    expect(loadSlot(storage, 1)?.seed).toBe(22);
-    expect(loadSlot(storage, 2)?.seed).toBe(3);
-    expect(loadAutosave(storage)?.playTimeSec).toBe(40);
+    saveToSlot(storage, 1, createNewGame(db, 22), 'B2', context, savedAt);
+    expect(loadSlot(storage, 0, context)?.seed).toBe(1);
+    expect(loadSlot(storage, 1, context)?.seed).toBe(22);
+    expect(loadSlot(storage, 2, context)?.seed).toBe(3);
+    expect(loadAutosave(storage, context)?.playTimeSec).toBe(40);
   });
 
   it('reads legacy storage once and migrates its shape into v2 keys', async () => {
     const db = await content();
-    const knownHeroIds = db.heroes.map((hero) => hero.id);
+    const context = saveContextFor(db);
     const storage = memory();
     const slot1 = { savedAt: '2025-01-01T00:00:00.000Z', label: 'Old A', state: legacySnapshot(db, 11) };
     const slot3 = { savedAt: '2025-01-02T00:00:00.000Z', label: 'Old C', state: legacySnapshot(db, 33) };
     const auto = { savedAt: '2025-01-03T00:00:00.000Z', label: 'Old auto', state: legacySnapshot(db, 44) };
     storage.setItem(LEGACY_SAVE_KEY, JSON.stringify({ slots: [slot1, null, slot3], autosave: auto }));
 
-    const store = readStore(storage, { knownHeroIds });
+    const store = readStore(storage, context);
 
     expect(store.slots[0]?.label).toBe('Old A');
     expect(store.slots[0]?.savedAt).toBe(slot1.savedAt);
@@ -262,11 +296,83 @@ describe('SaveSystem', () => {
     expect(storage.getItem(LEGACY_SAVE_KEY)).toBeNull();
 
     // The next read uses the v2 keys.
-    const again = readStore(storage, { knownHeroIds });
+    const again = readStore(storage, context);
     expect(again.slots[0]?.state.seed).toBe(11);
     expect(again.autosave?.state.seed).toBe(44);
-    expect(loadSlot(storage, 2, { knownHeroIds })?.seed).toBe(33);
-    expect(loadAutosave(storage, { knownHeroIds })?.seed).toBe(44);
+    expect(loadSlot(storage, 2, context)?.seed).toBe(33);
+    expect(loadAutosave(storage, context)?.seed).toBe(44);
+  });
+
+  it('keeps an existing v2 key when the legacy store still has entries for it', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const storage = memory();
+    const slot1 = { savedAt: '2025-01-01T00:00:00.000Z', label: 'Old A', state: legacySnapshot(db, 11) };
+    const slot3 = { savedAt: '2025-01-02T00:00:00.000Z', label: 'Old C', state: legacySnapshot(db, 33) };
+    storage.setItem(LEGACY_SAVE_KEY, JSON.stringify({ slots: [slot1, null, slot3], autosave: null }));
+    const existing = createNewGame(db, 22);
+    saveToSlot(storage, 1, existing, 'V2 B', context, new Date('2026-01-01T00:00:00.000Z'));
+
+    const store = readStore(storage, context);
+    expect(store.slots[0]?.state.seed).toBe(11);
+    expect(store.slots[0]?.label).toBe('Old A');
+    expect(store.slots[1]?.state.seed).toBe(22);
+    expect(store.slots[1]?.label).toBe('V2 B');
+    expect(store.slots[2]?.state.seed).toBe(33);
+    expect(store.slots[2]?.label).toBe('Old C');
+    expect(storage.getItem(LEGACY_SAVE_KEY)).toBeNull();
+  });
+
+  it('rolls back partially written v2 keys when a legacy migration write fails', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const data = new Map<string, string>();
+    const storage: Storage = {
+      get length() {
+        return data.size;
+      },
+      clear: () => data.clear(),
+      getItem: (key) => data.get(key) ?? null,
+      key: (index) => [...data.keys()][index] ?? null,
+      removeItem: (key) => data.delete(key),
+      setItem: (key, value) => {
+        if (key === SAVE_SLOT_KEYS[1]) throw new Error('quota');
+        data.set(key, value);
+      },
+    };
+    const slot1 = { savedAt: '2025-01-01T00:00:00.000Z', label: 'Old A', state: legacySnapshot(db, 11) };
+    const slot2 = { savedAt: '2025-01-01T00:00:00.000Z', label: 'Old B', state: legacySnapshot(db, 12) };
+    storage.setItem(LEGACY_SAVE_KEY, JSON.stringify({ slots: [slot1, slot2, null], autosave: null }));
+
+    expect(() => readStore(storage, context)).toThrow('quota');
+    expect(storage.getItem(LEGACY_SAVE_KEY)).not.toBeNull();
+    for (const key of SAVE_KEYS) expect(storage.getItem(key)).toBeNull();
+  });
+
+  it('throws save.floor:<roomId> for string floor items without a room entry tile', async () => {
+    const db = await content();
+    const context: SaveContext = { knownHeroIds: db.heroes.map((hero) => hero.id) };
+    const legacy = { ...legacySnapshot(db, 3), floorItems: { unknown_room: 'medkit' } };
+    let caught: unknown;
+    let failed = false;
+    try {
+      migrate(legacy, context);
+    } catch (error) {
+      caught = error;
+      failed = true;
+    }
+    expect(failed).toBe(true);
+    expect(caught).toBeInstanceOf(SaveError);
+    expect((caught as SaveError).code).toBe('save.floor:unknown_room');
+  });
+
+  it('derives room entry tiles from spawn priority via saveContextFor', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    expect(Object.keys(context.roomEntry ?? {})).toEqual(Object.keys(db.spawns));
+    for (const [roomId, spawns] of Object.entries(db.spawns)) {
+      expect(context.roomEntry?.[roomId]).toEqual(entryTilePriority(spawns));
+    }
   });
 
   it('rejects legacy old-slice saves instead of loading them silently and keeps manual slots', async () => {
@@ -282,7 +388,6 @@ describe('SaveSystem', () => {
 
     expect(() => readStore(storage, context)).toThrow(SaveError);
     expect(() => readStore(storage, context)).toThrow(SAVE_REJECTED_MESSAGE);
-    expect(() => readStore(storage)).toThrow(SAVE_REJECTED_MESSAGE);
     expect(() => loadSlot(storage, 0, context)).toThrow(SAVE_REJECTED_MESSAGE);
     expect(() => loadAutosave(storage, context)).toThrow(SAVE_REJECTED_MESSAGE);
 
@@ -293,10 +398,11 @@ describe('SaveSystem', () => {
 
   it('rejects corrupt v2 keys and incompatible v2 blobs with a clear message', async () => {
     const db = await content();
+    const context = saveContextFor(db);
     const storage = memory();
     storage.setItem(SAVE_SLOT_KEYS[0], '{broken');
-    expect(() => loadSlot(storage, 0)).toThrow(SaveError);
-    expect(() => loadSlot(storage, 0)).toThrow(SAVE_REJECTED_MESSAGE);
+    expect(() => loadSlot(storage, 0, context)).toThrow(SaveError);
+    expect(() => loadSlot(storage, 0, context)).toThrow(SAVE_REJECTED_MESSAGE);
 
     const second = memory();
     const oldState = createNewGame(db, 8);
@@ -309,9 +415,9 @@ describe('SaveSystem', () => {
 
   it('normalizes an invalid activeGroupId when loading a v2 snapshot', async () => {
     const db = await content();
-    const knownHeroIds = db.heroes.map((hero) => hero.id);
+    const context = saveContextFor(db);
     const state = createNewGame(db, 12);
-    const next = migrate({ ...state, activeGroupId: 'missing' }, { knownHeroIds });
+    const next = migrate({ ...state, activeGroupId: 'missing' }, context);
     expect(next.groups.some((group) => group.id === next.activeGroupId)).toBe(true);
     expect(next.activeGroupId).toBe(next.groups[0]?.id);
   });

@@ -19,7 +19,16 @@ import { createNewGame } from '../systems/GameFactory';
 import { dropItem, pickupAt, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
 import { killHero, leaderId, mergeGroups, splitGroup, switchGroup } from '../systems/PartySystem';
-import { autosave as writeAutosave, loadAutosave, loadSlot as readSlot, saveToSlot } from '../systems/SaveSystem';
+import {
+  autosave as writeAutosave,
+  loadAutosave,
+  loadSlot as readSlot,
+  SaveError,
+  saveContextFor,
+  saveErrorMessage,
+  saveToSlot,
+  type SaveContext,
+} from '../systems/SaveSystem';
 
 export type PlayMode =
   | 'title'
@@ -328,15 +337,22 @@ export class Session {
 
   saveTo(slot: 0 | 1 | 2): void {
     try {
-      saveToSlot(localStorage, slot, this.state, this.label());
+      saveToSlot(localStorage, slot, this.state, this.label(), this.saveContext());
       this.toast(this.text('save.saved', { n: slot + 1 }));
-    } catch {
-      this.toast(this.text('menu.empty'));
+    } catch (error) {
+      this.toast(error instanceof SaveError ? error.message : this.text('menu.empty'));
     }
   }
 
   loadInto(slot: 0 | 1 | 2 | 'auto'): boolean {
-    const next = slot === 'auto' ? loadAutosave(localStorage) : readSlot(localStorage, slot);
+    let next: GameState | null;
+    try {
+      const context = this.saveContext();
+      next = slot === 'auto' ? loadAutosave(localStorage, context) : readSlot(localStorage, slot, context);
+    } catch (error) {
+      this.toast(saveErrorMessage(error));
+      return false;
+    }
     if (!next) {
       this.toast(this.text('menu.empty'));
       return false;
@@ -354,7 +370,7 @@ export class Session {
 
   toTitle(): void {
     try {
-      writeAutosave(localStorage, this.state, this.label());
+      writeAutosave(localStorage, this.state, this.label(), this.saveContext());
     } catch {
       /* ignore quota */
     }
@@ -512,6 +528,10 @@ export class Session {
       n: survivors(this.state),
       min: Math.floor(this.state.playTimeSec / 60),
     });
+  }
+
+  private saveContext(): SaveContext {
+    return saveContextFor(this.content);
   }
 
   toast(text: string): void {
@@ -705,7 +725,7 @@ export class Session {
     const died = next.heroes.some((hero) => before.has(hero.id) && !hero.alive);
     if (died) {
       try {
-        writeAutosave(localStorage, this.state, this.label());
+        writeAutosave(localStorage, this.state, this.label(), this.saveContext());
       } catch {
         /* ignore quota */
       }
@@ -729,7 +749,7 @@ export class Session {
 
   private writeAuto(toastKey: string): void {
     try {
-      writeAutosave(localStorage, this.state, this.label());
+      writeAutosave(localStorage, this.state, this.label(), this.saveContext());
       this.toast(toastKey);
     } catch {
       /* ignore quota */

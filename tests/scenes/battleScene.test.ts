@@ -71,23 +71,22 @@ function hero(): EngineHero {
   };
 }
 
-function enemy(boss: boolean): EngineEnemy {
+function enemy(boss: boolean, hp = 18): EngineEnemy {
   return {
     id: 'soot',
     defId: 'soot',
     nameKey: 'monster.soot.name',
-    hp: 18,
+    hp,
     maxHp: 18,
     atk: 4,
     def: 1,
     spd: 3,
     boss,
-    ai: boss ? 'boss' : 'basic',
   };
 }
 
-function battleConfig(boss: boolean): EngineConfig {
-  return { rngState: 1, flags: {}, heroes: [hero()], enemies: [enemy(boss)] };
+function battleConfig(boss: boolean, enemyHp = 18): EngineConfig {
+  return { rngState: 1, flags: {}, heroes: [hero()], enemies: [enemy(boss, enemyHp)] };
 }
 
 interface SceneHost {
@@ -186,11 +185,12 @@ describe('BattleScene reuse', () => {
     const resolveBattle = session.resolveBattle.bind(session);
     session.resolveBattle = (result) => {
       finished += 1;
-      expect(result.outcome).toBe('retreat');
+      expect(result.outcome).toBe('victory');
       resolveBattle(result);
     };
     try {
-      host.start(battleConfig(true));
+      // Движок v2: враг с hp 0 — бой уже окончен победой, экран итога, меню команд не показано.
+      host.start(battleConfig(true, 0));
       expect(selectedCommand(texts)).toBeNull();
       session.handleKey('Enter');
       expect(finished).toBe(1);

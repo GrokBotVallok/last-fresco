@@ -1,4 +1,6 @@
-/** Canonical Z1–Z3 audio set (PLAN §3.5). */
+import { ROOM_ZONES } from '../systems/PrototypeSpec';
+
+/** Canonical Z1–Z3 audio set (PLAN §3.5 / PrototypeSpec.ASSETS). */
 export const AUDIO_NAMES = [
   'amb_z1',
   'amb_z2',
@@ -16,23 +18,23 @@ export const AUDIO_NAMES = [
   'explore',
 ] as const;
 
-/** Files from the old slice still present in public/audio until #24 lands. */
-export const LEGACY_AUDIO_NAMES = ['hit', 'heal'] as const;
-
-const LOAD_NAMES = [...AUDIO_NAMES, ...LEGACY_AUDIO_NAMES] as const;
-
-export type AudioClip = (typeof AUDIO_NAMES)[number] | (typeof LEGACY_AUDIO_NAMES)[number];
+export type AudioClip = (typeof AUDIO_NAMES)[number];
 /** Kept as an alias so scenes/tests written for the old module keep compiling. */
 export type Clip = AudioClip;
 
-/**
- * Legacy names map onto the prototype clip set. Resolution is bidirectional,
- * so an old scene asking for `heal` still gets `sfx_heal` (and vice versa).
- */
-export const AUDIO_ALIASES: Readonly<Record<string, string>> = {
-  hit: 'sfx_hit',
-  heal: 'sfx_heal',
+/** Zone ambience clip per prototype zone (PLAN §3.5). */
+export const AMBIENCE_BY_ZONE: Readonly<Record<string, AudioClip>> = {
+  Z1: 'amb_z1',
+  Z2: 'amb_z2',
+  Z3: 'amb_z3',
+  Z4: 'amb_z3',
 };
+
+/** Ambient loop for a room id; unknown rooms fall back to the Z1 porch ambience. */
+export function ambienceForRoom(roomId: string | undefined): AudioClip {
+  const zone = roomId ? ROOM_ZONES[roomId] : undefined;
+  return (zone ? AMBIENCE_BY_ZONE[zone] : undefined) ?? 'amb_z1';
+}
 
 const MUTE_KEY = 'freska-mute';
 
@@ -57,13 +59,12 @@ export class AudioBus {
   }
 
   /**
-   * Load every known clip, ignoring files that are not present yet. W4 may
-   * ship only the new `amb_*`/`sfx_*` set while old scenes still ask for
-   * `hit`/`heal`; a missing optional clip must never fail boot.
+   * Load every canonical clip. A missing or unreadable clip is recorded in
+   * `missing()` and never fails boot.
    */
   async load(base: string): Promise<void> {
     await Promise.all(
-      LOAD_NAMES.map(async (name) => {
+      AUDIO_NAMES.map(async (name) => {
         try {
           const res = await fetch(`${base}audio/${name}.wav`);
           if (!res.ok) {
@@ -79,9 +80,9 @@ export class AudioBus {
     );
   }
 
-  /** True when a clip (or its alias) is loaded and can be played after unlock. */
+  /** True when a clip is loaded and can be played after unlock. */
   has(name: string): boolean {
-    return this.resolve(name) !== null;
+    return this.raw.has(name) || this.buffers.has(name);
   }
 
   /** Names whose file was actually loaded (useful for diagnostics/tests). */
@@ -132,9 +133,8 @@ export class AudioBus {
   loopPlay(name: Clip | string): void {
     this.wanted = name;
     if (this.muted || !this.ctx) return;
-    const key = this.resolve(name);
-    if (!key) return;
-    if (this.loopName === key && this.loop) return;
+    if (!this.has(name)) return;
+    if (this.loopName === name && this.loop) return;
     const buffer = this.buffer(name);
     if (!buffer) return;
     this.stopLoop();
@@ -144,7 +144,7 @@ export class AudioBus {
     node.connect(this.ctx.destination);
     node.start();
     this.loop = node;
-    this.loopName = key;
+    this.loopName = name;
   }
 
   stop(): void {
@@ -162,36 +162,25 @@ export class AudioBus {
     this.loopName = '';
   }
 
-  /** Resolve the requested name to a loaded buffer key (with legacy aliases). */
-  private resolve(name: string): string | null {
-    if (this.raw.has(name) || this.buffers.has(name)) return name;
-    const alias = AUDIO_ALIASES[name];
-    if (alias && (this.raw.has(alias) || this.buffers.has(alias))) return alias;
-    const legacy = Object.entries(AUDIO_ALIASES).find(([, canonical]) => canonical === name)?.[0];
-    if (legacy && (this.raw.has(legacy) || this.buffers.has(legacy))) return legacy;
-    return null;
-  }
-
   private buffer(name: string): AudioBuffer | null {
-    const key = this.resolve(name);
-    if (!key) return null;
-    const cached = this.buffers.get(key);
+    if (!this.has(name)) return null;
+    const cached = this.buffers.get(name);
     if (cached) return cached;
-    const raw = this.raw.get(key);
+    const raw = this.raw.get(name);
     if (!raw || !this.ctx) return null;
-    if (this.decoding.has(key)) return null;
-    this.decoding.add(key);
+    if (this.decoding.has(name)) return null;
+    this.decoding.add(name);
     const copy = raw.slice(0);
     void this.ctx
       .decodeAudioData(copy)
       .then((decoded) => {
-        this.buffers.set(key, decoded);
-        this.decoding.delete(key);
-        if (this.wanted && this.resolve(this.wanted) === key) this.loopPlay(this.wanted);
+        this.buffers.set(name, decoded);
+        this.decoding.delete(name);
+        if (this.wanted === name) this.loopPlay(this.wanted);
       })
       .catch(() => {
-        this.decoding.delete(key);
-        this.failed.add(key);
+        this.decoding.delete(name);
+        this.failed.add(name);
       });
     return null;
   }

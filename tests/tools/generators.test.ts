@@ -215,8 +215,25 @@ describe('generator entry points', () => {
       'art/portraits.png': [160, 40],
       'art/icons.png': [96, 16],
     };
-    const requiredAudio = ['audio/explore.wav', 'audio/battle.wav', 'audio/hit.wav', 'audio/heal.wav', 'audio/ui.wav'];
+    const requiredAudio = [
+      'audio/amb_z1.wav',
+      'audio/amb_z2.wav',
+      'audio/amb_z3.wav',
+      'audio/sfx_camera.wav',
+      'audio/sfx_ui_move.wav',
+      'audio/sfx_ui_confirm.wav',
+      'audio/sfx_ui_deny.wav',
+      'audio/sfx_hit.wav',
+      'audio/sfx_heal.wav',
+      'audio/sfx_truth.wav',
+      'audio/sfx_death.wav',
+      'audio/explore.wav',
+      'audio/battle.wav',
+      'audio/ui.wav',
+    ];
     expect(generatedFiles).toEqual([...Object.keys(requiredPng), ...requiredAudio].sort());
+    expect(generatedFiles).not.toContain('audio/hit.wav');
+    expect(generatedFiles).not.toContain('audio/heal.wav');
 
     for (const file of generatedFiles) {
       const generated = readFileSync(path.join(out, file));
@@ -237,6 +254,11 @@ describe('generator entry points', () => {
 
     expect(existsSync(path.join(out, 'maps'))).toBe(false);
     expect(generatedFiles.some((file) => file.endsWith('.tmj'))).toBe(false);
+
+    const committedAudio = readdirSync(path.join(repoRoot, 'public', 'audio'))
+      .map((file) => `audio/${file}`)
+      .sort();
+    expect(committedAudio).toEqual(requiredAudio.slice().sort());
   });
 });
 

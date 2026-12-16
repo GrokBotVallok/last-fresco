@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Img } from './lib/image.mjs';
 import { hash } from './lib/hash.mjs';
-import { wav, tone, burst } from './lib/audio.mjs';
+import { wav, tone, burst, noise, sweep, mix } from './lib/audio.mjs';
 
 /**
  * Art and sound generator entry point.
@@ -318,33 +318,100 @@ export function generateArt(root = DEFAULT_OUT) {
   drawIcons(root);
 }
 
+/** Canonical Z1-Z3 audio set (PLAN §3.5 / PrototypeSpec.ASSETS). */
+function audioClips() {
+  return {
+    // Zone ambience loops: Z1 porch/rain, Z2 damp pipes, Z3 drawing rooms.
+    amb_z1: mix([
+      tone(8, [
+        { freq: 55, gain: 0.08, every: 8, from: 0, to: 8 },
+        { freq: 82.41, gain: 0.05, every: 8, from: 0, to: 8 },
+        { freq: 146.83, gain: 0.03, every: 2, from: 0.2, to: 0.8 },
+        { freq: 138.59, gain: 0.03, every: 2, from: 1.1, to: 1.6 },
+        { freq: 880, gain: 0.03, every: 2, from: 0.05, to: 0.12 },
+        { freq: 1174.66, gain: 0.02, every: 2, from: 1.05, to: 1.12 },
+      ]),
+      noise(8, 0.05, 11),
+    ]),
+    amb_z2: mix([
+      tone(8, [
+        { freq: 65.41, gain: 0.08, every: 8, from: 0, to: 8 },
+        { freq: 98, gain: 0.04, every: 8, from: 0, to: 8 },
+        { freq: 392, gain: 0.035, every: 2, from: 0.45, to: 0.62 },
+        { freq: 293.66, gain: 0.03, every: 2, from: 1.35, to: 1.5 },
+        { freq: 233.08, gain: 0.03, every: 4, from: 2.4, to: 2.75 },
+      ]),
+      noise(8, 0.025, 23),
+    ]),
+    amb_z3: mix([
+      tone(8, [
+        { freq: 73.42, gain: 0.07, every: 8, from: 0, to: 8 },
+        { freq: 110, gain: 0.04, every: 8, from: 0, to: 8 },
+        { freq: 466.16, gain: 0.025, every: 4, from: 0.6, to: 1.8 },
+        { freq: 587.33, gain: 0.02, every: 4, from: 2.2, to: 3.0 },
+        { freq: 349.23, gain: 0.02, every: 4, from: 3.4, to: 3.8 },
+      ]),
+      noise(8, 0.03, 37),
+    ]),
+    // One-shot prototype SFX.
+    sfx_camera: mix([
+      burst(0.05, 1400),
+      sweep(0.28, 1800, 520, 0.12),
+      tone(0.28, [
+        { freq: 1800, gain: 0.08, every: 1, from: 0, to: 0.08 },
+        { freq: 600, gain: 0.06, every: 1, from: 0.04, to: 0.28 },
+      ]),
+    ]),
+    sfx_ui_move: tone(0.05, [{ freq: 660, gain: 0.18, every: 1, from: 0, to: 0.05 }]),
+    sfx_ui_confirm: tone(0.14, [
+      { freq: 660, gain: 0.16, every: 1, from: 0, to: 0.07 },
+      { freq: 990, gain: 0.18, every: 1, from: 0.05, to: 0.14 },
+    ]),
+    sfx_ui_deny: tone(0.18, [
+      { freq: 196, gain: 0.2, every: 1, from: 0, to: 0.1 },
+      { freq: 146.83, gain: 0.2, every: 1, from: 0.09, to: 0.18 },
+    ]),
+    sfx_hit: burst(0.18, 140),
+    sfx_heal: tone(0.45, [
+      { freq: 523.25, gain: 0.2, every: 1, from: 0, to: 0.35 },
+      { freq: 659.25, gain: 0.13, every: 1, from: 0.08, to: 0.4 },
+      { freq: 783.99, gain: 0.09, every: 1, from: 0.15, to: 0.45 },
+    ]),
+    sfx_truth: mix([
+      tone(0.6, [
+        { freq: 1046.5, gain: 0.2, every: 1, from: 0, to: 0.35 },
+        { freq: 1567.98, gain: 0.12, every: 1, from: 0, to: 0.5 },
+        { freq: 2093, gain: 0.06, every: 1, from: 0, to: 0.25 },
+      ]),
+      noise(0.04, 0.08, 5),
+    ]),
+    sfx_death: mix([
+      sweep(0.8, 220, 55, 0.25),
+      burst(0.4, 70),
+      tone(0.8, [{ freq: 55, gain: 0.1, every: 1, from: 0, to: 0.8 }]),
+    ]),
+    // Retained prototype clip names.
+    explore: tone(8, [
+      { freq: 110, gain: 0.18, every: 8, from: 0, to: 8 },
+      { freq: 164.81, gain: 0.08, every: 8, from: 0, to: 8 },
+      { freq: 220, gain: 0.12, every: 4, from: 0.2, to: 1.4 },
+      { freq: 196, gain: 0.1, every: 4, from: 1.6, to: 2.6 },
+      { freq: 174.61, gain: 0.1, every: 4, from: 2.8, to: 3.6 },
+    ]),
+    battle: tone(4, [
+      { freq: 73.42, gain: 0.22, every: 1, from: 0, to: 0.45 },
+      { freq: 110, gain: 0.12, every: 2, from: 0.5, to: 1.4 },
+      { freq: 155.56, gain: 0.08, every: 2, from: 1.2, to: 1.9 },
+    ]),
+    ui: tone(0.12, [{ freq: 880, gain: 0.2, every: 1, from: 0, to: 0.12 }]),
+  };
+}
+
 export function generateAudio(root = DEFAULT_OUT) {
   mkdirSync(path.join(root, 'audio'), { recursive: true });
-  writeFileSync(
-    path.join(root, 'audio/explore.wav'),
-    wav(
-      tone(8, [
-        { freq: 110, gain: 0.18, every: 8, from: 0, to: 8 },
-        { freq: 164.81, gain: 0.08, every: 8, from: 0, to: 8 },
-        { freq: 220, gain: 0.12, every: 4, from: 0.2, to: 1.4 },
-        { freq: 196, gain: 0.1, every: 4, from: 1.6, to: 2.6 },
-        { freq: 174.61, gain: 0.1, every: 4, from: 2.8, to: 3.6 },
-      ]),
-    ),
-  );
-  writeFileSync(
-    path.join(root, 'audio/battle.wav'),
-    wav(
-      tone(4, [
-        { freq: 73.42, gain: 0.22, every: 1, from: 0, to: 0.45 },
-        { freq: 110, gain: 0.12, every: 2, from: 0.5, to: 1.4 },
-        { freq: 155.56, gain: 0.08, every: 2, from: 1.2, to: 1.9 },
-      ]),
-    ),
-  );
-  writeFileSync(path.join(root, 'audio/hit.wav'), wav(burst(0.18, 140)));
-  writeFileSync(path.join(root, 'audio/heal.wav'), wav(tone(0.35, [{ freq: 523.25, gain: 0.25, every: 1, from: 0, to: 0.35 }])));
-  writeFileSync(path.join(root, 'audio/ui.wav'), wav(tone(0.12, [{ freq: 880, gain: 0.2, every: 1, from: 0, to: 0.12 }])));
+  for (const [name, samples] of Object.entries(audioClips())) {
+    writeFileSync(path.join(root, `audio/${name}.wav`), wav(samples));
+  }
 }
 
 export function generateAssets(root = DEFAULT_OUT) {

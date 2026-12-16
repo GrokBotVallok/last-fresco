@@ -518,8 +518,16 @@ export class Session {
     return room ? t(this.i18n, room.nameKey) : '';
   }
 
+  /**
+   * Human label for a group id: canonical `group_a`/`group_b` become `A`/`B`,
+   * legacy sequential ids `g1`/`g2` become `1`/`2`; anything else is shown as is.
+   */
   groupLabel(id: string): string {
-    return id.startsWith('g') ? id.slice(1) : id;
+    const named = /^group_([a-z])$/.exec(id);
+    if (named?.[1]) return named[1].toUpperCase();
+    const numbered = /^g(\d+)$/.exec(id);
+    if (numbered?.[1]) return numbered[1];
+    return id;
   }
 
   label(): string {

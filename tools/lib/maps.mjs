@@ -8,8 +8,8 @@ import { hash } from './hash.mjs';
  * A map source is a plain object. The prototype format is:
  *   { id, width, height, rows: string[], objects: MapObject[], seed?, floor? }
  * `rows` are ASCII rows of the same legend the old slice used. The legacy
- * spec ({ floor, doors, cells, objects }) is still accepted so the output
- * contract of the previous generator is unchanged.
+ * spec ({ width, height, floor, doors, cells, objects }) is still accepted
+ * with explicit width/height so there are no implicit 24x16 defaults.
  *
  * Output contract: one Tiled JSON map at `public/maps/<id>.tmj` with the
  * layers `ground`, `walls`, `objects` and the `mansion` tileset.
@@ -115,8 +115,11 @@ function sourceRows(source) {
     return { rows, width, height, seed: source.seed ?? 0 };
   }
 
-  const width = source.width ?? 24;
-  const height = source.height ?? 16;
+  if (!Number.isInteger(source.width) || !Number.isInteger(source.height) || source.width <= 0 || source.height <= 0) {
+    throw new Error(`${source.id} requires explicit positive integer width and height`);
+  }
+  const width = source.width;
+  const height = source.height;
   const rows = blank(source.floor, width, height);
   for (const door of source.doors ?? []) rows[door.y][door.x] = door.ch;
   for (const cell of source.cells ?? []) rows[cell.y][cell.x] = cell.ch;

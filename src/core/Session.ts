@@ -434,10 +434,16 @@ export class Session {
     });
   }
 
-  async debugBattle(): Promise<void> {
+  async debugBattle(monsterId?: string): Promise<void> {
     if (this.busyDepth > 0 || this.mode === 'battle' || this.ended) return;
+    const content = this.content;
+    const fallback =
+      content.monsters.find((monster) => !monster.boss && monster.pattern !== 'butler')?.id ??
+      content.monsters[0]?.id;
+    const id = monsterId ?? fallback;
+    if (!id) return;
     await this.occupy(async () => {
-      const fought = await this.playBattle(this.state, ['soot'], false);
+      const fought = await this.playBattle(this.state, [id], false);
       this.adopt(fought.state);
     });
   }

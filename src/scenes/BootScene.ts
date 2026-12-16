@@ -47,7 +47,7 @@ export class BootScene extends Phaser.Scene {
         }),
         audioOf(this).load(base),
       ]);
-      const errors = validateContent(content, { fileExists: () => true });
+      const errors = validateContent(content, { fileExists: () => true, mode: content.manifest.mode });
       if (errors.length > 0) throw new Error(errors.slice(0, 8).join('\n'));
       this.registry.set('content', content);
       this.registry.set('i18n', content.i18n);

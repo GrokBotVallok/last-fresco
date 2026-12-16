@@ -1,87 +1,61 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { ContentDB } from '../../src/core/ContentLoader';
-import type { I18nTree } from '../../src/core/schemas';
 import { validateContent } from '../../src/systems/ContentValidate';
-import { fixtureContent } from '../fixtures';
-
-const realI18n = JSON.parse(readFileSync(path.resolve('public/i18n/ru.json'), 'utf8')) as I18nTree;
-
-/** Unit-test fixture (not shipped content) paired with the real RU dictionary. */
-function baseContent(): ContentDB {
-  const db = JSON.parse(JSON.stringify(fixtureContent())) as ContentDB;
-  return { ...db, i18n: JSON.parse(JSON.stringify(realI18n)) as I18nTree };
-}
+import { clonePrototype } from './prototypeFixture';
 
 describe('ContentValidate v2 contracts', () => {
   it('treats an event used only through runEvent as used', () => {
-    const db = baseContent();
-    const porch = db.rooms.find((room) => room.id === 'z1_porch');
-    if (!porch) throw new Error('z1_porch');
-    porch.onEnter = 'ev_root';
-    db.events.push(
-      {
-        id: 'ev_root',
-        trigger: 'enter',
-        then: [{ runEvent: { event: 'ev_via_run' } }],
-      },
-      {
-        id: 'ev_via_run',
-        trigger: 'interact',
-        then: [{ say: { speaker: 'narrator', text: 'game.title' } }],
-      },
-    );
-    expect(validateContent(db, { fileExists: () => true })).toEqual([]);
+    const clone = clonePrototype();
+    const beam = clone.events.find((entry) => entry.id === 'ev_z2_beam');
+    if (!beam) throw new Error('ev_z2_beam');
+    beam.then.push({ runEvent: { event: 'ev_via_run' } });
+    clone.events.push({
+      id: 'ev_via_run',
+      trigger: 'interact',
+      then: [{ say: { speaker: 'narrator', text: 'ev.text' } }],
+    });
+    expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
   });
 
   it('allows exits/doors to sit in wall tiles', () => {
-    const db = baseContent();
-    const runtime = db.runtime.find((room) => room.id === 'z1_porch');
-    const porch = db.rooms.find((room) => room.id === 'z1_porch');
+    const clone = clonePrototype();
+    const runtime = clone.runtime.find((room) => room.id === 'z1_porch');
+    const porch = clone.rooms.find((room) => room.id === 'z1_porch');
     if (!runtime || !porch) throw new Error('z1_porch');
     runtime.objects.push({ name: 'door_wall', type: 'interact', x: 0, y: 1, trigger: 'interact', repeat: false });
     porch.exits.push({ object: 'door_wall', to: 'z1_porch', spawn: 'party_a' });
     const row = runtime.blocked[1];
     if (!row) throw new Error('row');
     row[0] = true;
-    expect(validateContent(db, { fileExists: () => true })).toEqual([]);
+    expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
   });
 
   it('requires the party.no_second UI text', () => {
-    const db = baseContent();
-    const party = db.i18n.party as Record<string, unknown>;
+    const clone = clonePrototype();
+    const party = clone.i18n.party as Record<string, unknown>;
     delete party.no_second;
-    const errors = validateContent(db, { fileExists: () => true });
+    const errors = validateContent(clone, { fileExists: () => true });
     expect(errors).toContain('missing text party.no_second');
   });
 
   it('validates nested else actions and new action/condition references', () => {
-    const db = baseContent();
-    const porch = db.rooms.find((room) => room.id === 'z1_porch');
-    if (!porch) throw new Error('z1_porch');
-    porch.onEnter = 'ev_root';
-    db.events.push({
-      id: 'ev_root',
-      trigger: 'enter',
-      then: [
-        { say: { speaker: 'narrator', text: 'game.title' } },
-        { runEvent: { event: 'missing_event' } },
-        { pickupFloor: { item: 'missing_pick', x: 1, y: 1 } },
-        { removeItem: { item: 'missing_rm2', from: 'floor' } },
-        { teleport: { room: 'z1_porch', spawn: 'party_a', groups: 'all', otherSpawn: 'missing_spawn' } },
-        { giveItem: { item: 'missing_give', to: 'floor', room: 'missing_room' } },
-      ],
-      else: [
-        {
-          if: {
-            if: [{ hasItem: { item: 'missing_cond', scope: 'group' } }],
-            then: [{ removeItem: { item: 'missing_remove', from: 'bag' } }],
-          },
-        },
-      ],
+    const clone = clonePrototype();
+    const beam = clone.events.find((entry) => entry.id === 'ev_z2_beam');
+    if (!beam) throw new Error('ev_z2_beam');
+    beam.else = beam.else ?? [];
+    beam.else.push({
+      if: {
+        if: [{ hasItem: { item: 'missing_cond', scope: 'group' } }],
+        then: [{ removeItem: { item: 'missing_remove', from: 'bag' } }],
+      },
     });
-    const errors = validateContent(db, { fileExists: () => true });
+    beam.then.push(
+      { runEvent: { event: 'missing_event' } },
+      { pickupFloor: { item: 'missing_pick', x: 1, y: 1 } },
+      { removeItem: { item: 'missing_rm2', from: 'floor' } },
+      { teleport: { room: 'z1_vestibule', spawn: 'entry', groups: 'all', otherSpawn: 'missing_spawn' } },
+      { giveItem: { item: 'missing_give', to: 'floor', room: 'missing_room' } },
+    );
+    const errors = validateContent(clone, { fileExists: () => true });
     for (const expected of [
       'condition item missing_cond',
       'remove item missing_remove',
@@ -97,23 +71,16 @@ describe('ContentValidate v2 contracts', () => {
   });
 
   it('accepts reserved full-version item ids in conditions without adding them to content', () => {
-    const db = baseContent();
-    const porch = db.rooms.find((room) => room.id === 'z1_porch');
-    if (!porch) throw new Error('z1_porch');
-    porch.onEnter = 'ev_root';
-    db.events.push({
-      id: 'ev_root',
-      trigger: 'enter',
-      then: [
-        {
-          if: {
-            if: [{ hasItem: { item: 'crowbar', scope: 'any' } }],
-            then: [{ say: { speaker: 'narrator', text: 'game.title' } }],
-          },
-        },
-      ],
+    const clone = clonePrototype();
+    const beam = clone.events.find((entry) => entry.id === 'ev_z2_beam');
+    if (!beam) throw new Error('ev_z2_beam');
+    beam.then.push({
+      if: {
+        if: [{ hasItem: { item: 'crowbar', scope: 'any' } }],
+        then: [{ say: { speaker: 'narrator', text: 'game.title' } }],
+      },
     });
-    expect(db.items.some((item) => item.id === 'crowbar')).toBe(false);
-    expect(validateContent(db, { fileExists: () => true })).toEqual([]);
+    expect(clone.items.some((item) => item.id === 'crowbar')).toBe(false);
+    expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
   });
 });

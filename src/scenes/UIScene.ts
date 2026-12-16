@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { activeGroup, heroById } from '../core/state';
 import { carriedItems } from '../systems/InventorySystem';
-import { readStore } from '../systems/SaveSystem';
+import { emptyStore, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
 import type { InputAdapter } from '../ui/InputAdapter';
 import { audioOf, inputOf, sessionMaybe, sessionOf } from '../ui/registry';
 import { setTouchEnabled, touchEnabled } from '../ui/touchControls';
@@ -34,6 +34,7 @@ export class UIScene extends Phaser.Scene {
   private marks = new Set<string>();
   private targeting: { mode: 'use' | 'give'; heroId: string; itemId: string } | null = null;
   private clockText: Phaser.GameObjects.Text | null = null;
+  private saveNote = '';
 
   constructor() {
     super('UI');
@@ -83,7 +84,15 @@ export class UIScene extends Phaser.Scene {
 
   private menuRows(session: Session): { label: string; run: () => void }[] {
     if (this.page === 'save' || this.page === 'load') {
-      const store = readStore(localStorage);
+      this.saveNote = '';
+      let store: SaveStore;
+      try {
+        store = readStore(localStorage, saveContextFor(session.content));
+        if (store.errors[0]) this.saveNote = saveErrorMessage(store.errors[0]);
+      } catch (error) {
+        this.saveNote = saveErrorMessage(error);
+        store = emptyStore();
+      }
       const rows = [0, 1, 2].map((index) => {
         const blob = store.slots[index];
         const title = session.text('menu.slot', { n: index + 1 });
@@ -119,6 +128,7 @@ export class UIScene extends Phaser.Scene {
       });
       return rows;
     }
+    this.saveNote = '';
     const sound = audioOf(this).muted ? 'menu.sound_off' : 'menu.sound_on';
     const touch = touchEnabled() ? 'menu.touch_off' : 'menu.touch_on';
     return [
@@ -147,6 +157,7 @@ export class UIScene extends Phaser.Scene {
     if (this.page !== 'root') {
       this.page = 'root';
       this.cursor = 0;
+      this.saveNote = '';
       return;
     }
     this.close();
@@ -300,6 +311,7 @@ export class UIScene extends Phaser.Scene {
     if (!session) return;
     this.targeting = null;
     this.page = 'root';
+    this.saveNote = '';
     session.mode = 'explore';
   }
 
@@ -308,6 +320,7 @@ export class UIScene extends Phaser.Scene {
     if (mode === 'menu') {
       this.page = 'root';
       this.cursor = 0;
+      this.saveNote = '';
     }
     if (mode === 'inventory') {
       this.invIndex = 0;
@@ -401,6 +414,10 @@ export class UIScene extends Phaser.Scene {
         if (this.scene.isActive()) this.redraw();
       });
     });
+    if (this.saveNote && (this.page === 'save' || this.page === 'load')) {
+      const note = this.draw.text(88, 226, this.saveNote, { size: 12, color: MUTED, align: 'center', width: 300 });
+      note.setOrigin(0.5, 0);
+    }
   }
 
   private drawInventory(session: Session): void {

@@ -32,7 +32,17 @@ function roomRuntime(id: string, objects: MapObject[]): RoomRuntime {
   const blocked = Array.from({ length: 16 }, (_, y) =>
     Array.from({ length: 24 }, (_, x) => tileBlocked(x, y)),
   );
-  return { id, width: 24, height: 16, blocked, objects };
+  return {
+    id,
+    width: 24,
+    height: 16,
+    tileWidth: 16,
+    tileHeight: 16,
+    layers: ['ground', 'walls', 'objects'],
+    tileset: 'mansion',
+    blocked,
+    objects,
+  };
 }
 
 const manifest: Manifest = {

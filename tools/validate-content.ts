@@ -2,31 +2,50 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadContent, type ContentDB } from '../src/core/ContentLoader';
-import { validateContent } from '../src/systems/ContentValidate';
+import { validateContentDetailed } from '../src/systems/ContentValidate';
+import type { ContentMode } from '../src/systems/PrototypeSpec';
 
 export const DEFAULT_CONTENT_ROOT = 'public';
 
 export interface CliOptions {
   root: string;
   help: boolean;
+  /** `undefined` means "take `manifest.mode`". */
+  mode?: ContentMode;
 }
 
-const USAGE = `Usage: tsx tools/validate-content.ts [--root <dir>]
+const USAGE = `Usage: tsx tools/validate-content.ts [--root <dir>] [--mode prototype|full] [--prototype]
 
 Validates the content manifest and every file it references under <dir>.
 
 Options:
-  --root <dir>  content root directory (default: public)
-  -h, --help    show this help
+  --root <dir>         content root directory (default: public)
+  --mode <mode>        validation mode: prototype or full (default: manifest.mode)
+  --prototype          shorthand for --mode prototype
+  -h, --help           show this help
 `;
+
+function parseMode(value: string | undefined, flag: string): ContentMode {
+  if (value === 'prototype' || value === 'full') return value;
+  if (!value) throw new Error(`${flag} requires a mode (prototype|full)`);
+  throw new Error(`unknown mode: ${value} (expected prototype|full)`);
+}
 
 export function parseArgs(argv: string[]): CliOptions {
   let root = DEFAULT_CONTENT_ROOT;
   let help = false;
+  let mode: ContentMode | undefined;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '-h' || arg === '--help') {
       help = true;
+    } else if (arg === '--prototype') {
+      mode = 'prototype';
+    } else if (arg === '--mode') {
+      mode = parseMode(argv[index + 1], '--mode');
+      index += 1;
+    } else if (arg.startsWith('--mode=')) {
+      mode = parseMode(arg.slice('--mode='.length), '--mode');
     } else if (arg === '--root') {
       const value = argv[index + 1];
       if (!value) throw new Error('--root requires a directory');
@@ -40,10 +59,11 @@ export function parseArgs(argv: string[]): CliOptions {
       throw new Error(`unknown argument: ${arg}`);
     }
   }
-  return { root, help };
+  return mode === undefined ? { root, help } : { root, help, mode };
 }
 
-export function formatSummary(content: ContentDB): string {
+export function formatSummary(content: ContentDB, mode?: ContentMode): string {
+  const resolved = mode ?? content.manifest.mode;
   return [
     `content ok: ${content.rooms.length} rooms`,
     `${content.events.length} events`,
@@ -54,16 +74,21 @@ export function formatSummary(content: ContentDB): string {
     `${content.encounters.length} encounter tables`,
     `${content.notes.length} notes`,
     `${content.testSaves.length} test saves`,
+    `(mode ${resolved})`,
   ].join(', ');
 }
 
-export async function validateAt(rootDir: string): Promise<{ content: ContentDB; errors: string[] }> {
+export async function validateAt(
+  rootDir: string,
+  mode?: ContentMode,
+): Promise<{ content: ContentDB; mode: ContentMode; errors: string[] }> {
   const root = path.resolve(rootDir);
   const content = await loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
-  const errors = validateContent(content, {
+  const result = validateContentDetailed(content, {
     fileExists: (file) => existsSync(path.join(root, file)),
+    mode,
   });
-  return { content, errors };
+  return { content, mode: result.mode, errors: result.errors };
 }
 
 export async function runCli(argv: string[]): Promise<number> {
@@ -80,13 +105,13 @@ export async function runCli(argv: string[]): Promise<number> {
     return 0;
   }
   try {
-    const { content, errors } = await validateAt(options.root);
+    const { content, mode, errors } = await validateAt(options.root, options.mode);
     if (errors.length > 0) {
       for (const error of errors) console.error(`error: ${error}`);
       console.error(`${errors.length} content error(s)`);
       return 1;
     }
-    console.log(formatSummary(content));
+    console.log(formatSummary(content, mode));
     return 0;
   } catch (error) {
     console.error(`error: ${error instanceof Error ? error.message : String(error)}`);

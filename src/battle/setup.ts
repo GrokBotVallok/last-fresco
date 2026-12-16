@@ -41,7 +41,13 @@ export function battleItems(state: GameState, content: ContentDB, heroId: string
   });
 }
 
-export function buildBattle(state: GameState, content: ContentDB, monsterIds: string[], boss: boolean): EngineConfig {
+export function buildBattle(
+  state: GameState,
+  content: ContentDB,
+  monsterIds: string[],
+  boss: boolean,
+  meta?: { encounterId?: string; noFlee?: boolean; tutorial?: boolean },
+): EngineConfig {
   const group = activeGroup(state);
   if (!group) throw new Error('battle.no_group');
   const counts = new Map<string, number>();
@@ -63,7 +69,7 @@ export function buildBattle(state: GameState, content: ContentDB, monsterIds: st
       pattern: def.pattern,
     };
   });
-  return {
+  const config: EngineConfig = {
     rngState: state.rngState,
     flags: { ...state.flags },
     god: false,
@@ -83,4 +89,8 @@ export function buildBattle(state: GameState, content: ContentDB, monsterIds: st
     }),
     enemies,
   };
+  if (meta?.encounterId !== undefined) config.encounterId = meta.encounterId;
+  if (meta?.noFlee !== undefined) config.noFlee = meta.noFlee;
+  if (meta?.tutorial !== undefined) config.tutorial = meta.tutorial;
+  return config;
 }

@@ -86,6 +86,32 @@ async function quietContent(): Promise<ContentDB> {
   };
 }
 
+function withInteractEvent(db: ContentDB, event: ContentDB['events'][number]): ContentDB {
+  const probe = { name: 'probe', type: 'interact', x: 1, y: 1, trigger: 'interact' as const, repeat: false };
+  return {
+    ...db,
+    events: [...db.events.filter((entry) => entry.id !== event.id), event],
+    rooms: db.rooms.map((room) =>
+      room.id === 'z1_porch'
+        ? { ...room, interactables: [...room.interactables, { object: probe.name, event: event.id }] }
+        : room,
+    ),
+    runtime: db.runtime.map((entry) =>
+      entry.id === 'z1_porch' ? { ...entry, objects: [...entry.objects, probe] } : entry,
+    ),
+  };
+}
+
+function autoSceneContent(db: ContentDB, autoMs: number, skippable: boolean): ContentDB {
+  return withInteractEvent(db, {
+    id: 'ev_auto_scene',
+    trigger: 'interact',
+    autoMs,
+    skippable,
+    then: [{ say: { speaker: 'narrator', text: 'intro.1' } }, { setFlag: 'auto_scene_done' }],
+  });
+}
+
 describe('Session owns GameState', () => {
   it('creates, replaces and adopts state only through Session', async () => {
     const { session, db } = await makeSession();
@@ -229,6 +255,49 @@ describe('Session owns GameState', () => {
     }
   });
 
+  it('runs the target room onEnter after an event teleports the active group', async () => {
+    const db = await content();
+    const teleportEvent: ContentDB['events'][number] = {
+      id: 'ev_tp_test',
+      trigger: 'interact',
+      then: [{ teleport: { room: 'z1_vestibule', spawn: 'from_porch' } }],
+    };
+    const vestibuleEnter: ContentDB['events'][number] = {
+      id: 'ev_vestibule_onenter',
+      trigger: 'enter',
+      then: [{ setFlag: 'vestibule_entered' }],
+    };
+    const extended = withInteractEvent(db, teleportEvent);
+    const modified: ContentDB = {
+      ...extended,
+      events: [...extended.events, vestibuleEnter],
+      rooms: extended.rooms.map((room) =>
+        room.id === 'z1_vestibule' ? { ...room, onEnter: 'ev_vestibule_onenter' } : room,
+      ),
+    };
+    const { session } = await makeSession(modified);
+    try {
+      session.newGame(5);
+      await session.interact();
+      expect(activeGroup(session.state)?.roomId).toBe('z1_vestibule');
+      expect(session.state.flags.vestibule_entered).toBe(true);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('resolves monster: and npc: speaker names from i18n', async () => {
+    const { session } = await makeSession();
+    try {
+      const internals = session as unknown as { speakerName(speaker: string): string };
+      expect(internals.speakerName('monster:wet_shadow')).toBe(session.text('monster.wet_shadow.name'));
+      expect(internals.speakerName('npc:unknown_person')).toBe('unknown_person');
+      expect(internals.speakerName('narrator')).toBe('');
+    } finally {
+      session.destroy();
+    }
+  });
+
   it('picks up floor items on interaction and reports locked exits', async () => {
     const db = await content();
     const lockedDb: ContentDB = {
@@ -267,6 +336,41 @@ describe('Session owns GameState', () => {
       });
       await session.interact();
       expect(session.toastText).toBe(session.text('door.locked'));
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('auto-closes non-skippable autoMs scenes and ignores manual advance until the timer', async () => {
+    const db = autoSceneContent(await content(), 150, false);
+    const { session } = await makeSession(db);
+    try {
+      session.newGame(5);
+      const pending = session.interact();
+      await vi.waitFor(() => expect(session.mode).toBe('dialog'));
+      expect(session.line?.text).toBe(session.text('intro.1'));
+      session.advance();
+      expect(session.mode).toBe('dialog');
+      await pending;
+      expect(session.mode).toBe('explore');
+      expect(session.line).toBeNull();
+      expect(session.state.flags.auto_scene_done).toBe(true);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('lets skippable autoMs scenes be closed manually', async () => {
+    const db = autoSceneContent(await content(), 5000, true);
+    const { session } = await makeSession(db);
+    try {
+      session.newGame(5);
+      const pending = session.interact();
+      await vi.waitFor(() => expect(session.mode).toBe('dialog'));
+      session.advance();
+      await pending;
+      expect(session.mode).toBe('explore');
+      expect(session.state.flags.auto_scene_done).toBe(true);
     } finally {
       session.destroy();
     }

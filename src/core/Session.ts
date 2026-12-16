@@ -13,7 +13,7 @@ import { DIRS, DIR_VEC } from './dir';
 import { isConfirm } from '../ui/widgets';
 import { showEnding, showTitle } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
-import { eventById, runEvent, type EventIO } from '../systems/EventRunner';
+import { eventById, runEvent, type BattleStartOptions, type EventIO, type SayOptions } from '../systems/EventRunner';
 import { createNewGame } from '../systems/GameFactory';
 import { dropItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
@@ -111,6 +111,8 @@ export class Session {
   private busyDepth = 0;
   private cooldown = 0;
   private sayResolve: (() => void) | null = null;
+  private sayTimer: ReturnType<typeof setTimeout> | null = null;
+  private saySkippable = true;
   private qteResolve: ((ok: boolean) => void) | null = null;
   private docResolve: (() => void) | null = null;
   private battleResolve: ((result: BattleResult) => void) | null = null;
@@ -133,6 +135,7 @@ export class Session {
   }
 
   destroy(): void {
+    this.clearSayTimer();
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
     this.bus.clear();
@@ -147,6 +150,8 @@ export class Session {
   }
 
   assume(state: GameState): void {
+    this.clearSayTimer();
+    this.saySkippable = true;
     this.state = state;
     this.booted = false;
     this.ended = false;
@@ -216,13 +221,26 @@ export class Session {
   }
 
   advance(): void {
+    if (!this.sayResolve) return;
+    // A non-skippable auto-closing scene ignores manual advance until its timer fires.
+    if (!this.saySkippable && this.sayTimer !== null) return;
+    this.finishSay();
+  }
+
+  private finishSay(): void {
     const resolve = this.sayResolve;
     if (!resolve) return;
     this.sayResolve = null;
+    this.clearSayTimer();
     this.line = null;
     if (this.mode === 'dialog') this.mode = 'explore';
     resolve();
     this.refresh();
+  }
+
+  private clearSayTimer(): void {
+    if (this.sayTimer !== null) clearTimeout(this.sayTimer);
+    this.sayTimer = null;
   }
 
   async tryMove(dir: Dir): Promise<void> {
@@ -626,17 +644,19 @@ export class Session {
     }
   }
 
-  private async enterCurrent(): Promise<void> {
+  private async enterCurrent(depth = 0): Promise<void> {
     const group = activeGroup(this.state);
     if (!group) return;
     this.bus.emit('explore:room', { roomId: group.roomId });
     const room = this.content.rooms.find((entry) => entry.id === group.roomId);
-    if (room?.onEnter) await this.runEventId(room.onEnter);
+    if (room?.onEnter) await this.runEventId(room.onEnter, depth);
   }
 
-  private async runEventId(id: string): Promise<void> {
+  private async runEventId(id: string, depth = 0): Promise<void> {
     const group = activeGroup(this.state);
     if (!group || this.ended) return;
+    const beforeGroupId = group.id;
+    const beforeRoom = group.roomId;
     const next = await runEvent(this.state, eventById(this.content, id), {
       groupId: group.id,
       content: this.content,
@@ -646,15 +666,21 @@ export class Session {
       hooks: this.partyHooks(),
     }, this.io());
     this.adopt(next);
+    if (this.ended || depth >= 16) return;
+    const after = activeGroup(this.state);
+    // `teleport` starts the target room's onEnter event after the current event ends.
+    if (after && after.id === beforeGroupId && after.roomId !== beforeRoom) {
+      await this.enterCurrent(depth + 1);
+    }
   }
 
   private io(): EventIO {
     return {
-      say: (speaker, textKey) => this.say(speaker, textKey),
+      say: (speaker, textKey, opts) => this.say(speaker, textKey, opts),
       qte: (spec) => this.qte(spec),
       openNote: (id) => this.showDoc({ kind: 'note', id, revealed: false }),
       openFresco: (id, revealed) => this.showDoc({ kind: 'fresco', id, revealed }),
-      startBattle: (state, monsters, boss) => this.playBattle(state, monsters, boss),
+      startBattle: (state, monsters, boss, options) => this.playBattle(state, monsters, boss, options),
       autosave: async (state) => {
         this.adopt(state);
         this.writeAuto(this.text('save.autosave'));
@@ -691,14 +717,22 @@ export class Session {
     };
   }
 
-  private say(speaker: string, textKey: string): Promise<void> {
+  private say(speaker: string, textKey: string, opts?: SayOptions): Promise<void> {
     this.audio.play('ui');
     this.line = { speaker: this.speakerName(speaker), text: this.text(textKey) };
     this.mode = 'dialog';
     this.refresh();
+    this.clearSayTimer();
+    this.saySkippable = opts?.skippable !== false;
     return new Promise((resolve) => {
       this.sayResolve = resolve;
-      if (this.autoplay) setTimeout(() => this.advance(), 30);
+      if (opts?.autoMs !== undefined && opts.autoMs > 0) {
+        this.sayTimer = setTimeout(() => {
+          this.sayTimer = null;
+          this.advance();
+        }, opts.autoMs);
+      }
+      if (this.autoplay) setTimeout(() => this.finishSay(), 30);
     });
   }
 
@@ -712,6 +746,14 @@ export class Session {
       const id = speaker.slice('monster:'.length);
       const monster = this.content.monsters.find((entry) => entry.id === id);
       return monster ? this.text(monster.nameKey) : id;
+    }
+    if (speaker.startsWith('npc:')) {
+      const key = speaker.slice('npc:'.length);
+      for (const candidate of [`npc.${key}.name`, `npc.${key}`, key]) {
+        const translated = this.text(candidate);
+        if (translated !== candidate) return translated;
+      }
+      return key;
     }
     return this.heroName(speaker);
   }
@@ -747,8 +789,9 @@ export class Session {
     state: GameState,
     monsters: string[],
     boss: boolean,
+    options?: BattleStartOptions,
   ): Promise<{ outcome: BattleResult['outcome']; state: GameState }> {
-    const config = buildBattle(state, this.content, monsters, boss);
+    const config = buildBattle(state, this.content, monsters, boss, options);
     config.god = this.god;
     this.battleConfig = config;
     this.mode = 'battle';

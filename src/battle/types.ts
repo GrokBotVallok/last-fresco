@@ -44,6 +44,9 @@ export interface EngineConfig {
   enemies: EngineEnemy[];
   flags: Record<string, boolean>;
   god?: boolean;
+  encounterId?: string;
+  noFlee?: boolean;
+  tutorial?: boolean;
 }
 
 export type Command =

@@ -15,9 +15,9 @@ import { hash } from './hash.mjs';
  * layers `ground`, `walls`, `objects` and the `mansion` tileset.
  */
 
-export const WALK = new Set(['.', ',', ';', 'w', 'r', 'd', 'x', 'u']);
+export const WALK = new Set(['.', ',', ';', 'w', 'r', 'd', 'x', 'u', 'o', 'E', 'N', 'I', 'K']);
 export const GROUND = { '.': 0, ',': 1, ';': 2, w: 3, r: 5, d: 12, x: 13, u: 15 };
-export const WALL = { '#': 6, W: 8, F: 16, P: 9, T: 10, B: 11, S: 17, R: 19, '=': 18 };
+export const WALL = { '#': 6, W: 8, F: 16, P: 9, T: 10, B: 11, S: 17, R: 19, '=': 18, D: 8, '?': 16, M: 16 };
 export const COLLIDE = [6, 7, 8, 9, 10, 11, 16, 17, 18, 19];
 
 const KNOWN_OBJECT_KEYS = new Set(['name', 'type', 'x', 'y', 'untilFlag', 'trigger', 'props']);
@@ -144,17 +144,36 @@ export function buildMapObject(source) {
   const spawns = objects.filter((o) => o.type === 'spawn');
   const origin = spawns[0];
   if (!origin) throw new Error(`${source.id} has no spawn object`);
-  const open = reach(rows, new Set(), [origin.x, origin.y], W, H);
-  const closed = reach(rows, blocks, [origin.x, origin.y], W, H);
+  const closedFromOrigin = reach(rows, blocks, [origin.x, origin.y], W, H);
+  const open = new Set();
+  const closed = new Set();
+  for (const spawn of spawns) {
+    for (const cell of reach(rows, new Set(), [spawn.x, spawn.y], W, H)) open.add(cell);
+    for (const cell of reach(rows, blocks, [spawn.x, spawn.y], W, H)) closed.add(cell);
+  }
+  const separate = source.allowDisconnectedSpawns === true;
   for (const spawn of spawns) {
     const key = `${spawn.x},${spawn.y}`;
-    if (!closed.has(key)) throw new Error(`${source.id} spawn ${spawn.name} unreachable (${key})`);
+    if (!open.has(key)) throw new Error(`${source.id} spawn ${spawn.name} not walkable (${key})`);
+    if (!separate && !closedFromOrigin.has(key)) {
+      throw new Error(`${source.id} spawn ${spawn.name} unreachable (${key})`);
+    }
   }
+  const hasApproach = (set, x, y) =>
+    set.has(`${x},${y}`) ||
+    [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ].some(([dx, dy]) => set.has(`${x + dx},${y + dy}`));
   for (const obj of objects) {
     if (obj.trigger === 'step' && !closed.has(`${obj.x},${obj.y}`)) {
       throw new Error(`${source.id} step ${obj.name} unreachable`);
     }
-    if (obj.type === 'exit' && !open.has(`${obj.x},${obj.y}`)) throw new Error(`${source.id} exit ${obj.name} not open`);
+    if (obj.type === 'exit' && !hasApproach(open, obj.x, obj.y)) {
+      throw new Error(`${source.id} exit ${obj.name} not open`);
+    }
   }
 
   const under = source.floor === 'w' ? 3 : 0;

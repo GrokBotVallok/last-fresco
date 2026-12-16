@@ -1,0 +1,38 @@
+{
+  "id": "z2_corridor",
+  "width": 30,
+  "height": 14,
+  "floor": "plaster",
+  "allowDisconnectedSpawns": true,
+  "rows": [
+    "##############################",
+    "##############################",
+    "##############################",
+    "#######################??#####",
+    "#.................=..........#",
+    "#.................=..........#",
+    "D.................=..........D",
+    "#.................=..........#",
+    "#...........N.....=..........#",
+    "#.....I...........=..........#",
+    "#######DD#####################",
+    "##############################",
+    "##############################",
+    "##############################"
+  ],
+  "objects": [
+    { "name": "from_vestibule", "type": "spawn", "x": 1, "y": 6 },
+    { "name": "from_kitchen", "type": "spawn", "x": 7, "y": 9 },
+    { "name": "from_pantry", "type": "spawn", "x": 23, "y": 4 },
+    { "name": "from_parlor", "type": "spawn", "x": 28, "y": 6 },
+    { "name": "door_w", "type": "exit", "x": 0, "y": 6 },
+    { "name": "door_kitchen", "type": "exit", "x": 7, "y": 10 },
+    { "name": "door_kitchen", "type": "exit", "x": 8, "y": 10 },
+    { "name": "door_parlor", "type": "exit", "x": 29, "y": 6 },
+    { "name": "door_service", "type": "exit", "x": 23, "y": 3, "untilFlag": "z2_pantry_to_corridor_open" },
+    { "name": "door_service", "type": "exit", "x": 24, "y": 3, "untilFlag": "z2_pantry_to_corridor_open" },
+    { "name": "beam", "type": "interact", "x": 18, "y": 6 },
+    { "name": "note_02", "type": "interact", "x": 12, "y": 8 },
+    { "name": "hook_spare", "type": "interact", "x": 6, "y": 9 }
+  ]
+}

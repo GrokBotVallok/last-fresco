@@ -1,73 +1,127 @@
 import type { ContentDB } from '../core/ContentLoader';
-import type { GameState, ItemDef } from '../core/schemas';
+import type { GameState, ItemDef, ItemPassive } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
-import { carriedItems } from '../systems/InventorySystem';
-import type { BattleItem, EngineConfig, EngineEnemy, ItemKind } from './types';
+import { scaleByGroupSize } from './EnemyScaling';
+import type { BattleItem, EngineConfig, EngineEnemy, ItemKind, ItemSource } from './types';
 
-function mapItem(def: ItemDef): { kind: ItemKind; power: number; lockAmount?: number; prayerBonus?: number } {
+function mapItem(def: ItemDef, source: ItemSource): BattleItem {
   const effect = def.battleEffect;
-  if (effect && effect.type !== 'none') {
-    if (effect.type === 'heal') return { kind: 'heal', power: effect.power ?? 0 };
-    if (effect.type === 'flash') return { kind: 'flash', power: effect.power ?? 0 };
-    if (effect.type === 'lockDown') {
+  let kind: ItemKind = 'none';
+  let power = 0;
+  let lockAmount: number | undefined;
+  let prayerBonus: number | undefined;
+  let targets: BattleItem['targets'];
+
+  if (effect) {
+    targets = effect.targets;
+    if (effect.type === 'heal') {
+      kind = 'heal';
+      power = effect.power ?? 0;
+    } else if (effect.type === 'flash') {
+      kind = 'flash';
+      power = effect.power ?? 0;
+    } else if (effect.type === 'lockDown') {
       const amount = effect.lockAmount ?? effect.power ?? 0;
-      return { kind: 'lockDown', power: amount, lockAmount: amount };
-    }
-    if (effect.type === 'dictaphone') {
+      kind = 'lockDown';
+      power = amount;
+      lockAmount = amount;
+    } else if (effect.type === 'dictaphone') {
       const bonus = effect.prayerBonus ?? effect.power ?? 0;
-      return { kind: 'dictaphone', power: bonus, prayerBonus: bonus };
+      kind = 'dictaphone';
+      power = bonus;
+      prayerBonus = bonus;
     }
   }
-  if (def.battle) return { kind: def.battle, power: def.power ?? effect?.power ?? 0 };
-  if (effect) return { kind: 'none', power: effect.power ?? 0 };
-  return { kind: 'none', power: 0 };
+
+  const item: BattleItem = {
+    id: def.id,
+    kind,
+    power,
+    consume: def.consume === true || def.consumeOnUse === true,
+    source,
+  };
+  if (lockAmount != null) item.lockAmount = lockAmount;
+  if (prayerBonus != null) item.prayerBonus = prayerBonus;
+  if (targets != null) item.targets = targets;
+  if (def.passive) {
+    const passive: ItemPassive = { ...def.passive };
+    item.passive = passive;
+  }
+  return item;
 }
 
+/**
+ * Items available to a hero in battle: their `uniqueItem`, their non-empty
+ * `slots` and every item in the shared `storyBag`, each tagged with its source.
+ */
 export function battleItems(state: GameState, content: ContentDB, heroId: string): BattleItem[] {
   const hero = heroById(state, heroId);
-  return carriedItems(hero).map((id) => {
+  const entries: { id: string; source: ItemSource }[] = [];
+  const unique = hero.uniqueItem;
+  if (unique) entries.push({ id: unique, source: 'unique' });
+  for (const slot of hero.slots) {
+    if (slot) entries.push({ id: slot, source: 'slot' });
+  }
+  for (const bagItem of state.storyBag) entries.push({ id: bagItem, source: 'bag' });
+
+  return entries.map(({ id, source }) => {
     const def = content.items.find((item) => item.id === id);
     if (!def) throw new Error(`item:${id}`);
-    const mapped = mapItem(def);
-    const item: BattleItem = {
-      id,
-      kind: mapped.kind,
-      power: mapped.power,
-      consume: def.consume === true || def.consumeOnUse === true,
-    };
-    if (mapped.lockAmount != null) item.lockAmount = mapped.lockAmount;
-    if (mapped.prayerBonus != null) item.prayerBonus = mapped.prayerBonus;
-    return item;
+    return mapItem(def, source);
   });
 }
 
-export function buildBattle(state: GameState, content: ContentDB, monsterIds: string[], boss: boolean): EngineConfig {
+/**
+ * Builds a battle config for an encounter id: living members of the active
+ * group (members order), enemies expanded from `EncounterDef.enemies` and
+ * scaled by the number of living heroes.
+ */
+export function buildBattle(state: GameState, content: ContentDB, encounterId: string): EngineConfig {
+  const encounter = content.encounters.find((entry) => entry.id === encounterId);
+  if (!encounter) throw new Error(`encounter:${encounterId}`);
   const group = activeGroup(state);
   if (!group) throw new Error('battle.no_group');
+  const livingIds = group.members.filter((id) => heroById(state, id).alive);
+  const groupSize = livingIds.length;
+
   const counts = new Map<string, number>();
-  const enemies: EngineEnemy[] = monsterIds.map((defId) => {
-    const def = content.monsters.find((monster) => monster.id === defId);
-    if (!def) throw new Error(`monster:${defId}`);
-    const n = (counts.get(defId) ?? 0) + 1;
-    counts.set(defId, n);
-    return {
-      id: n === 1 ? defId : `${defId}#${n}`,
-      defId,
-      nameKey: def.nameKey,
-      hp: def.hp,
-      maxHp: def.hp,
-      atk: def.atk,
-      def: def.def,
-      spd: def.spd,
-      boss: boss || def.boss === true,
-      pattern: def.pattern,
-    };
-  });
-  return {
+  const enemies: EngineEnemy[] = [];
+  for (const entry of encounter.enemies) {
+    const def = content.monsters.find((monster) => monster.id === entry.monsterId);
+    if (!def) throw new Error(`monster:${entry.monsterId}`);
+    const scaled = scaleByGroupSize(def, groupSize);
+    for (let i = 0; i < entry.count; i += 1) {
+      const n = (counts.get(def.id) ?? 0) + 1;
+      counts.set(def.id, n);
+      const enemy: EngineEnemy = {
+        id: n === 1 ? def.id : `${def.id}#${n}`,
+        defId: def.id,
+        nameKey: def.nameKey,
+        hp: scaled.hp,
+        maxHp: scaled.hp,
+        atk: scaled.atk,
+        def: def.def,
+        spd: def.spd,
+        boss: def.boss === true,
+        pattern: def.pattern,
+      };
+      if (def.ghost === true) enemy.ghost = true;
+      if (def.kitWeak === true) enemy.kitWeak = true;
+      if (def.prayImmune === true) enemy.prayImmune = true;
+      if (def.noFlee === true) enemy.noFlee = true;
+      enemies.push(enemy);
+    }
+  }
+
+  const noFlee = encounter.noFlee === true || enemies.some((enemy) => enemy.noFlee === true);
+  const config: EngineConfig = {
     rngState: state.rngState,
     flags: { ...state.flags },
     god: false,
-    heroes: group.members.map((id) => {
+    encounterId: encounter.id,
+    noFlee,
+    truthCount: state.counters.truth_count ?? 0,
+    heroes: livingIds.map((id) => {
       const hero = heroById(state, id);
       return {
         id: hero.id,
@@ -83,4 +137,6 @@ export function buildBattle(state: GameState, content: ContentDB, monsterIds: st
     }),
     enemies,
   };
+  if (encounter.tutorial === true) config.tutorial = true;
+  return config;
 }

@@ -14,6 +14,8 @@ export class BattleScene extends Phaser.Scene {
   private done = false;
   private autoToken = 0;
   private phase: 'command' | 'target' | 'item' | 'ally' = 'command';
+  private targetMode: 'attack' | 'pray' | 'item' = 'attack';
+  private targetItemId = '';
   private cmd = 0;
   private target = 0;
   private item = 0;
@@ -61,24 +63,46 @@ export class BattleScene extends Phaser.Scene {
     else this.allyKey(status.heroId, dir, code);
   }
 
+  /** The Flee command is hidden completely when the encounter forbids fleeing or a boss is present. */
+  private commands(): readonly string[] {
+    const config = sessionOf(this).battleConfig;
+    const fleeHidden = config?.noFlee === true || config?.enemies.some((enemy) => enemy.boss === true) === true;
+    return fleeHidden ? COMMANDS.filter((key) => key !== 'ui.flee') : COMMANDS;
+  }
+
+  private beginEnemyTarget(mode: 'attack' | 'pray' | 'item', itemId = ''): void {
+    const living = this.livingEnemyIndexes();
+    if (living.length <= 1) {
+      const targetIndex = living[0] ?? 0;
+      if (mode === 'attack') this.submit({ type: 'attack', targetIndex });
+      else if (mode === 'pray') this.submit({ type: 'pray', targetIndex });
+      else this.submit({ type: 'item', itemId, targetIndex });
+      return;
+    }
+    this.targetMode = mode;
+    this.targetItemId = itemId;
+    this.target = living[0] ?? 0;
+    this.phase = 'target';
+  }
+
   private commandKey(heroId: string, dir: ReturnType<typeof menuDir>, code: string): void {
-    if (dir === 'up') this.cmd = (this.cmd + COMMANDS.length - 1) % COMMANDS.length;
-    else if (dir === 'down') this.cmd = (this.cmd + 1) % COMMANDS.length;
+    const commands = this.commands();
+    if (dir === 'up') this.cmd = (this.cmd + commands.length - 1) % commands.length;
+    else if (dir === 'down') this.cmd = (this.cmd + 1) % commands.length;
     else if (isConfirm(code) || code === 'KeyE') {
       const hero = this.engine.combatant(heroId);
-      if (this.cmd === 0) {
-        const living = this.livingEnemyIndexes();
-        if (living.length <= 1) this.submit({ type: 'attack', targetIndex: living[0] ?? 0 });
-        else {
-          this.target = living[0] ?? 0;
-          this.phase = 'target';
-        }
-      } else if (this.cmd === 1) {
+      const command = commands[Math.min(this.cmd, commands.length - 1)];
+      if (command === 'ui.attack') {
+        this.beginEnemyTarget('attack');
+      } else if (command === 'ui.item') {
         if (hero.items.length === 0) return;
         this.item = 0;
         this.phase = 'item';
-      } else if (this.cmd === 2) this.submit({ type: 'pray' });
-      else this.submit({ type: 'flee' });
+      } else if (command === 'ui.pray') {
+        this.beginEnemyTarget('pray');
+      } else if (command === 'ui.flee') {
+        this.submit({ type: 'flee' });
+      }
     }
     this.present();
   }
@@ -88,8 +112,11 @@ export class BattleScene extends Phaser.Scene {
     const at = Math.max(0, living.indexOf(this.target));
     if (dir === 'left' || dir === 'up') this.target = living[(at - 1 + living.length) % living.length] ?? 0;
     else if (dir === 'right' || dir === 'down') this.target = living[(at + 1) % living.length] ?? 0;
-    else if (isConfirm(code) || code === 'KeyE') this.submit({ type: 'attack', targetIndex: this.target });
-    else return;
+    else if (isConfirm(code) || code === 'KeyE') {
+      if (this.targetMode === 'attack') this.submit({ type: 'attack', targetIndex: this.target });
+      else if (this.targetMode === 'pray') this.submit({ type: 'pray', targetIndex: this.target });
+      else this.submit({ type: 'item', itemId: this.targetItemId, targetIndex: this.target });
+    } else return;
     this.present();
   }
 
@@ -108,6 +135,8 @@ export class BattleScene extends Phaser.Scene {
       if (chosen.kind === 'heal') {
         this.ally = 0;
         this.phase = 'ally';
+      } else if (chosen.kind === 'flash' || chosen.kind === 'lockDown') {
+        this.beginEnemyTarget('item', chosen.id);
       } else {
         const living = this.livingEnemyIndexes();
         this.submit({ type: 'item', itemId: chosen.id, targetIndex: living[0] ?? 0 });
@@ -192,7 +221,7 @@ export class BattleScene extends Phaser.Scene {
     if (kit && hero.hp <= hero.maxHp * 0.62) {
       command = { type: 'item', itemId: kit.id, targetIndex: this.engine.heroIndex(hero.id) };
     } else if (hero.prayer > 0 && hero.hp <= hero.maxHp * 0.85) {
-      command = { type: 'pray' };
+      command = { type: 'pray', targetIndex: foes[0] ?? 0 };
     }
     this.submit(command);
     this.present();
@@ -249,7 +278,7 @@ export class BattleScene extends Phaser.Scene {
     if (status.kind === 'over') {
       this.done = true;
       const key =
-        status.outcome === 'victory' ? 'battle.win' : status.outcome === 'flee' ? 'battle.escape' : 'battle.wipe';
+        status.outcome === 'victory' ? 'battle.win' : status.outcome === 'fled' ? 'battle.escape' : 'battle.wipe';
       panel(g, 150, 200, 310, 70);
       this.draw.text(166, 214, session.text(key), { size: 14, color: GOLD, width: 280 });
       this.draw.text(166, 246, session.text('ui.confirm'), { size: 12, color: MUTED });
@@ -273,7 +302,7 @@ export class BattleScene extends Phaser.Scene {
       });
       return;
     }
-    COMMANDS.forEach((key, index) => {
+    this.commands().forEach((key, index) => {
       const y = 200 + index * 22;
       this.draw.text(312, y, session.text(key), { size: 14, color: this.phase === 'command' && index === this.cmd ? GOLD : INK });
       this.draw.zone(304, y, 150, 20, () => {

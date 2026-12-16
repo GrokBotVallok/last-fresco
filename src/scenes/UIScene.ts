@@ -143,8 +143,14 @@ export class UIScene extends Phaser.Scene {
       const low = ratio < 0.3;
       const color = low ? 0xd9433a : 0x9aa394;
       bar(g, x + 21, y + 10, 24, 3, ratio, color);
-      const hp = this.draw.text(x + 48, y + 8, `${hero.hp}`, { size: 8, color: low ? DANGER : INK });
+      const hp = this.draw.text(x + 48, y + 8, `${hero.hp}`, { size: 8, color: INK });
       hp.setDepth(10);
+      if (low) {
+        // 03 §3.2: low HP is not colour-only — a warning icon sits beside the number.
+        const warning = this.draw.text(x + 78, y + 7, '!', { size: 9, color: DANGER });
+        warning.setOrigin(0.5, 0);
+        warning.setDepth(10);
+      }
     });
 
     const groups = this.livingGroups(session);

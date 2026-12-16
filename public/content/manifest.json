@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "mode": "prototype",
+  "mode": "full",
   "titleKey": "game.title",
   "startRoom": "hall",
   "groups": [

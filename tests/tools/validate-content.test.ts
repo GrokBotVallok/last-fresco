@@ -26,10 +26,27 @@ describe('validate-content CLI skeleton', () => {
     expect(() => parseArgs(['--root='])).toThrow(/--root/);
   });
 
+  it('accepts --mode and the --prototype shorthand', () => {
+    expect(parseArgs(['--mode', 'prototype'])).toEqual({ root: 'public', help: false, mode: 'prototype' });
+    expect(parseArgs(['--mode=full'])).toEqual({ root: 'public', help: false, mode: 'full' });
+    expect(parseArgs(['--prototype'])).toEqual({ root: 'public', help: false, mode: 'prototype' });
+    expect(() => parseArgs(['--mode'])).toThrow(/--mode/);
+    expect(() => parseArgs(['--mode=wat'])).toThrow(/unknown mode/);
+  });
+
   it('validates the shipped content root', async () => {
-    const { content, errors } = await validateAt('public');
+    const { content, mode, errors } = await validateAt('public');
     expect(errors).toEqual([]);
+    expect(mode).toBe(content.manifest.mode);
     expect(formatSummary(content)).toContain(`${content.rooms.length} rooms`);
+    expect(formatSummary(content, 'prototype')).toContain('(mode prototype)');
+  });
+
+  it('uses the new validator in prototype mode and rejects the legacy slice', async () => {
+    const { mode, errors } = await validateAt('public', 'prototype');
+    expect(mode).toBe('prototype');
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some((error) => error.startsWith('prototype:'))).toBe(true);
   });
 
   it('returns exit code 2 on usage errors', async () => {

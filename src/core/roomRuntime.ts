@@ -15,6 +15,13 @@ export interface RoomRuntime {
   id: string;
   width: number;
   height: number;
+  /** Tile pixel size from the Tiled map (both axes). */
+  tileWidth: number;
+  tileHeight: number;
+  /** Layer names in map order (expected: ground, walls, objects). */
+  layers: string[];
+  /** Name of the first tileset, or null when absent. */
+  tileset: string | null;
   blocked: boolean[][];
   objects: MapObject[];
 }
@@ -61,7 +68,17 @@ export function buildRuntime(roomId: string, tmj: TmjMap): RoomRuntime {
       repeat: prop(obj.properties, 'repeat') === true,
     });
   }
-  return { id: roomId, width: tmj.width, height: tmj.height, blocked, objects };
+  return {
+    id: roomId,
+    width: tmj.width,
+    height: tmj.height,
+    tileWidth: tmj.tilewidth,
+    tileHeight: tmj.tileheight,
+    layers: tmj.layers.map((entry) => entry.name),
+    tileset: tmj.tilesets[0]?.name ?? null,
+    blocked,
+    objects,
+  };
 }
 
 export function isTileBlocked(runtime: RoomRuntime, flags: Record<string, boolean>, x: number, y: number): boolean {

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatSummary, parseArgs, runCli, validateAt } from '../../tools/validate-content';
@@ -43,6 +44,10 @@ describe('validate-content CLI skeleton', () => {
 
   it('runs as a script through tsx', () => {
     const tsx = path.resolve('node_modules/tsx/dist/cli.mjs');
+    expect(
+      existsSync(tsx),
+      `tsx CLI is missing at ${tsx} — the installed dependencies are incomplete, reinstall them with "npm ci"`,
+    ).toBe(true);
     const output = execFileSync(process.execPath, [tsx, path.resolve('tools/validate-content.ts'), '--help'], {
       encoding: 'utf8',
     });

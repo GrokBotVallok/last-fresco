@@ -55,10 +55,7 @@ export class UIScene extends Phaser.Scene {
     if (!session) return;
     for (const code of inputOf(this).drain()) session.handleKey(code);
     session.holdMove(delta);
-    if (session.toastText && Date.now() > session.toastUntil) {
-      session.toastText = '';
-      this.redraw();
-    }
+    session.expireToast();
     if (session.mode === 'longAction' && Date.now() - this.lastLongDraw >= 100) {
       this.lastLongDraw = Date.now();
       this.redraw();
@@ -140,6 +137,7 @@ export class UIScene extends Phaser.Scene {
         });
         chip.setOrigin(1, 0);
         chip.setDepth(10);
+        this.draw.zone(chip.x - chip.width - 4, chip.y - 2, chip.width + 8, 14, () => session.handleKey('Tab'));
       }
     }
 
@@ -147,7 +145,8 @@ export class UIScene extends Phaser.Scene {
     if (session.mode === 'longAction' && session.longAction) return;
 
     let hintText = '';
-    if (session.mode === 'explore') {
+    const explore = session.mode === 'explore';
+    if (explore) {
       const found = findInteract(session.state, session.content);
       if (found?.floor) {
         const item = (session.state.floorItems[group.roomId] ?? []).find(
@@ -159,19 +158,30 @@ export class UIScene extends Phaser.Scene {
       } else if (found) {
         hintText = `Enter/Z — ${session.text('ui.interact')}`;
       } else {
-        hintText = `Enter/Z — ${session.text('ui.interact')}   I — ${session.text('ui.inventory')}   J — ${session.text('ui.journal')}   Esc — ${session.text('ui.pause')}`;
+        hintText = `Enter/Z — ${session.text('ui.interact')}`;
       }
     }
     if (hintText) {
-      const line = this.draw.text(8, HUD_Y + 7, hintText, { size: 9, color: INK, width: 464 });
+      const line = this.draw.text(8, HUD_Y + 7, hintText, { size: 9, color: INK, width: 300 });
       line.setDepth(10);
     }
-    const chips = this.draw.text(SCREEN_W - 8, HUD_Y + 22, `I ${session.text('ui.inventory')} · J ${session.text('ui.journal')}`, {
+    if (explore) {
+      this.draw.zone(4, HUD_Y + 2, 306, 26, () => session.handleKey('Enter'));
+    }
+    const invChip = this.draw.text(SCREEN_W - 150, HUD_Y + 22, `I ${session.text('ui.inventory')}`, {
       size: 8,
       color: MUTED,
+      width: 70,
     });
-    chips.setOrigin(1, 0);
-    chips.setDepth(10);
+    invChip.setDepth(10);
+    if (explore) this.draw.zone(SCREEN_W - 154, HUD_Y + 18, 72, 22, () => session.handleKey('KeyI'));
+    const journalChip = this.draw.text(SCREEN_W - 74, HUD_Y + 22, `J ${session.text('ui.journal')}`, {
+      size: 8,
+      color: MUTED,
+      width: 68,
+    });
+    journalChip.setDepth(10);
+    if (explore) this.draw.zone(SCREEN_W - 78, HUD_Y + 18, 74, 22, () => session.handleKey('KeyJ'));
   }
 
   private drawLongAction(session: Session): void {

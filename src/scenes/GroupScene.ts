@@ -2,23 +2,30 @@ import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { groupModel, type GroupCardView, type GroupModel } from '../ui/views';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
-
-type ActionKind = 'make_active' | 'transfer' | 'split' | 'merge' | 'close';
+import {
+  groupActionState,
+  groupHeroSelectable,
+  groupModel,
+  type GroupActionKind,
+  type GroupCardView,
+  type GroupModel,
+} from '../ui/views';
+import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 interface Row {
   kind: 'hero' | 'action';
   heroId?: string;
   groupId?: string;
-  action?: ActionKind;
+  action?: GroupActionKind;
   enabled: boolean;
+  reasonKey?: string;
 }
 
 export class GroupScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private cursor = 0;
   private selected = new Set<string>();
+  private confirmMerge = false;
 
   constructor() {
     super('Group');
@@ -27,11 +34,16 @@ export class GroupScene extends Phaser.Scene {
   create(): void {
     this.cursor = 0;
     this.selected.clear();
+    this.confirmMerge = false;
     this.cameras.main.setBackgroundColor('#0e1116');
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
+    const offRefresh = session.bus.on('ui:refresh', () => {
+      if (this.scene.isActive()) this.redraw(session);
+    });
     session.menuKey = handler;
     this.events.once('shutdown', () => {
+      offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
       this.draw.clear();
     });
@@ -41,35 +53,27 @@ export class GroupScene extends Phaser.Scene {
   private rows(model: GroupModel): Row[] {
     const rows: Row[] = [];
     for (const card of model.cards) {
+      const selectable = groupHeroSelectable(model, card.id);
       for (const hero of card.heroes) {
-        rows.push({ kind: 'hero', heroId: hero.id, groupId: card.id, enabled: true });
+        rows.push({
+          kind: 'hero',
+          heroId: hero.id,
+          groupId: card.id,
+          enabled: selectable,
+          reasonKey: selectable ? undefined : 'ui.different_rooms',
+        });
       }
     }
-    const other = model.cards.find((card) => !card.active);
-    const selectedList = [...this.selected];
-    const activeCard = model.cards.find((card) => card.active);
-    const totalLiving = model.cards.reduce((sum, card) => sum + card.heroes.length, 0);
-    rows.push({ kind: 'action', action: 'make_active', enabled: model.cards.length > 1 && other !== undefined });
-    rows.push({
-      kind: 'action',
-      action: 'transfer',
-      enabled: model.cards.length === 2 && model.sameRoom && selectedList.length === 1 && other !== undefined,
-    });
-    rows.push({
-      kind: 'action',
-      action: 'split',
-      enabled: model.canSplit && selectedList.length > 0 && selectedList.length < totalLiving,
-    });
-    rows.push({
-      kind: 'action',
-      action: 'merge',
-      enabled: model.canMerge && other !== undefined && activeCard !== undefined,
-    });
-    rows.push({ kind: 'action', action: 'close', enabled: true });
+    const actions = groupActionState(model, [...this.selected]);
+    const order: GroupActionKind[] = ['make_active', 'transfer', 'split', 'merge', 'close'];
+    for (const action of order) {
+      const state = actions[action];
+      rows.push({ kind: 'action', action, enabled: state.enabled, reasonKey: state.reasonKey });
+    }
     return rows;
   }
 
-  private actionLabel(session: Session, action: ActionKind): string {
+  private actionLabel(session: Session, action: GroupActionKind): string {
     if (action === 'make_active') return session.text('ui.make_active');
     if (action === 'transfer') return session.text('ui.transfer_hero');
     if (action === 'split') return session.text('ui.split_heroes');
@@ -79,6 +83,24 @@ export class GroupScene extends Phaser.Scene {
 
   private onKey(code: string, session: Session): void {
     const model = groupModel(session.state, session.content, session.i18n);
+    if (this.confirmMerge) {
+      if (isCancel(code)) {
+        this.confirmMerge = false;
+        this.redraw(session);
+        return;
+      }
+      if (isConfirm(code) || code === 'KeyE') {
+        const other = model.cards.find((card) => !card.active);
+        if (other) {
+          audioOf(this).play('sfx_ui_confirm');
+          session.mergeInto(other.id);
+          this.selected.clear();
+        }
+        this.confirmMerge = false;
+        if (this.scene.isActive()) this.redraw(session);
+      }
+      return;
+    }
     if (isCancel(code) || code === 'KeyG') {
       session.closeScreen();
       return;
@@ -91,11 +113,22 @@ export class GroupScene extends Phaser.Scene {
     else if (isConfirm(code) || code === 'KeyE') {
       const row = rows[Math.min(this.cursor, rows.length - 1)];
       if (!row) return;
-      audioOf(this).play(row.enabled ? 'sfx_ui_confirm' : 'sfx_ui_deny');
+      if (!row.enabled) {
+        audioOf(this).play('sfx_ui_deny');
+        if (row.reasonKey) session.toast(session.text(row.reasonKey));
+        if (this.scene.isActive()) this.redraw(session);
+        return;
+      }
+      audioOf(this).play('sfx_ui_confirm');
       if (row.kind === 'hero' && row.heroId) {
         if (this.selected.has(row.heroId)) this.selected.delete(row.heroId);
         else this.selected.add(row.heroId);
-      } else if (row.kind === 'action' && row.action && row.enabled) {
+      } else if (row.kind === 'action' && row.action) {
+        if (row.action === 'merge') {
+          this.confirmMerge = true;
+          if (this.scene.isActive()) this.redraw(session);
+          return;
+        }
         this.runAction(row.action, session, model);
         return;
       }
@@ -103,7 +136,7 @@ export class GroupScene extends Phaser.Scene {
     if (this.scene.isActive()) this.redraw(session);
   }
 
-  private runAction(action: ActionKind, session: Session, model: GroupModel): void {
+  private runAction(action: GroupActionKind, session: Session, model: GroupModel): void {
     if (action === 'close') {
       session.closeScreen();
       return;
@@ -111,6 +144,7 @@ export class GroupScene extends Phaser.Scene {
     const other = model.cards.find((card) => !card.active);
     if (action === 'make_active' && other) {
       session.switchTo(other.id);
+      this.selected.clear();
     } else if (action === 'transfer') {
       const heroId = [...this.selected][0];
       const source = heroId ? model.cards.find((card) => card.heroes.some((hero) => hero.id === heroId)) : undefined;
@@ -121,9 +155,6 @@ export class GroupScene extends Phaser.Scene {
       }
     } else if (action === 'split') {
       session.split([...this.selected]);
-      this.selected.clear();
-    } else if (action === 'merge' && other) {
-      session.mergeInto(other.id);
       this.selected.clear();
     }
     if (this.scene.isActive()) this.redraw(session);
@@ -178,10 +209,11 @@ export class GroupScene extends Phaser.Scene {
       });
     }
 
-    const actionStart = 5;
+    const actionCount = 5;
+    const firstAction = rows.length - actionCount;
     rows.forEach((row, index) => {
       if (row.kind !== 'action' || !row.action) return;
-      const actionIndex = index - (rows.length - actionStart);
+      const actionIndex = index - firstAction;
       const y = 198 + actionIndex * 13;
       const isFocused = index === this.cursor;
       if (isFocused) {
@@ -203,10 +235,30 @@ export class GroupScene extends Phaser.Scene {
       const names = [...this.selected].map((id) => session.heroName(id)).join(', ');
       this.draw.text(238, 198, names, { size: 8, color: GOLD, width: SCREEN_W - 258 });
     }
+    if (model.cards.length === 2 && !model.sameRoom) {
+      this.draw.text(238, 216, session.text('ui.different_rooms'), { size: 8, color: MUTED, width: SCREEN_W - 258 });
+    }
     this.draw.text(SCREEN_W - 20, SCREEN_H - 20, session.text('ui.close_hint'), {
       size: 8,
       color: MUTED,
     }).setOrigin(1, 0);
+
+    if (this.confirmMerge) {
+      panel(g, 90, 94, SCREEN_W - 180, 82, 0x1c232b, 0.99);
+      this.draw.text(104, 106, session.text('ui.merge_confirm'), {
+        size: 9,
+        color: INK,
+        align: 'center',
+        width: SCREEN_W - 208,
+      });
+      const confirm = this.draw.text(SCREEN_W / 2, 138, session.text('menu.confirm'), { size: 10, color: GOLD });
+      confirm.setOrigin(0.5, 0);
+      this.draw.zone(SCREEN_W / 2 - 60, 134, 120, 16, () => this.onKey('Enter', session));
+      const cancel = this.draw.text(SCREEN_W / 2, 156, session.text('menu.cancel'), { size: 10, color: MUTED });
+      cancel.setOrigin(0.5, 0);
+      this.draw.zone(SCREEN_W / 2 - 60, 152, 120, 16, () => this.onKey('Escape', session));
+    }
+    toastOverlay(this.draw, session.toastText, session.toastUntil);
   }
 
   private drawHeroes(
@@ -220,9 +272,11 @@ export class GroupScene extends Phaser.Scene {
   ): void {
     card.heroes.forEach((hero, index) => {
       const rowY = y + index * 30;
-      const row = rows[offset + index];
-      const focused = row !== undefined && rows.indexOf(row) === this.cursor;
+      const rowIndex = offset + index;
+      const row = rows[rowIndex];
+      const focused = rowIndex === this.cursor;
       const selected = this.selected.has(hero.id);
+      const enabled = row?.enabled !== false;
       if (focused) {
         const g = this.draw.gfx();
         g.fillStyle(0x2a3540, 0.9);
@@ -232,18 +286,21 @@ export class GroupScene extends Phaser.Scene {
         const portrait = this.draw.image(x + 8, rowY, 'portraits', hero.portraitRow);
         portrait.setOrigin(0, 0);
         portrait.setDisplaySize(18, 24);
+        if (!enabled) portrait.setAlpha(0.5);
       }
       const mark = selected ? '● ' : '○ ';
-      this.draw.text(x + 30, rowY, `${mark}${hero.name}`, { size: 9, color: focused ? GOLD : INK, width: 110 });
+      this.draw.text(x + 30, rowY, `${mark}${hero.name}`, {
+        size: 9,
+        color: !enabled ? MUTED : focused ? GOLD : INK,
+        width: 110,
+      });
       this.draw.text(x + 30, rowY + 11, `${hero.hp}/${hero.maxHp} · ${hero.uniqueName}`, {
         size: 8,
         color: MUTED,
         width: width - 40,
       });
       this.draw.zone(x + 4, rowY - 2, width - 8, 27, () => {
-        const model = groupModel(session.state, session.content, session.i18n);
-        const currentRows = this.rows(model);
-        this.cursor = Math.max(0, currentRows.findIndex((entry) => entry.kind === 'hero' && entry.heroId === hero.id));
+        this.cursor = rowIndex;
         this.onKey('Enter', session);
       });
     });

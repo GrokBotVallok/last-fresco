@@ -4,7 +4,7 @@ import { audioOf, sessionOf } from '../ui/registry';
 import { emptyStore, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
 import { formatPlayTime } from '../ui/views';
 import { DANGER, GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 export class SaveScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -24,8 +24,12 @@ export class SaveScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#0e1116');
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
+    const offRefresh = session.bus.on('ui:refresh', () => {
+      if (this.scene.isActive()) this.redraw(session);
+    });
     session.menuKey = handler;
     this.events.once('shutdown', () => {
+      offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
       this.draw.clear();
     });
@@ -140,5 +144,6 @@ export class SaveScene extends Phaser.Scene {
       size: 8,
       color: MUTED,
     }).setOrigin(0.5, 0);
+    toastOverlay(this.draw, session.toastText, session.toastUntil);
   }
 }

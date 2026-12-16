@@ -81,4 +81,29 @@ describe('prototype scenes registration', () => {
       expect(text, file).not.toContain('setFlag(');
     }
   });
+
+  it('renders session toasts on modal screens and binds refresh', () => {
+    for (const file of ['GroupScene.ts', 'InventoryScene.ts', 'PauseScene.ts', 'JournalScene.ts', 'MapScene.ts', 'SaveScene.ts']) {
+      const text = source(file);
+      expect(text, file).toContain('toastOverlay');
+      expect(text, file).toContain("on('ui:refresh'");
+    }
+  });
+
+  it('provides clickable HUD chips for Tab, I, J and the context action', () => {
+    const ui = source('UIScene.ts');
+    expect(ui).toContain("session.handleKey('Tab')");
+    expect(ui).toContain("session.handleKey('KeyI')");
+    expect(ui).toContain("session.handleKey('KeyJ')");
+    expect(ui).toContain("session.handleKey('Enter')");
+    expect(ui).toContain('this.draw.zone(');
+  });
+
+  it('marks SettingsScene as a #36 stub and limits battle pause menu', () => {
+    const settings = source('SettingsScene.ts');
+    expect(settings).toContain('#36');
+    expect(settings).toContain('settings.stub');
+    const pause = source('PauseScene.ts');
+    expect(pause).toContain('isBattlePause');
+  });
 });

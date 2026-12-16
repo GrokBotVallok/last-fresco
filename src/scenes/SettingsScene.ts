@@ -8,39 +8,23 @@ interface SettingsData {
   returnTo?: 'Title' | 'Game';
 }
 
-type ToggleKey = 'hints' | 'qteWindow' | 'reduceFlashes' | 'reduceAnimations' | 'screenShake' | 'contrastFocus' | 'showWarning';
-
-interface SettingRow {
-  labelKey: string;
-  kind: 'toggle' | 'action' | 'static' | 'back';
-  toggle?: ToggleKey;
-  staticKey?: string;
-  run?: () => void;
-}
-
-/** Shell screen of accessibility/sound/text settings; full persistence lands in #36. */
+/**
+ * Deliberately limited stub for #18: only the existing global sound toggle and
+ * the language placeholder are shown. Accessibility/text/QTE settings and
+ * persistence belong to #36 (`src/ui/settings.ts`). Do not present the remaining
+ * toggles as working until #36 lands.
+ */
 export class SettingsScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private cursor = 0;
   private session: Session | null = null;
-  private returnToTitle = false;
-  private toggles: Record<ToggleKey, boolean> = {
-    hints: true,
-    qteWindow: false,
-    reduceFlashes: false,
-    reduceAnimations: false,
-    screenShake: false,
-    contrastFocus: false,
-    showWarning: true,
-  };
 
   constructor() {
     super('Settings');
   }
 
-  create(data?: SettingsData): void {
+  create(_data?: SettingsData): void {
     this.cursor = 0;
-    this.returnToTitle = data?.returnTo === 'Title';
     this.session = sessionMaybe(this);
     this.cameras.main.setBackgroundColor('#0e1116');
     const handler = (code: string) => this.onKey(code);
@@ -58,33 +42,10 @@ export class SettingsScene extends Phaser.Scene {
     for (const code of inputOf(this).drain()) this.onKey(code);
   }
 
-  private rows(): SettingRow[] {
+  private rows(): { labelKey: string; kind: 'sound' | 'static' | 'back'; staticKey?: string }[] {
     return [
-      { labelKey: 'settings.volume_master', kind: 'action', run: () => { audioOf(this).toggle(); } },
-      { labelKey: 'settings.hints', kind: 'toggle', toggle: 'hints' },
-      { labelKey: 'settings.qte_window', kind: 'toggle', toggle: 'qteWindow' },
-      { labelKey: 'settings.reduce_flashes', kind: 'toggle', toggle: 'reduceFlashes' },
-      { labelKey: 'settings.reduce_animations', kind: 'toggle', toggle: 'reduceAnimations' },
-      { labelKey: 'settings.screen_shake', kind: 'toggle', toggle: 'screenShake' },
-      { labelKey: 'settings.contrast_focus', kind: 'toggle', toggle: 'contrastFocus' },
-      { labelKey: 'settings.show_warning', kind: 'toggle', toggle: 'showWarning' },
+      { labelKey: 'settings.volume_master', kind: 'sound' },
       { labelKey: 'settings.language', kind: 'static', staticKey: 'settings.language_value' },
-      {
-        labelKey: 'settings.reset',
-        kind: 'action',
-        run: () => {
-          this.toggles = {
-            hints: true,
-            qteWindow: false,
-            reduceFlashes: false,
-            reduceAnimations: false,
-            screenShake: false,
-            contrastFocus: false,
-            showWarning: true,
-          };
-          audioOf(this).setMuted(false);
-        },
-      },
       { labelKey: 'settings.back', kind: 'back' },
     ];
   }
@@ -99,8 +60,7 @@ export class SettingsScene extends Phaser.Scene {
       const row = rows[this.cursor];
       if (!row) return;
       if (row.kind === 'back') this.back();
-      else if (row.kind === 'toggle' && row.toggle) this.toggles[row.toggle] = !this.toggles[row.toggle];
-      else if (row.run) row.run();
+      else if (row.kind === 'sound') audioOf(this).toggle();
     }
     if (this.scene.isActive()) this.redraw();
   }
@@ -110,7 +70,6 @@ export class SettingsScene extends Phaser.Scene {
       this.session.closeSettings();
       return;
     }
-    void this.returnToTitle;
     this.scene.start('Title');
   }
 
@@ -133,25 +92,25 @@ export class SettingsScene extends Phaser.Scene {
     panel(g, 40, 10, SCREEN_W - 80, SCREEN_H - 20, 0x1c232b, 0.98);
     const title = this.draw.text(SCREEN_W / 2, 20, text('settings.title'), { size: 14, color: GOLD });
     title.setOrigin(0.5, 0);
+    this.draw.text(SCREEN_W / 2, 44, text('settings.stub'), {
+      size: 8,
+      color: MUTED,
+      align: 'center',
+      width: SCREEN_W - 120,
+    }).setOrigin(0.5, 0);
     const rows = this.rows();
     if (this.cursor >= rows.length) this.cursor = 0;
     rows.forEach((row, index) => {
       let label = text(row.labelKey);
-      if (row.kind === 'toggle' && row.toggle) {
-        const on = this.toggles[row.toggle];
-        label = `${label}: ${text(on ? 'settings.on' : 'settings.off')}`;
-      } else if (row.kind === 'static' && row.staticKey) {
-        label = `${label}: ${text(row.staticKey)}`;
-      } else if (row.labelKey === 'settings.volume_master') {
-        label = `${label}: ${text(audioOf(this).muted ? 'settings.off' : 'settings.on')}`;
-      }
-      const y = 42 + index * 18;
+      if (row.kind === 'sound') label = `${label}: ${text(audioOf(this).muted ? 'settings.off' : 'settings.on')}`;
+      else if (row.kind === 'static' && row.staticKey) label = `${label}: ${text(row.staticKey)}`;
+      const y = 78 + index * 22;
       this.draw.text(62, y, label, {
         size: 9,
         color: index === this.cursor ? GOLD : INK,
         width: SCREEN_W - 124,
       });
-      this.draw.zone(52, y, SCREEN_W - 104, 17, () => {
+      this.draw.zone(52, y - 2, SCREEN_W - 104, 19, () => {
         this.cursor = index;
         this.onKey('Enter');
       });

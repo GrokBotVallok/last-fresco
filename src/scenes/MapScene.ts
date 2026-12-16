@@ -4,7 +4,7 @@ import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { BACKDROP, GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { mapModel, type MapPlan } from '../ui/views';
-import { DrawList, isCancel, panel } from '../ui/widgets';
+import { DrawList, isCancel, panel, toastOverlay } from '../ui/widgets';
 
 export class MapScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -22,8 +22,12 @@ export class MapScene extends Phaser.Scene {
         session.closeScreen();
       }
     };
+    const offRefresh = session.bus.on('ui:refresh', () => {
+      if (this.scene.isActive()) this.redraw(session);
+    });
     session.menuKey = handler;
     this.events.once('shutdown', () => {
+      offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
       this.draw.clear();
     });
@@ -128,5 +132,6 @@ export class MapScene extends Phaser.Scene {
     const close = this.draw.text(SCREEN_W - 24, SCREEN_H - 36, session.text('map.close'), { size: 8, color: GOLD });
     close.setOrigin(1, 0);
     this.draw.zone(SCREEN_W - 130, SCREEN_H - 40, 118, 18, () => session.closeScreen());
+    toastOverlay(this.draw, session.toastText, session.toastUntil);
   }
 }

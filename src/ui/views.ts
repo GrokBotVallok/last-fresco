@@ -101,6 +101,17 @@ export interface InventoryModel {
   targets: { id: string; name: string; hp: number; maxHp: number }[];
 }
 
+/** "Где: …" line of the inventory details panel, with all template vars resolved. */
+export function itemWhereLabel(item: InventoryItemView, holderName: string, i18n: I18nTree): string {
+  const where =
+    item.source === 'unique'
+      ? t(i18n, 'item.where_unique', { name: holderName })
+      : item.source === 'slot'
+        ? t(i18n, 'item.where_slot', { n: (item.slotIndex ?? 0) + 1 })
+        : t(i18n, 'item.where_bag');
+  return t(i18n, 'item.details', { where });
+}
+
 export function inventoryModel(
   state: GameState,
   content: Pick<ContentDB, 'heroes' | 'items'>,
@@ -252,6 +263,83 @@ export function groupModel(state: GameState, content: ContentDB, i18n: I18nTree)
   };
 }
 
+export type PauseMenuKey = 'resume' | 'inventory' | 'journal' | 'map' | 'settings' | 'controls' | 'to_title';
+
+/** 03 §4.8: battle pause only offers resume/settings/controls/title. */
+export function pauseMenuKeys(inBattle: boolean): PauseMenuKey[] {
+  if (inBattle) return ['resume', 'settings', 'controls', 'to_title'];
+  return ['resume', 'inventory', 'journal', 'map', 'settings', 'controls', 'to_title'];
+}
+
+export type GroupActionKind = 'make_active' | 'transfer' | 'split' | 'merge' | 'close';
+
+export interface GroupActionState {
+  enabled: boolean;
+  reasonKey?: string;
+}
+
+/** Whether a hero row on a group card can be selected (inactive groups are locked in another room). */
+export function groupHeroSelectable(model: GroupModel, groupId: string): boolean {
+  const card = model.cards.find((entry) => entry.id === groupId);
+  if (!card) return false;
+  if (model.cards.length < 2) return true;
+  if (model.sameRoom) return true;
+  return card.active;
+}
+
+/** Enables group-screen operations and provides the 03 §3.3 refusal key for disabled ones. */
+export function groupActionState(
+  model: GroupModel,
+  selectedIds: readonly string[],
+): Record<GroupActionKind, GroupActionState> {
+  const activeCard = model.cards.find((card) => card.active);
+  const other = model.cards.find((card) => !card.active);
+  const totalLiving = model.cards.reduce((sum, card) => sum + card.heroes.length, 0);
+  const selectedCount = selectedIds.length;
+
+  const makeActive: GroupActionState =
+    model.cards.length > 1 && other
+      ? { enabled: true }
+      : { enabled: false, reasonKey: 'ui.no_second_group' };
+
+  let transfer: GroupActionState;
+  if (model.cards.length < 2) transfer = { enabled: false, reasonKey: 'ui.no_second_group' };
+  else if (selectedCount === 0) transfer = { enabled: false, reasonKey: 'party.none' };
+  else if (selectedCount > 1) transfer = { enabled: false, reasonKey: 'party.now' };
+  else {
+    const heroId = selectedIds[0] ?? '';
+    const source = model.cards.find((card) => card.heroes.some((hero) => hero.id === heroId));
+    const target = source ? model.cards.find((card) => card.id !== source.id) : undefined;
+    if (!source || !target) transfer = { enabled: false, reasonKey: 'party.missing' };
+    else if (source.roomId !== target.roomId) transfer = { enabled: false, reasonKey: 'ui.different_rooms' };
+    else if (source.heroes.length <= 1) transfer = { enabled: false, reasonKey: 'ui.keep_one' };
+    else if (target.heroes.length >= 3) transfer = { enabled: false, reasonKey: 'ui.group_full' };
+    else transfer = { enabled: true };
+  }
+
+  let split: GroupActionState;
+  if (model.cards.length !== 1) split = { enabled: false, reasonKey: 'party.now' };
+  else if (totalLiving < 2) split = { enabled: false, reasonKey: 'ui.split_need_two' };
+  else if (selectedCount === 0) split = { enabled: false, reasonKey: 'party.none' };
+  else if (selectedCount >= totalLiving) split = { enabled: false, reasonKey: 'ui.keep_one' };
+  else split = { enabled: true };
+
+  let merge: GroupActionState;
+  if (model.cards.length < 2) merge = { enabled: false, reasonKey: 'ui.no_second_group' };
+  else if (!model.sameRoom) merge = { enabled: false, reasonKey: 'ui.different_rooms' };
+  else if (totalLiving > 3) merge = { enabled: false, reasonKey: 'ui.group_max' };
+  else if (!activeCard) merge = { enabled: false, reasonKey: 'party.now' };
+  else merge = { enabled: true };
+
+  return {
+    make_active: makeActive,
+    transfer,
+    split,
+    merge,
+    close: { enabled: true },
+  };
+}
+
 export interface PrototypeEndModel {
   timeText: string;
   truth: number;
@@ -321,25 +409,55 @@ export interface MapPlan {
   fog: MapPlanFog[];
 }
 
-/** Fallback layout mirroring `public/content/plan.json` until #35 wires it into ContentDB. */
-export const FALLBACK_MAP_PLAN: MapPlan = {
-  width: 300,
-  height: 200,
-  rooms: [
-    { id: 'z1_porch', labelKey: 'room.z1_porch', x: 120, y: 150, w: 60, h: 30, links: ['z1_vestibule'] },
-    { id: 'z1_vestibule', labelKey: 'room.z1_vestibule', x: 120, y: 110, w: 60, h: 30, links: ['z1_porch', 'z1_cloakroom', 'z2_corridor'] },
-    { id: 'z1_cloakroom', labelKey: 'room.z1_cloakroom', x: 70, y: 110, w: 40, h: 25, links: ['z1_vestibule'] },
-    { id: 'z2_corridor', labelKey: 'room.z2_corridor', x: 190, y: 110, w: 70, h: 25, links: ['z1_vestibule', 'z2_kitchen', 'z2_pantry', 'z3_parlor'] },
-    { id: 'z2_kitchen', labelKey: 'room.z2_kitchen', x: 190, y: 75, w: 45, h: 25, links: ['z2_corridor', 'z2_pantry'] },
-    { id: 'z2_pantry', labelKey: 'room.z2_pantry', x: 250, y: 75, w: 45, h: 25, links: ['z2_corridor', 'z2_kitchen'] },
-    { id: 'z3_parlor', labelKey: 'room.z3_parlor', x: 190, y: 40, w: 50, h: 25, links: ['z2_corridor', 'z3_dining'] },
-    { id: 'z3_dining', labelKey: 'room.z3_dining', x: 250, y: 40, w: 50, h: 25, links: ['z3_parlor', 'z3_east_hall'] },
-    { id: 'z3_east_hall', labelKey: 'room.z3_east_hall', x: 250, y: 105, w: 45, h: 25, links: ['z3_dining'] },
-  ],
-  fog: [
-    { id: 'east_wing', labelKey: 'map.east_wing', x: 250, y: 140, w: 45, h: 40 },
-  ],
-};
+/**
+ * TODO(#35): `ContentLoader` does not load `content/plan.json` yet.
+ * This generic grid stub only lays out rooms known to the loaded content; it is
+ * not an authored plan and must be replaced by `content.plan` once #35 lands.
+ */
+function stubPlanFromContent(content: { rooms: ContentDB['rooms'] }): MapPlan {
+  const cols = 3;
+  const cellW = 80;
+  const cellH = 40;
+  const gapX = 20;
+  const gapY = 20;
+  const margin = 10;
+  const visible = content.rooms.filter((room) => room.id !== 'z4_corridor');
+  const rows = Math.max(1, Math.ceil(visible.length / cols));
+  const links = new Map<string, Set<string>>();
+  for (const room of visible) links.set(room.id, new Set());
+  for (const room of visible) {
+    for (const exit of room.exits) {
+      if (!links.has(exit.to)) continue;
+      links.get(room.id)?.add(exit.to);
+      links.get(exit.to)?.add(room.id);
+    }
+  }
+  const plan: MapPlan = {
+    width: margin * 2 + cols * cellW + (cols - 1) * gapX,
+    height: margin * 2 + rows * cellH + (rows - 1) * gapY,
+    rooms: visible.map((room, index) => ({
+      id: room.id,
+      labelKey: room.nameKey,
+      x: margin + (index % cols) * (cellW + gapX),
+      y: margin + Math.floor(index / cols) * (cellH + gapY),
+      w: cellW,
+      h: cellH,
+      links: [...(links.get(room.id) ?? [])],
+    })),
+    fog: [],
+  };
+  if (content.rooms.some((room) => room.id === 'z4_corridor')) {
+    plan.fog.push({
+      id: 'east_wing',
+      labelKey: 'map.east_wing',
+      x: margin + (cols - 1) * (cellW + gapX),
+      y: plan.height - margin - cellH,
+      w: cellW,
+      h: cellH,
+    });
+  }
+  return plan;
+}
 
 export interface MapRoomView extends MapPlanRoom {
   label: string;
@@ -360,7 +478,7 @@ export function mapModel(
   content: Pick<ContentDB, 'rooms' | 'heroes'> & { plan?: MapPlan },
   i18n: I18nTree,
 ): MapModel {
-  const plan = content.plan ?? FALLBACK_MAP_PLAN;
+  const plan = content.plan ?? stubPlanFromContent(content);
   const visited = new Set(state.roomsVisited);
   const active = activeGroup(state);
   if (active) visited.add(active.roomId);

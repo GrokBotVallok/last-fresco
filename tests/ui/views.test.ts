@@ -2,7 +2,20 @@ import { describe, expect, it } from 'vitest';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { activeGroup, heroById } from '../../src/core/state';
 import { createNewGame } from '../../src/systems/GameFactory';
-import { formatPlayTime, groupModel, inventoryModel, journalModel, mapModel, prototypeEndModel } from '../../src/ui/views';
+import {
+  formatPlayTime,
+  groupActionState,
+  groupHeroSelectable,
+  groupModel,
+  inventoryModel,
+  itemWhereLabel,
+  journalModel,
+  mapModel,
+  pauseMenuKeys,
+  prototypeEndModel,
+  type InventoryItemView,
+  type MapPlan,
+} from '../../src/ui/views';
 import { content } from '../helpers';
 
 function withNoteContent(db: ContentDB): ContentDB {
@@ -94,13 +107,93 @@ describe('ui view models', () => {
     expect(only.losses.length).toBeGreaterThan(0);
   });
 
-  it('builds map rooms with visited markers, current highlight and fog', async () => {
+  it('resolves item "where" templates without raw placeholders', () => {
+    const i18n = {
+      item: {
+        where_unique: 'у {name} · уникальный',
+        where_slot: 'слот {n}',
+        where_bag: 'Сюжетный мешок',
+        details: 'Где: {where}',
+      },
+    };
+    const base: InventoryItemView = {
+      itemId: 'thermal_lamp',
+      name: 'Тепловизор',
+      desc: 'desc',
+      icon: 0,
+      category: 'unique',
+      source: 'unique',
+      passive: false,
+    };
+    expect(itemWhereLabel(base, 'Глеб', i18n)).toBe('Где: у Глеб · уникальный');
+    expect(itemWhereLabel({ ...base, itemId: 'medkit', source: 'slot', slotIndex: 1 }, 'Глеб', i18n)).toBe(
+      'Где: слот 2',
+    );
+    const bag = itemWhereLabel({ ...base, itemId: 'key_parlor', source: 'bag' }, '', i18n);
+    expect(bag).toBe('Где: Сюжетный мешок');
+    for (const text of [itemWhereLabel(base, 'Глеб', i18n), bag]) {
+      expect(text).not.toMatch(/[{}]/);
+    }
+  });
+
+  it('limits battle pause to resume/settings/controls/title', () => {
+    expect(pauseMenuKeys(true)).toEqual(['resume', 'settings', 'controls', 'to_title']);
+    expect(pauseMenuKeys(true)).not.toContain('inventory');
+    expect(pauseMenuKeys(true)).not.toContain('journal');
+    expect(pauseMenuKeys(true)).not.toContain('map');
+    expect(pauseMenuKeys(false)).toEqual(
+      expect.arrayContaining(['resume', 'inventory', 'journal', 'map', 'settings', 'controls', 'to_title']),
+    );
+  });
+
+  it('explains disabled group operations and locks inactive groups in another room', async () => {
+    const db = await content();
+    const base = createNewGame(db, 1);
+    const splitRoom = {
+      ...base,
+      groups: base.groups.map((group) =>
+        group.id === 'group_b' ? { ...group, roomId: 'z1_vestibule', x: 2, y: 1 } : group,
+      ),
+      roomsVisited: [...base.roomsVisited, 'z1_vestibule'],
+    };
+    const apart = groupModel(splitRoom, db, db.i18n);
+    expect(apart.sameRoom).toBe(false);
+    expect(groupHeroSelectable(apart, 'group_a')).toBe(true);
+    expect(groupHeroSelectable(apart, 'group_b')).toBe(false);
+    const apartActions = groupActionState(apart, []);
+    expect(apartActions.make_active.enabled).toBe(true);
+    expect(apartActions.transfer).toEqual({ enabled: false, reasonKey: 'party.none' });
+    expect(apartActions.merge).toEqual({ enabled: false, reasonKey: 'ui.different_rooms' });
+
+    const sameRoom = groupModel(base, db, db.i18n);
+    expect(sameRoom.sameRoom).toBe(true);
+    expect(groupHeroSelectable(sameRoom, 'group_b')).toBe(true);
+    const sameActions = groupActionState(sameRoom, []);
+    expect(sameActions.transfer).toEqual({ enabled: false, reasonKey: 'party.none' });
+    expect(sameActions.merge).toEqual({ enabled: false, reasonKey: 'ui.group_max' });
+    expect(groupActionState(sameRoom, ['gleb']).transfer.enabled).toBe(true);
+    expect(groupActionState(sameRoom, ['timur']).transfer).toEqual({ enabled: false, reasonKey: 'ui.group_full' });
+    expect(groupActionState(sameRoom, ['gleb']).merge.reasonKey).toBe('ui.group_max');
+  });
+
+  it('builds map rooms from content.plan with visited markers, current highlight and fog', async () => {
     const db = await content();
     const base = createNewGame(db, 1);
     const state = { ...base, roomsVisited: [db.manifest.startRoom, 'z1_vestibule'] };
-    const model = mapModel(state, db, db.i18n);
-    expect(model.rooms).toHaveLength(9);
-    expect(model.fog.length).toBeGreaterThan(0);
+    const plan: MapPlan = {
+      width: 200,
+      height: 100,
+      rooms: [
+        { id: 'z1_porch', labelKey: 'room.z1_porch', x: 10, y: 10, w: 50, h: 25, links: ['z1_vestibule'] },
+        { id: 'z1_vestibule', labelKey: 'room.z1_vestibule', x: 80, y: 10, w: 50, h: 25, links: ['z1_porch', 'z3_dining'] },
+        { id: 'z3_dining', labelKey: 'room.z3_dining', x: 140, y: 10, w: 40, h: 25, links: ['z1_vestibule'] },
+      ],
+      fog: [{ id: 'east_wing', labelKey: 'map.east_wing', x: 140, y: 50, w: 40, h: 30 }],
+    };
+    const model = mapModel(state, { ...db, plan }, db.i18n);
+    expect(model.rooms.map((room) => room.id)).toEqual(['z1_porch', 'z1_vestibule', 'z3_dining']);
+    expect(model.fog).toHaveLength(1);
+    expect(model.fog[0]?.id).toBe('east_wing');
     const porch = model.rooms.find((room) => room.id === 'z1_porch');
     const vestibule = model.rooms.find((room) => room.id === 'z1_vestibule');
     const hidden = model.rooms.find((room) => room.id === 'z3_dining');
@@ -108,6 +201,15 @@ describe('ui view models', () => {
     expect(porch?.markers.length).toBeGreaterThan(0);
     expect(vestibule?.visited).toBe(true);
     expect(hidden?.visited).toBe(false);
+  });
+
+  it('falls back to a generic content-derived stub when content.plan is absent (#35)', async () => {
+    const db = await content();
+    const base = createNewGame(db, 1);
+    const model = mapModel(base, db, db.i18n);
+    expect(model.rooms.map((room) => room.id).sort()).toEqual(db.rooms.map((room) => room.id).sort());
+    expect(model.width).toBeGreaterThan(0);
+    expect(model.height).toBeGreaterThan(0);
   });
 
   it('summarises prototype end statistics in canonical hero order', async () => {

@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { describe, expect, it } from 'vitest';
-import { DrawList, bar, clock, isConfirm, menuDir, panel } from '../../src/ui/widgets';
+import { DrawList, bar, clock, isConfirm, menuDir, panel, toastOverlay } from '../../src/ui/widgets';
 
 interface FakeNode {
   destroyed: number;
@@ -24,6 +24,10 @@ function chainable(node: FakeNode): FakeNode & Record<string, unknown> {
   record.setDepth = () => record;
   record.setAlpha = () => record;
   record.on = () => record;
+  record.fillStyle = () => record;
+  record.fillRect = () => record;
+  record.lineStyle = () => record;
+  record.strokeRect = () => record;
   return record;
 }
 
@@ -142,5 +146,16 @@ describe('widget helpers', () => {
   it('formats the play clock', () => {
     expect(clock(0)).toBe('0:00');
     expect(clock(65)).toBe('1:05');
+  });
+
+  it('draws a live toast strip and skips an expired one', () => {
+    const { scene, nodes } = fakeScene();
+    const draw = new DrawList(scene);
+    toastOverlay(draw, 'Здоровье уже полное', Date.now() + 1000);
+    expect(nodes.length).toBeGreaterThanOrEqual(2);
+    draw.clear();
+    const before = nodes.length;
+    toastOverlay(draw, 'expired', Date.now() - 1);
+    expect(nodes.length).toBe(before);
   });
 });

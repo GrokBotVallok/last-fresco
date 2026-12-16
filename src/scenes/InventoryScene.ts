@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { inventoryModel, type InventoryItemView } from '../ui/views';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { inventoryModel, itemWhereLabel, type InventoryItemView } from '../ui/views';
+import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 interface Entry {
   heroId: string;
@@ -27,8 +27,12 @@ export class InventoryScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#0e1116');
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
+    const offRefresh = session.bus.on('ui:refresh', () => {
+      if (this.scene.isActive()) this.redraw(session);
+    });
     session.menuKey = handler;
     this.events.once('shutdown', () => {
+      offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
       this.draw.clear();
     });
@@ -202,17 +206,12 @@ export class InventoryScene extends Phaser.Scene {
       icon.setDisplaySize(32, 32);
       this.draw.text(284, 60, selected.name, { size: 10, color: GOLD, width: 174 });
       this.draw.text(246, 98, selected.desc, { size: 8, color: INK, width: SCREEN_W - 262 });
-      const whereKey =
-        selected.source === 'unique'
-          ? 'item.where_unique'
-          : selected.source === 'bag'
-            ? 'item.where_bag'
-            : 'item.where_slot';
       const whose = selectedHeroId ? session.heroName(selectedHeroId) : '';
-      const whereText = selectedHeroId
-        ? `${session.text(whereKey)}: ${whose}`
-        : session.text(whereKey);
-      this.draw.text(246, 166, whereText, { size: 8, color: MUTED, width: SCREEN_W - 262 });
+      this.draw.text(246, 166, itemWhereLabel(selected, whose, session.i18n), {
+        size: 8,
+        color: MUTED,
+        width: SCREEN_W - 262,
+      });
       const availableKey = selected.passive
         ? 'item.available_passive'
         : selected.category === 'story'
@@ -247,5 +246,6 @@ export class InventoryScene extends Phaser.Scene {
       color: MUTED,
     });
     hint.setOrigin(0.5, 0);
+    toastOverlay(this.draw, session.toastText, session.toastUntil);
   }
 }

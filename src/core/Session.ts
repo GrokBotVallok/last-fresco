@@ -169,6 +169,8 @@ export class Session {
   private pendingActive: BecomeActiveInfo | null = null;
   private screenResolve: (() => void) | null = null;
   private settingsReturn: 'explore' | 'pause' = 'explore';
+  private pauseOrigin: 'explore' | 'battle' = 'explore';
+  private pendingActiveRecheck = false;
   private longActionCancel: (() => void) | null = null;
   private busyToastAt = 0;
 
@@ -215,6 +217,8 @@ export class Session {
     this.noEncounters = false;
     this.pendingWipe = null;
     this.pendingActive = null;
+    this.pendingActiveRecheck = false;
+    this.pauseOrigin = 'explore';
     this.docFromJournal = false;
   }
 
@@ -288,7 +292,7 @@ export class Session {
     else if (code === 'KeyJ') void this.openScreen('journal');
     else if (code === 'KeyM') this.openMap();
     else if (code === 'Tab') this.cycleGroup();
-    else if (isCancel(code)) void this.openScreen('pause');
+    else if (isCancel(code)) this.openPause();
     else if (isConfirm(code) || code === 'KeyE') void this.interact();
   }
 
@@ -310,6 +314,26 @@ export class Session {
       return;
     }
     void this.openScreen('groups');
+  }
+
+  /** Opens pause from exploration (full menu). */
+  openPause(): void {
+    if (this.mode !== 'explore') return;
+    this.pauseOrigin = 'explore';
+    void this.openScreen('pause');
+  }
+
+  /** Opens the reduced battle pause menu and freezes the Battle scene until resumed. */
+  openBattlePause(): void {
+    if (this.mode !== 'battle') return;
+    this.pauseOrigin = 'battle';
+    if (this.game.scene.isActive('Battle')) this.game.scene.pause('Battle');
+    this.startScreen('pause');
+  }
+
+  /** True while the pause/settings screen was opened from battle. */
+  isBattlePause(): boolean {
+    return this.pauseOrigin === 'battle' && (this.mode === 'pause' || this.mode === 'settings');
   }
 
   openSettings(returnTo: 'explore' | 'pause' = 'explore'): void {
@@ -337,9 +361,25 @@ export class Session {
   closeScreen(): void {
     const key = this.currentScreenKey();
     if (key && this.game.scene.isActive(key)) this.game.scene.stop(key);
+    if (this.mode === 'pause' && this.pauseOrigin === 'battle') {
+      this.mode = 'battle';
+      if (this.game.scene.isPaused('Battle')) this.game.scene.resume('Battle');
+      this.pauseOrigin = 'explore';
+      this.settleScreen();
+      this.refresh();
+      return;
+    }
+    const wasGroups = this.mode === 'groups';
     if (isScreenMode(this.mode)) this.mode = 'explore';
+    this.pauseOrigin = 'explore';
     this.settleScreen();
     this.refresh();
+    if (wasGroups && this.pendingActiveRecheck) {
+      this.pendingActiveRecheck = false;
+      queueMicrotask(() => {
+        if (!this.ended && this.mode === 'explore' && activeGroup(this.state)) void this.reenterActiveRoom();
+      });
+    }
   }
 
   private currentScreenKey(): string | null {
@@ -462,6 +502,12 @@ export class Session {
     this.adopt(activeInfo.state);
     const after = activeGroup(this.state)?.roomId;
     if (after && after !== before) this.bus.emit('explore:room', { roomId: after });
+    if (this.mode === 'groups') {
+      // 03 §4.6: the group screen stays open and active; recheck onEnter after closing it.
+      this.pendingActiveRecheck = true;
+      this.refresh();
+      return;
+    }
     this.mode = 'explore';
     if (activeInfo.roomId) void this.reenterActiveRoom();
   }
@@ -574,6 +620,8 @@ export class Session {
     this.mode = 'explore';
     this.line = null;
     this.docFromJournal = false;
+    this.pendingActiveRecheck = false;
+    this.pauseOrigin = 'explore';
     const roomId = activeGroup(next)?.roomId ?? this.content.manifest.startRoom;
     this.bus.emit('state:changed', undefined);
     this.bus.emit('explore:room', { roomId });
@@ -779,6 +827,13 @@ export class Session {
   toast(text: string): void {
     this.toastText = text;
     this.toastUntil = Date.now() + 2400;
+    this.refresh();
+  }
+
+  /** Clears an expired toast and notifies visible screens (modal screens also redraw). */
+  expireToast(): void {
+    if (!this.toastText || Date.now() <= this.toastUntil) return;
+    this.toastText = '';
     this.refresh();
   }
 

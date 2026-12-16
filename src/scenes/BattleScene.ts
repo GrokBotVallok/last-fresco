@@ -59,9 +59,13 @@ export class BattleScene extends Phaser.Scene {
     if (this.waiting) return;
     const status = this.engine.status();
     if (status.kind !== 'input') return;
-    if ((code === 'Escape' || code === 'KeyX') && this.phase !== 'command') {
-      this.phase = 'command';
-      this.present();
+    if (code === 'Escape' || code === 'KeyX') {
+      if (this.phase !== 'command') {
+        this.phase = 'command';
+        this.present();
+      } else {
+        sessionOf(this).openBattlePause();
+      }
       return;
     }
     const dir = menuDir(code);

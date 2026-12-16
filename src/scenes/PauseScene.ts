@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { pauseMenuKeys, type PauseMenuKey } from '../ui/views';
+import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 const CONTROL_KEYS = [
   'controls.move',
@@ -38,12 +39,39 @@ export class PauseScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#0e1116');
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
+    const offRefresh = session.bus.on('ui:refresh', () => {
+      if (this.scene.isActive()) this.redraw(session);
+    });
     session.menuKey = handler;
     this.events.once('shutdown', () => {
+      offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
       this.draw.clear();
     });
     this.redraw(session);
+  }
+
+  private rootRow(session: Session, key: PauseMenuKey, mapOpen: boolean): PauseRow {
+    if (key === 'resume') return { labelKey: 'pause.resume', run: () => session.closeScreen() };
+    if (key === 'inventory') return { labelKey: 'pause.inventory', run: () => void session.openScreen('inventory') };
+    if (key === 'journal') return { labelKey: 'pause.journal', run: () => void session.openScreen('journal') };
+    if (key === 'map') {
+      return {
+        labelKey: 'pause.map',
+        disabled: !mapOpen,
+        run: () => {
+          if (!mapOpen) {
+            audioOf(this).play('sfx_ui_deny');
+            session.toast(session.text('ui.map_unavailable'));
+            return;
+          }
+          void session.openScreen('map');
+        },
+      };
+    }
+    if (key === 'settings') return { labelKey: 'pause.settings', run: () => session.openSettings('pause') };
+    if (key === 'controls') return { labelKey: 'pause.controls', run: () => { this.page = 'controls'; this.cursor = 0; } };
+    return { labelKey: 'pause.to_title', run: () => { this.page = 'confirm'; this.cursor = 0; } };
   }
 
   private rows(session: Session): PauseRow[] {
@@ -57,26 +85,7 @@ export class PauseScene extends Phaser.Scene {
       ];
     }
     const mapOpen = session.state.flags.map_opened === true;
-    return [
-      { labelKey: 'pause.resume', run: () => session.closeScreen() },
-      { labelKey: 'pause.inventory', run: () => void session.openScreen('inventory') },
-      { labelKey: 'pause.journal', run: () => void session.openScreen('journal') },
-      {
-        labelKey: 'pause.map',
-        disabled: !mapOpen,
-        run: () => {
-          if (!mapOpen) {
-            audioOf(this).play('sfx_ui_deny');
-            session.toast(session.text('ui.map_unavailable'));
-            return;
-          }
-          void session.openScreen('map');
-        },
-      },
-      { labelKey: 'pause.settings', run: () => session.openSettings('pause') },
-      { labelKey: 'pause.controls', run: () => { this.page = 'controls'; this.cursor = 0; } },
-      { labelKey: 'pause.to_title', run: () => { this.page = 'confirm'; this.cursor = 0; } },
-    ];
+    return pauseMenuKeys(session.isBattlePause()).map((key) => this.rootRow(session, key, mapOpen));
   }
 
   private onKey(code: string, session: Session): void {
@@ -168,5 +177,6 @@ export class PauseScene extends Phaser.Scene {
       color: MUTED,
     });
     hint.setOrigin(0.5, 0);
+    toastOverlay(this.draw, session.toastText, session.toastUntil);
   }
 }

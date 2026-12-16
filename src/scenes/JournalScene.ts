@@ -3,7 +3,7 @@ import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { journalModel, type JournalDocView, type JournalModel } from '../ui/views';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 export class JournalScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -20,8 +20,12 @@ export class JournalScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#0e1116');
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
+    const offRefresh = session.bus.on('ui:refresh', () => {
+      if (this.scene.isActive()) this.redraw(session);
+    });
     session.menuKey = handler;
     this.events.once('shutdown', () => {
+      offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
       this.draw.clear();
     });
@@ -174,5 +178,6 @@ export class JournalScene extends Phaser.Scene {
     const close = this.draw.text(SCREEN_W - 20, SCREEN_H - 24, session.text('journal.close'), { size: 9, color: MUTED });
     close.setOrigin(1, 0);
     this.draw.zone(SCREEN_W - 100, SCREEN_H - 28, 84, 18, () => session.closeScreen());
+    toastOverlay(this.draw, session.toastText, session.toastUntil);
   }
 }

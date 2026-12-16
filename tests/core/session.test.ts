@@ -4,6 +4,7 @@ import { InputAdapter } from '../../src/ui/InputAdapter';
 import { Session, type GameLike } from '../../src/core/Session';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { createNewGame } from '../../src/systems/GameFactory';
+import { killHero } from '../../src/systems/PartySystem';
 import { activeGroup } from '../../src/core/state';
 import { content } from '../helpers';
 
@@ -62,11 +63,27 @@ function fakeAudio(): AudioBus {
   } as unknown as AudioBus;
 }
 
-async function makeSession(): Promise<{ session: Session; db: ContentDB; game: FakeGame }> {
-  const db = await content();
+async function makeSession(dbArg?: ContentDB): Promise<{ session: Session; db: ContentDB; game: FakeGame }> {
+  const db = dbArg ?? (await content());
   const game = fakeGame();
   const session = new Session(game.game, db, db.i18n, fakeAudio(), new InputAdapter());
   return { session, db, game };
+}
+
+async function quietContent(): Promise<ContentDB> {
+  const db = await content();
+  const enterEvent: ContentDB['events'][number] = {
+    id: 'ev_quiet_enter',
+    trigger: 'enter',
+    then: [{ setFlag: 'quiet_enter' }],
+  };
+  return {
+    ...db,
+    events: [...db.events, enterEvent],
+    rooms: db.rooms.map((room) =>
+      room.id === db.manifest.startRoom ? { ...room, onEnter: 'ev_quiet_enter' } : room,
+    ),
+  };
 }
 
 describe('Session owns GameState', () => {
@@ -119,6 +136,10 @@ describe('Session owns GameState', () => {
     const { session } = await makeSession();
     try {
       session.newGame(5);
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, intro_vestibule_seen: true },
+      });
       if (session.state.groups.length > 1) {
         const first = session.state.activeGroupId;
         session.cycleGroup();
@@ -159,5 +180,79 @@ describe('Session owns GameState', () => {
     session.toTitle();
     expect(game.registry.get('session')).toBeNull();
     expect(game.started).toContain('Title');
+  });
+
+  it('shows translated text when switching groups before the vestibule intro', async () => {
+    const { session } = await makeSession();
+    try {
+      session.newGame(5);
+      session.switchTo('group_b');
+      expect(session.state.activeGroupId).toBe('group_a');
+      expect(session.toastText).toBe('Вторая связка ещё не с вами.');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('rechecks the active room onEnter via onBecomeActive after switchTo', async () => {
+    const db = await quietContent();
+    const { session } = await makeSession(db);
+    try {
+      session.newGame(5);
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, intro_vestibule_seen: true },
+      });
+      session.switchTo('group_b');
+      expect(session.state.activeGroupId).toBe('group_b');
+      await vi.waitFor(() => expect(session.state.flags.quiet_enter).toBe(true));
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('shows the group wipe message and runs onBecomeActive when killLeader wipes the active group', async () => {
+    const db = await quietContent();
+    const { session } = await makeSession(db);
+    try {
+      let state = createNewGame(db, 5);
+      state = killHero(state, 'asya');
+      state = killHero(state, 'nina');
+      session.assume(state);
+      session.killLeader();
+      expect(session.state.activeGroupId).toBe('group_b');
+      expect(session.state.flags.hero_lev_dead).toBe(true);
+      expect(session.toastText).toBe('Связка A погибла…');
+      await vi.waitFor(() => expect(session.state.flags.quiet_enter).toBe(true));
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('passes the current Session mode to party operations and wires transferHero', async () => {
+    const { session } = await makeSession();
+    try {
+      session.newGame(4);
+      session.assume({
+        ...session.state,
+        flags: { ...session.state.flags, intro_vestibule_seen: true },
+      });
+      session.mode = 'battle';
+      session.mergeInto('group_b');
+      expect(session.state.groups).toHaveLength(2);
+      expect(session.toastText).toBe(session.text('party.now'));
+
+      session.mode = 'party';
+      session.transferHero('nina', 'group_b');
+      expect(session.state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
+      expect(session.state.groups.find((group) => group.id === 'group_b')?.members).toEqual([
+        'gleb',
+        'mira',
+        'nina',
+      ]);
+      expect(session.state.activeGroupId).toBe('group_a');
+    } finally {
+      session.destroy();
+    }
   });
 });

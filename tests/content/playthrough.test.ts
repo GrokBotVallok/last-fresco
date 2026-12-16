@@ -57,6 +57,7 @@ describe('content', () => {
     expect(state.notesFound).toContain('note_vera');
     state = await runEvent(state, eventById(db, 'ev_burnt_door'), ctx(state, db), io);
     expect(state.flags.hall_door_open).toBe(true);
+    state = setFlag(state, 'intro_vestibule_seen', true);
 
     const toCamera = switchGroup(state, 'group_b');
     if (!toCamera.ok) throw new Error(toCamera.error);

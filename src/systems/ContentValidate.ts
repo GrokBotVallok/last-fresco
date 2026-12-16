@@ -61,6 +61,8 @@ const UI_KEYS = [
   'party.different_room',
   'party.now',
   'party.active',
+  'party.no_second',
+  'party.wiped',
   'item.full',
   'item.missing',
   'item.not_now',

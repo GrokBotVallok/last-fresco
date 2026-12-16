@@ -13,7 +13,8 @@ import { DIRS, DIR_VEC } from './dir';
 import { isConfirm } from '../ui/widgets';
 import { showEnding, showTitle } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
-import { eventById, runEvent, type BattleStartOptions, type EventIO, type SayOptions } from '../systems/EventRunner';
+import { expandEncounter } from '../systems/EncounterSystem';
+import { eventById, runEvent, type EventIO, type SayOptions } from '../systems/EventRunner';
 import { createNewGame } from '../systems/GameFactory';
 import { dropItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
@@ -258,7 +259,7 @@ export class Session {
         return;
       }
       if (plan.encounter) {
-        const fought = await this.playBattle(this.state, plan.encounter, false);
+        const fought = await this.playBattle(this.state, this.encounterIdFor(plan.encounter));
         this.adopt(fought.state);
         if (this.ended || !activeGroup(this.state)) return;
       }
@@ -463,8 +464,10 @@ export class Session {
       content.monsters[0]?.id;
     const id = monsterId ?? fallback;
     if (!id) return;
+    const encounterId = this.encounterIdForMonster(id);
+    if (!encounterId) return;
     await this.occupy(async () => {
-      const fought = await this.playBattle(this.state, [id], false);
+      const fought = await this.playBattle(this.state, encounterId);
       this.adopt(fought.state);
     });
   }
@@ -680,7 +683,7 @@ export class Session {
       qte: (spec) => this.qte(spec),
       openNote: (id) => this.showDoc({ kind: 'note', id, revealed: false }),
       openFresco: (id, revealed) => this.showDoc({ kind: 'fresco', id, revealed }),
-      startBattle: (state, monsters, boss, options) => this.playBattle(state, monsters, boss, options),
+      startBattle: (state, encounterId) => this.playBattle(state, encounterId),
       autosave: async (state) => {
         this.adopt(state);
         this.writeAuto(this.text('save.autosave'));
@@ -785,13 +788,26 @@ export class Session {
     });
   }
 
+  /** Maps the expanded monster list from the encounter roll to an encounter id. */
+  private encounterIdFor(monsters: string[]): string {
+    const signature = monsters.join('+');
+    const found = this.content.encounters.find((entry) => expandEncounter(entry).join('+') === signature);
+    if (!found) throw new Error(`encounter:${signature}`);
+    return found.id;
+  }
+
+  /** Finds an encounter that contains the requested monster (debug battle). */
+  private encounterIdForMonster(monsterId: string): string | null {
+    const found = this.content.encounters.find((entry) => expandEncounter(entry).includes(monsterId));
+    if (found) return found.id;
+    return this.content.encounters[0]?.id ?? null;
+  }
+
   private async playBattle(
     state: GameState,
-    monsters: string[],
-    boss: boolean,
-    options?: BattleStartOptions,
+    encounterId: string,
   ): Promise<{ outcome: BattleResult['outcome']; state: GameState }> {
-    const config = buildBattle(state, this.content, monsters, boss, options);
+    const config = buildBattle(state, this.content, encounterId);
     config.god = this.god;
     this.battleConfig = config;
     this.mode = 'battle';

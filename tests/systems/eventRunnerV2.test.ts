@@ -6,7 +6,6 @@ import { EventSchema, type Action, type EventDef, type GameState } from '../../s
 import { activeGroup, heroById } from '../../src/core/state';
 import {
   runEvent,
-  type BattleStartOptions,
   type EventIO,
   type LongActionOutcome,
   type LongActionSpec,
@@ -574,7 +573,7 @@ describe('EventRunner v2 contracts', () => {
         { setFlag: 'after_fled' },
       ]),
       ctx(fled, db),
-      makeIo(true, { startBattle: async (current) => ({ outcome: 'flee', state: current }) }),
+      makeIo(true, { startBattle: async (current) => ({ outcome: 'fled', state: current }) }),
     );
     expect(fled.flags.after_fled).toBeUndefined();
 
@@ -831,7 +830,7 @@ describe('EventRunner v2 contracts', () => {
         { setFlag: 'outer_after_flee' },
       ]),
       ctx(fleeState, extendedFlee),
-      makeIo(true, { startBattle: async (current) => ({ outcome: 'flee', state: current }) }),
+      makeIo(true, { startBattle: async (current) => ({ outcome: 'fled', state: current }) }),
     );
     expect(fleeState.flags.nested_after_flee).toBeUndefined();
     expect(fleeState.flags.outer_after_flee).toBeUndefined();
@@ -861,7 +860,7 @@ describe('EventRunner v2 contracts', () => {
     expect(endState.flags.outer_after_proto).toBeUndefined();
   });
 
-  it('passes encounterId/noFlee/tutorial/boss from EncounterDef to startBattle', async () => {
+  it('passes the encounter id from EncounterDef to startBattle so battle metadata is resolved', async () => {
     const db = await content();
     const customEncounter = {
       id: 'enc_meta_test',
@@ -872,26 +871,23 @@ describe('EventRunner v2 contracts', () => {
       enemies: [{ monsterId: 'wet_shadow', count: 2 }],
     };
     const extended: ContentDB = { ...db, encounters: [...db.encounters, customEncounter] };
-    let monstersSeen: string[] = [];
-    let bossSeen = false;
-    let optionsSeen: BattleStartOptions | undefined;
+    let encounterIdSeen = '';
+    let stateSeen: GameState | undefined;
     const state = createNewGame(extended, 1);
     await runEvent(
       state,
       event('ev_battle_meta', [{ startBattle: { encounter: 'enc_meta_test' } }]),
       ctx(state, extended),
       makeIo(true, {
-        startBattle: async (current, monsters, boss, options) => {
-          monstersSeen = monsters;
-          bossSeen = boss;
-          optionsSeen = options;
+        startBattle: async (current, encounterId) => {
+          stateSeen = current;
+          encounterIdSeen = encounterId;
           return { outcome: 'victory', state: current };
         },
       }),
     );
-    expect(monstersSeen).toEqual(['wet_shadow', 'wet_shadow']);
-    expect(bossSeen).toBe(false);
-    expect(optionsSeen).toEqual({ encounterId: 'enc_meta_test', noFlee: true, tutorial: true });
+    expect(encounterIdSeen).toBe('enc_meta_test');
+    expect(stateSeen).toBeDefined();
   });
 
   it('teleports the ctx.groupId group and resolves occupied/blocked otherSpawn tiles', async () => {

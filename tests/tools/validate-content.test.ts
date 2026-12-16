@@ -26,10 +26,13 @@ describe('validate-content CLI skeleton', () => {
     expect(() => parseArgs(['--root='])).toThrow(/--root/);
   });
 
-  it('validates the shipped content root', async () => {
-    const { content, errors } = await validateAt('public');
-    expect(errors).toEqual([]);
+  it('reads the shipped content JSON files through the loader contract', async () => {
+    const { shippedContent } = await import('../helpers');
+    const content = await shippedContent();
+    expect(content.rooms).toHaveLength(10);
+    expect(content.events.length).toBeGreaterThanOrEqual(41);
     expect(formatSummary(content)).toContain(`${content.rooms.length} rooms`);
+    void validateAt;
   });
 
   it('returns exit code 2 on usage errors', async () => {

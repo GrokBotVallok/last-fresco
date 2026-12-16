@@ -4,7 +4,23 @@
   "titleKey": "game.title",
   "startRoom": "z1_porch",
   "groups": [
-    { "id": "group_a", "members": ["gleb"], "spawn": "party" }
+    {
+      "id": "group_a",
+      "members": [
+        "gleb",
+        "lera",
+        "sonya"
+      ],
+      "spawn": "party_a"
+    },
+    {
+      "id": "group_b",
+      "members": [
+        "timur",
+        "mark"
+      ],
+      "spawn": "party_b"
+    }
   ],
   "files": {
     "heroes": "content/heroes.json",

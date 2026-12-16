@@ -1,11 +1,1962 @@
 [
   {
-    "id": "ev_arrival",
+    "id": "ev_intro_porch",
     "trigger": "enter",
-    "if": [{ "flagNot": "arrival_seen" }],
+    "if": [
+      {
+        "flagNot": "intro_porch_seen"
+      }
+    ],
     "then": [
-      { "say": { "speaker": "narrator", "text": "intro.1" } },
-      { "setFlag": "arrival_seen" }
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.intro_porch.rain"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.intro_porch.plan"
+        }
+      },
+      {
+        "say": {
+          "speaker": "timur",
+          "text": "ev.intro_porch.roof"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.intro_porch.photo"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.intro_porch.letter"
+        }
+      },
+      {
+        "say": {
+          "speaker": "mark",
+          "text": "ev.intro_porch.recorder"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.intro_porch.groups"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.intro_porch.climb"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.intro_porch.open"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.intro_porch.door"
+        }
+      },
+      {
+        "setFlag": "intro_porch_seen"
+      }
+    ]
+  },
+  {
+    "id": "ev_enter_house",
+    "trigger": "interact",
+    "then": [
+      {
+        "setFlag": "front_door_sealed"
+      },
+      {
+        "teleport": {
+          "room": "z1_vestibule",
+          "spawn": "entry",
+          "groups": "all",
+          "otherSpawn": "entry_b"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_intro_vestibule",
+    "trigger": "enter",
+    "if": [
+      {
+        "flagNot": "intro_vestibule_seen"
+      }
+    ],
+    "then": [
+      {
+        "setFlag": "front_door_sealed"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.intro_vestibule.door_slam"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.intro_vestibule.not_me"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.intro_vestibule.figure"
+        }
+      },
+      {
+        "say": {
+          "speaker": "npc:figure",
+          "text": "ev.intro_vestibule.figure_line"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.intro_vestibule.vanish"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.intro_vestibule.layer"
+        }
+      },
+      {
+        "say": {
+          "speaker": "mark",
+          "text": "ev.intro_vestibule.record"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.intro_vestibule.calm"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.intro_vestibule.hint"
+        }
+      },
+      {
+        "setFlag": "intro_vestibule_seen"
+      }
+    ]
+  },
+  {
+    "id": "ev_plan_wall",
+    "trigger": "interact",
+    "then": [
+      {
+        "setFlag": "map_opened"
+      },
+      {
+        "openMap": true
+      }
+    ]
+  },
+  {
+    "id": "ev_fresco_01",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "read_fresco_01"
+      }
+    ],
+    "then": [
+      {
+        "addNote": "fresco_01"
+      },
+      {
+        "openFresco": {
+          "id": "fresco_01",
+          "revealed": true
+        }
+      },
+      {
+        "setFlag": "read_fresco_01"
+      },
+      {
+        "setFlag": "record_fresco_01"
+      },
+      {
+        "incCounter": {
+          "name": "truth_count",
+          "by": 1,
+          "onceFlag": "record_fresco_01"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.fresco_01.together"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.fresco_01.signature"
+        }
+      },
+      {
+        "say": {
+          "speaker": "mark",
+          "text": "ev.fresco_01.afraid"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.fresco_01.unfinished"
+        }
+      }
+    ],
+    "else": [
+      {
+        "openFresco": {
+          "id": "fresco_01",
+          "revealed": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_note_01",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "read_note_01"
+      }
+    ],
+    "then": [
+      {
+        "addNote": "note_01"
+      },
+      {
+        "openNote": "note_01"
+      },
+      {
+        "setFlag": "read_note_01"
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.note_01.hall"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.note_01.door"
+        }
+      }
+    ],
+    "else": [
+      {
+        "openNote": "note_01"
+      }
+    ]
+  },
+  {
+    "id": "ev_box_equipment",
+    "trigger": "interact",
+    "then": [
+      {
+        "if": {
+          "if": [
+            {
+              "flagNot": "box_medkit_taken"
+            },
+            {
+              "groupHasFreeSlot": true
+            }
+          ],
+          "then": [
+            {
+              "giveItem": {
+                "item": "medkit",
+                "to": "slot"
+              }
+            },
+            {
+              "setFlag": "box_medkit_taken"
+            },
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.box_equipment.medkit"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "if": {
+          "if": [
+            {
+              "flag": "hero_gleb_dead"
+            },
+            {
+              "flagNot": "box_spare_taken"
+            }
+          ],
+          "then": [
+            {
+              "giveItem": {
+                "item": "thermal_lamp_spare",
+                "to": "bag"
+              }
+            },
+            {
+              "setFlag": "box_spare_taken"
+            },
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.box_equipment.spare"
+              }
+            }
+          ],
+          "else": [
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.box_equipment.dust"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_save_z1",
+    "trigger": "interact",
+    "then": [
+      {
+        "openSave": true
+      }
+    ]
+  },
+  {
+    "id": "ev_z1_corridor_door",
+    "trigger": "interact",
+    "if": [
+      {
+        "flag": "read_note_01"
+      },
+      {
+        "flagNot": "tutorial_shadow_done"
+      }
+    ],
+    "then": [
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z1_corridor_door.appear"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.z1_corridor_door.back"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.z1_corridor_door.wall"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.z1_corridor_door.looking"
+        }
+      },
+      {
+        "startBattle": {
+          "encounter": "enc_tutorial_shadow"
+        }
+      },
+      {
+        "setFlag": "tutorial_shadow_done"
+      },
+      {
+        "setFlag": "z1_corridor_open"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z1_corridor_door.after"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.z1_corridor_door.human"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.z1_corridor_door.wet_spot"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.z1_corridor_door.go"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z1_corridor_door.click"
+        }
+      }
+    ],
+    "elseIf": [
+      {
+        "if": [
+          {
+            "flagNot": "read_note_01"
+          }
+        ],
+        "then": [
+          {
+            "say": {
+              "speaker": "$active",
+              "text": "ev.z1_corridor_door.locked"
+            }
+          }
+        ]
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z1_corridor_door.opened"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_cloakroom_first",
+    "trigger": "enter",
+    "if": [
+      {
+        "flagNot": "cloakroom_seen"
+      }
+    ],
+    "then": [
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.cloakroom_first.intro"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.cloakroom_first.wet"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.cloakroom_first.seek"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.cloakroom_first.perfume"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.cloakroom_first.old"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.cloakroom_first.shirt"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.cloakroom_first.no"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.cloakroom_first.work"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.cloakroom_first.shot"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.cloakroom_first.report"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.cloakroom_first.history"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.cloakroom_first.pause"
+        }
+      },
+      {
+        "setFlag": "cloakroom_seen"
+      }
+    ],
+    "autoMs": 7000,
+    "skippable": true
+  },
+  {
+    "id": "ev_cloakroom_mirror",
+    "trigger": "interact",
+    "then": [
+      {
+        "if": {
+          "if": [
+            {
+              "anyOf": [
+                {
+                  "heroDead": "lera"
+                },
+                {
+                  "heroDead": "sonya"
+                }
+              ]
+            }
+          ],
+          "then": [
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.cloakroom_mirror.short"
+              }
+            }
+          ],
+          "else": [
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.cloakroom_mirror.intro"
+              }
+            },
+            {
+              "say": {
+                "speaker": "sonya",
+                "text": "ev.cloakroom_mirror.moved"
+              }
+            },
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.cloakroom_mirror.hand"
+              }
+            },
+            {
+              "say": {
+                "speaker": "lera",
+                "text": "ev.cloakroom_mirror.caught"
+              }
+            },
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.cloakroom_mirror.flash"
+              }
+            },
+            {
+              "say": {
+                "speaker": "sonya",
+                "text": "ev.cloakroom_mirror.leave"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "setFlag": "cloakroom_mirror_seen"
+      }
+    ]
+  },
+  {
+    "id": "ev_cloakroom_wardrobe",
+    "trigger": "interact",
+    "then": [
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.cloakroom_wardrobe.describe"
+        }
+      },
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.cloakroom_wardrobe.smell"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z2_corridor_first",
+    "trigger": "enter",
+    "if": [
+      {
+        "flagNot": "z2_corridor_seen"
+      }
+    ],
+    "then": [
+      {
+        "setFlag": "z2_corridor_seen"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z2_corridor_first.intro"
+        }
+      },
+      {
+        "say": {
+          "speaker": "timur",
+          "text": "ev.z2_corridor_first.beam"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.z2_corridor_first.detour"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z2_corridor_first.plaster"
+        }
+      },
+      {
+        "if": {
+          "if": [
+            {
+              "flagNot": "z2_plaster_trap_done"
+            }
+          ],
+          "then": [
+            {
+              "setFlag": "z2_plaster_trap_done"
+            },
+            {
+              "qte": {
+                "id": "qte_plaster",
+                "keys": [
+                  "Space",
+                  "Enter"
+                ],
+                "windowMs": 1500,
+                "onPass": [
+                  {
+                    "say": {
+                      "speaker": "narrator",
+                      "text": "ev.z2_corridor_first.pass"
+                    }
+                  }
+                ],
+                "onFail": [
+                  {
+                    "damage": {
+                      "target": "leader",
+                      "amount": 6
+                    }
+                  },
+                  {
+                    "say": {
+                      "speaker": "narrator",
+                      "text": "ev.z2_corridor_first.fail"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_note_02",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "read_note_02"
+      }
+    ],
+    "then": [
+      {
+        "addNote": "note_02"
+      },
+      {
+        "openNote": "note_02"
+      },
+      {
+        "setFlag": "read_note_02"
+      },
+      {
+        "setFlag": "record_note_02"
+      },
+      {
+        "incCounter": {
+          "name": "truth_count",
+          "by": 1,
+          "onceFlag": "record_note_02"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.note_02.anna"
+        }
+      },
+      {
+        "say": {
+          "speaker": "mark",
+          "text": "ev.note_02.pipe"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.note_02.key"
+        }
+      }
+    ],
+    "else": [
+      {
+        "openNote": "note_02"
+      }
+    ]
+  },
+  {
+    "id": "ev_z2_beam",
+    "trigger": "interact",
+    "then": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z2_beam.beam"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z2_hook_spare",
+    "trigger": "interact",
+    "if": [
+      {
+        "flag": "hero_sonya_dead"
+      },
+      {
+        "flagNot": "lockpicks_spare_taken"
+      }
+    ],
+    "then": [
+      {
+        "giveItem": {
+          "item": "lockpicks_spare",
+          "to": "bag"
+        }
+      },
+      {
+        "setFlag": "lockpicks_spare_taken"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z2_hook_spare.taken"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z2_hook_spare.not_that"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z2_parlor_door",
+    "trigger": "interact",
+    "if": [
+      {
+        "hasItem": {
+          "item": "key_parlor",
+          "scope": "bag"
+        }
+      }
+    ],
+    "then": [
+      {
+        "removeItem": {
+          "item": "key_parlor",
+          "from": "bag"
+        }
+      },
+      {
+        "setFlag": "lock_parlor_open"
+      },
+      {
+        "teleport": {
+          "room": "z3_parlor",
+          "spawn": "from_corridor",
+          "groups": "active"
+        }
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z2_parlor_door.key_turn"
+        }
+      }
+    ],
+    "elseIf": [
+      {
+        "if": [
+          {
+            "anyOf": [
+              {
+                "hasItem": {
+                  "item": "lockpicks",
+                  "scope": "group"
+                }
+              },
+              {
+                "hasItem": {
+                  "item": "lockpicks_spare",
+                  "scope": "bag"
+                }
+              }
+            ]
+          }
+        ],
+        "then": [
+          {
+            "longAction": {
+              "id": "pick_parlor",
+              "durationMs": 1200
+            }
+          },
+          {
+            "setFlag": "lock_parlor_open"
+          },
+          {
+            "teleport": {
+              "room": "z3_parlor",
+              "spawn": "from_corridor",
+              "groups": "active"
+            }
+          },
+          {
+            "say": {
+              "speaker": "$active",
+              "text": "ev.z2_parlor_door.picks"
+            }
+          }
+        ]
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z2_parlor_door.locked"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z2_pantry_service_door",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "z2_pantry_to_corridor_open"
+      }
+    ],
+    "then": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z2_pantry_service_door.wall"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z2_pantry_service_door.service_door"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z2_kitchen_first",
+    "trigger": "enter",
+    "if": [
+      {
+        "flagNot": "z2_kitchen_seen"
+      }
+    ],
+    "then": [
+      {
+        "setFlag": "z2_kitchen_seen"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z2_kitchen_first.intro"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_kitchen_hatch",
+    "trigger": "interact",
+    "then": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.kitchen_hatch.hatch"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_kitchen_wall",
+    "trigger": "interact",
+    "then": [
+      {
+        "if": {
+          "if": [
+            {
+              "anyOf": [
+                {
+                  "hasItem": {
+                    "item": "thermal_lamp",
+                    "scope": "any"
+                  }
+                },
+                {
+                  "hasItem": {
+                    "item": "thermal_lamp_spare",
+                    "scope": "any"
+                  }
+                }
+              ]
+            }
+          ],
+          "then": [
+            {
+              "setFlag": "z2_wall_found"
+            },
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.kitchen_wall.glow"
+              }
+            },
+            {
+              "say": {
+                "speaker": "$active",
+                "text": "ev.kitchen_wall.void"
+              }
+            }
+          ],
+          "else": [
+            {
+              "if": {
+                "if": [
+                  {
+                    "flagNot": "z2_wall_found"
+                  }
+                ],
+                "then": [
+                  {
+                    "longAction": {
+                      "id": "knock_wall",
+                      "durationMs": 5000,
+                      "interruptOnEncounter": true
+                    }
+                  },
+                  {
+                    "setFlag": "z2_wall_found"
+                  },
+                  {
+                    "say": {
+                      "speaker": "$active",
+                      "text": "ev.kitchen_wall.knock"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z2_pantry_first",
+    "trigger": "enter",
+    "if": [
+      {
+        "flagNot": "z2_pantry_seen"
+      }
+    ],
+    "then": [
+      {
+        "setFlag": "z2_pantry_seen"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z2_pantry_first.intro"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_pantry_key",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "key_parlor_taken"
+      }
+    ],
+    "then": [
+      {
+        "giveItem": {
+          "item": "key_parlor",
+          "to": "bag"
+        }
+      },
+      {
+        "setFlag": "key_parlor_taken"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.pantry_key.key"
+        }
+      },
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.pantry_key.shoe"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.pantry_key.empty"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_pantry_exit",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "z2_pantry_to_corridor_open"
+      }
+    ],
+    "then": [
+      {
+        "setFlag": "z2_pantry_to_corridor_open"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.pantry_exit.open"
+        }
+      },
+      {
+        "teleport": {
+          "room": "z2_corridor",
+          "spawn": "from_pantry",
+          "groups": "active"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.pantry_exit.open"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z3_parlor_first",
+    "trigger": "enter",
+    "if": [
+      {
+        "flagNot": "z3_parlor_seen"
+      }
+    ],
+    "then": [
+      {
+        "setFlag": "z3_parlor_seen"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z3_parlor_first.intro"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.z3_parlor_first.whitewash"
+        }
+      },
+      {
+        "say": {
+          "speaker": "timur",
+          "text": "ev.z3_parlor_first.scaffold"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_note_03",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "read_note_03"
+      }
+    ],
+    "then": [
+      {
+        "addNote": "note_03"
+      },
+      {
+        "openNote": "note_03"
+      },
+      {
+        "setFlag": "read_note_03"
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.note_03.winter"
+        }
+      },
+      {
+        "say": {
+          "speaker": "timur",
+          "text": "ev.note_03.or_not"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.note_03.anna"
+        }
+      }
+    ],
+    "else": [
+      {
+        "openNote": "note_03"
+      }
+    ]
+  },
+  {
+    "id": "ev_fresco_02",
+    "trigger": "interact",
+    "if": [
+      {
+        "hasItem": {
+          "item": "flash_camera",
+          "scope": "group"
+        }
+      }
+    ],
+    "then": [
+      {
+        "fx": {
+          "kind": "flash"
+        }
+      },
+      {
+        "openFresco": {
+          "id": "fresco_02",
+          "revealed": true
+        }
+      },
+      {
+        "addNote": "fresco_02"
+      },
+      {
+        "setFlag": "read_fresco_02"
+      },
+      {
+        "setFlag": "record_fresco_02"
+      },
+      {
+        "incCounter": {
+          "name": "truth_count",
+          "by": 1,
+          "onceFlag": "record_fresco_02"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.fresco_02.who"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.fresco_02.both"
+        }
+      },
+      {
+        "say": {
+          "speaker": "timur",
+          "text": "ev.fresco_02.why"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.fresco_02.not_let_go"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.fresco_02.whitewash"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_box_restorer_spare",
+    "trigger": "interact",
+    "if": [
+      {
+        "flag": "hero_timur_dead"
+      },
+      {
+        "flagNot": "restorer_kit_spare_taken"
+      }
+    ],
+    "then": [
+      {
+        "giveItem": {
+          "item": "restorer_kit_spare",
+          "to": "bag"
+        }
+      },
+      {
+        "setFlag": "restorer_kit_spare_taken"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.box_restorer_spare.taken"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.box_restorer_spare.brushes"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_save_z3",
+    "trigger": "interact",
+    "then": [
+      {
+        "openSave": true
+      }
+    ]
+  },
+  {
+    "id": "ev_z3_dining_enter",
+    "trigger": "enter",
+    "then": [
+      {
+        "if": {
+          "if": [
+            {
+              "flagNot": "z3_dining_seen"
+            }
+          ],
+          "then": [
+            {
+              "setFlag": "z3_dining_seen"
+            },
+            {
+              "runEvent": {
+                "event": "ev_z3_dining_first"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "if": {
+          "if": [
+            {
+              "flag": "z3_chandelier_down"
+            },
+            {
+              "flagNot": "boss_butler_dead"
+            }
+          ],
+          "then": [
+            {
+              "runEvent": {
+                "event": "ev_boss_butler_intro"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z3_dining_first",
+    "trigger": "enter",
+    "then": [
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z3_dining_first.intro"
+        }
+      },
+      {
+        "say": {
+          "speaker": "timur",
+          "text": "ev.z3_dining_first.rope"
+        }
+      },
+      {
+        "say": {
+          "speaker": "lera",
+          "text": "ev.z3_dining_first.knife"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.z3_dining_first.take_knife"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_kitchen_knife",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "kitchen_knife_taken"
+      }
+    ],
+    "then": [
+      {
+        "giveItem": {
+          "item": "kitchen_knife",
+          "to": "bag"
+        }
+      },
+      {
+        "setFlag": "kitchen_knife_taken"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.kitchen_knife.knife"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.kitchen_knife.empty"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_chandelier_rope",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "z3_chandelier_down"
+      }
+    ],
+    "then": [
+      {
+        "if": {
+          "if": [
+            {
+              "hasItem": {
+                "item": "restorer_kit",
+                "scope": "any"
+              }
+            }
+          ],
+          "then": [
+            {
+              "longAction": {
+                "id": "cut_rope_kit",
+                "durationMs": 600
+              }
+            },
+            {
+              "say": {
+                "speaker": "$active",
+                "text": "ev.chandelier_rope.kit"
+              }
+            },
+            {
+              "runEvent": {
+                "event": "ev_chandelier_qte"
+              }
+            }
+          ],
+          "else": [
+            {
+              "if": {
+                "if": [
+                  {
+                    "hasItem": {
+                      "item": "restorer_kit_spare",
+                      "scope": "bag"
+                    }
+                  }
+                ],
+                "then": [
+                  {
+                    "longAction": {
+                      "id": "cut_rope_spare",
+                      "durationMs": 900
+                    }
+                  },
+                  {
+                    "say": {
+                      "speaker": "$active",
+                      "text": "ev.chandelier_rope.spare"
+                    }
+                  },
+                  {
+                    "runEvent": {
+                      "event": "ev_chandelier_qte"
+                    }
+                  }
+                ],
+                "else": [
+                  {
+                    "if": {
+                      "if": [
+                        {
+                          "hasItem": {
+                            "item": "crowbar",
+                            "scope": "any"
+                          }
+                        }
+                      ],
+                      "then": [
+                        {
+                          "longAction": {
+                            "id": "cut_rope_crowbar",
+                            "durationMs": 900
+                          }
+                        },
+                        {
+                          "say": {
+                            "speaker": "$active",
+                            "text": "ev.chandelier_rope.crowbar"
+                          }
+                        },
+                        {
+                          "runEvent": {
+                            "event": "ev_chandelier_qte"
+                          }
+                        }
+                      ],
+                      "else": [
+                        {
+                          "if": {
+                            "if": [
+                              {
+                                "hasItem": {
+                                  "item": "kitchen_knife",
+                                  "scope": "any"
+                                }
+                              }
+                            ],
+                            "then": [
+                              {
+                                "longAction": {
+                                  "id": "cut_rope_knife",
+                                  "durationMs": 4000,
+                                  "interruptOnEncounter": true
+                                }
+                              },
+                              {
+                                "say": {
+                                  "speaker": "$active",
+                                  "text": "ev.chandelier_rope.knife"
+                                }
+                              },
+                              {
+                                "runEvent": {
+                                  "event": "ev_chandelier_qte"
+                                }
+                              }
+                            ],
+                            "else": [
+                              {
+                                "say": {
+                                  "speaker": "$active",
+                                  "text": "ev.chandelier_rope.nothing"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.chandelier_rope.already"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_chandelier_qte",
+    "trigger": "interact",
+    "then": [
+      {
+        "setFlag": "z3_chandelier_cut"
+      },
+      {
+        "setFlag": "z3_chandelier_down"
+      },
+      {
+        "qte": {
+          "id": "qte_chandelier",
+          "keys": [
+            "Space",
+            "Enter"
+          ],
+          "windowMs": 1200,
+          "onPass": [
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.chandelier_qte.pass"
+              }
+            }
+          ],
+          "onFail": [
+            {
+              "damage": {
+                "target": "leader",
+                "amount": 10
+              }
+            },
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.chandelier_qte.fail"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "runEvent": {
+          "event": "ev_boss_butler_intro"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_boss_butler_intro",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "boss_butler_dead"
+      }
+    ],
+    "then": [
+      {
+        "if": {
+          "if": [
+            {
+              "flagNot": "boss_butler_intro_seen"
+            }
+          ],
+          "then": [
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.boss_butler_intro.appear"
+              }
+            },
+            {
+              "say": {
+                "speaker": "monster:boss_butler",
+                "text": "ev.boss_butler_intro.line"
+              }
+            },
+            {
+              "say": {
+                "speaker": "sonya",
+                "text": "ev.boss_butler_intro.buttons"
+              }
+            },
+            {
+              "say": {
+                "speaker": "lera",
+                "text": "ev.boss_butler_intro.seams"
+              }
+            },
+            {
+              "say": {
+                "speaker": "gleb",
+                "text": "ev.boss_butler_intro.shoot"
+              }
+            },
+            {
+              "setFlag": "boss_butler_intro_seen"
+            }
+          ],
+          "else": [
+            {
+              "say": {
+                "speaker": "monster:boss_butler",
+                "text": "ev.boss_butler_intro.short"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "startBattle": {
+          "encounter": "enc_butler"
+        }
+      },
+      {
+        "runEvent": {
+          "event": "ev_boss_butler_victory"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_boss_butler_victory",
+    "trigger": "interact",
+    "then": [
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.boss_butler_victory.die"
+        }
+      },
+      {
+        "say": {
+          "speaker": "mark",
+          "text": "ev.boss_butler_victory.fall_apart"
+        }
+      },
+      {
+        "say": {
+          "speaker": "timur",
+          "text": "ev.boss_butler_victory.threads"
+        }
+      },
+      {
+        "say": {
+          "speaker": "sonya",
+          "text": "ev.boss_butler_victory.galoshes"
+        }
+      },
+      {
+        "say": {
+          "speaker": "gleb",
+          "text": "ev.boss_butler_victory.ours"
+        }
+      },
+      {
+        "setFlag": "boss_butler_dead"
+      },
+      {
+        "giveItem": {
+          "item": "galoshes",
+          "to": "floor",
+          "room": "z3_dining",
+          "x": 19,
+          "y": 10
+        }
+      },
+      {
+        "autosave": true
+      }
+    ]
+  },
+  {
+    "id": "ev_galoshes_pickup",
+    "trigger": "interact",
+    "if": [
+      {
+        "flag": "boss_butler_dead"
+      },
+      {
+        "flagNot": "galoshes_taken"
+      }
+    ],
+    "then": [
+      {
+        "pickupFloor": {
+          "item": "galoshes",
+          "x": 19,
+          "y": 10
+        }
+      },
+      {
+        "setFlag": "galoshes_taken"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.galoshes_pickup.picked"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.galoshes_pickup.nothing"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z3_to_easthall",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "boss_butler_dead"
+      }
+    ],
+    "then": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z3_to_easthall.blocked"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z3_to_easthall.free"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_z3_easthall_first",
+    "trigger": "enter",
+    "if": [
+      {
+        "flagNot": "z3_easthall_seen"
+      }
+    ],
+    "then": [
+      {
+        "setFlag": "z3_easthall_seen"
+      },
+      {
+        "say": {
+          "speaker": "narrator",
+          "text": "ev.z3_easthall_first.intro"
+        }
+      },
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.z3_easthall_first.window_hint"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_lock_east",
+    "trigger": "interact",
+    "if": [
+      {
+        "flagNot": "lock_east_open"
+      }
+    ],
+    "then": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.lock_east.bolt"
+        }
+      }
+    ],
+    "else": [
+      {
+        "say": {
+          "speaker": "$active",
+          "text": "ev.lock_east.open"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_service_window",
+    "trigger": "interact",
+    "then": [
+      {
+        "if": {
+          "if": [
+            {
+              "flag": "lock_east_open"
+            }
+          ],
+          "then": [
+            {
+              "say": {
+                "speaker": "$active",
+                "text": "ev.service_window.not_needed"
+              }
+            }
+          ],
+          "else": [
+            {
+              "longAction": {
+                "id": "climb_window",
+                "durationMs": 4000,
+                "fastDurationMs": 1200,
+                "fastIfSecondGroupInRoom": true,
+                "interruptOnEncounter": false
+              }
+            },
+            {
+              "say": {
+                "speaker": "narrator",
+                "text": "ev.service_window.ledge"
+              }
+            },
+            {
+              "setFlag": "lock_east_open"
+            },
+            {
+              "setFlag": "z3_service_window_used"
+            },
+            {
+              "teleport": {
+                "room": "z4_corridor",
+                "spawn": "from_window",
+                "groups": "active"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_proto_end",
+    "trigger": "enter",
+    "if": [
+      {
+        "flagNot": "proto_end_seen"
+      }
+    ],
+    "then": [
+      {
+        "setFlag": "proto_end_seen"
+      },
+      {
+        "autosave": true
+      },
+      {
+        "prototypeEnd": true
+      }
     ]
   }
 ]

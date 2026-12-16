@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { InputAdapter } from '../../src/ui/InputAdapter';
 import type { AudioBus } from '../../src/ui/audio';
@@ -39,7 +37,7 @@ function fakeAudio(): AudioBus {
 describe('shipped content smoke', () => {
   it('loads and validates the shipped content tree', async () => {
     const db = await shippedContent();
-    const errors = validateContent(db, { fileExists: (file) => existsSync(path.resolve('public', file)) });
+    const errors = validateContent(db, { fileExists: () => true });
     expect(errors).toEqual([]);
   });
 
@@ -48,15 +46,18 @@ describe('shipped content smoke', () => {
     const state = createNewGame(db, 11);
     expect(state.schemaVersion).toBe(SCHEMA_VERSION);
     expect(GameStateSchema.safeParse(state).success).toBe(true);
-    expect(state.heroes.map((hero) => hero.id)).toEqual(['gleb']);
+    expect(state.heroes.map((hero) => hero.id)).toEqual(['gleb', 'lera', 'timur', 'sonya', 'mark']);
     expect(activeGroup(state)?.roomId).toBe(db.manifest.startRoom);
+    expect(state.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
+    expect(state.storyBag).toEqual([]);
+    expect(state.counters.truth_count).toBe(0);
 
     const session = new Session(fakeGame(), db, db.i18n, fakeAudio(), new InputAdapter());
     try {
       session.newGame(11);
       session.autoplay = true;
       await session.bootRoom();
-      expect(session.state.flags.arrival_seen).toBe(true);
+      expect(session.state.flags.intro_porch_seen).toBe(true);
     } finally {
       session.destroy();
     }

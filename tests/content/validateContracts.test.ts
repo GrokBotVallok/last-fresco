@@ -11,13 +11,16 @@ describe('ContentValidate v2 contracts', () => {
   it('treats an event used only through runEvent as used', async () => {
     const db = await shippedContent();
     const clone = cloneContent(db);
-    const arrival = clone.events.find((entry) => entry.id === 'ev_arrival');
-    if (!arrival) throw new Error('ev_arrival');
-    arrival.then.push({ runEvent: { event: 'ev_via_run' } });
+    const intro = clone.events.find((entry) => entry.id === 'ev_intro_porch');
+    if (!intro) throw new Error('ev_intro_porch');
+    intro.then.push(
+      { runEvent: { event: 'ev_via_run' } },
+      { say: { speaker: 'narrator', text: 'ev.intro_porch.rain' } },
+    );
     clone.events.push({
       id: 'ev_via_run',
       trigger: 'interact',
-      then: [{ say: { speaker: 'narrator', text: 'intro.1' } }],
+      then: [{ say: { speaker: 'narrator', text: 'ev.intro_porch.rain' } }],
     });
     expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
   });
@@ -29,7 +32,7 @@ describe('ContentValidate v2 contracts', () => {
     const porch = clone.rooms.find((room) => room.id === 'z1_porch');
     if (!runtime || !porch) throw new Error('z1_porch');
     runtime.objects.push({ name: 'door_wall', type: 'interact', x: 0, y: 1, trigger: 'interact', repeat: false });
-    porch.exits.push({ object: 'door_wall', to: 'z1_porch', spawn: 'party' });
+    porch.exits.push({ object: 'door_wall', to: 'z1_porch', spawn: 'party_a' });
     const row = runtime.blocked[1];
     if (!row) throw new Error('row');
     row[0] = true;
@@ -48,20 +51,20 @@ describe('ContentValidate v2 contracts', () => {
   it('validates nested else actions and new action/condition references', async () => {
     const db = await shippedContent();
     const clone = cloneContent(db);
-    const arrival = clone.events.find((entry) => entry.id === 'ev_arrival');
-    if (!arrival) throw new Error('ev_arrival');
-    arrival.else = arrival.else ?? [];
-    arrival.else.push({
+    const intro = clone.events.find((entry) => entry.id === 'ev_intro_porch');
+    if (!intro) throw new Error('ev_intro_porch');
+    intro.else = intro.else ?? [];
+    intro.else.push({
       if: {
         if: [{ hasItem: { item: 'missing_cond', scope: 'group' } }],
         then: [{ removeItem: { item: 'missing_remove', from: 'bag' } }],
       },
     });
-    arrival.then.push(
+    intro.then.push(
       { runEvent: { event: 'missing_event' } },
       { pickupFloor: { item: 'missing_pick', x: 1, y: 1 } },
       { removeItem: { item: 'missing_rm2', from: 'floor' } },
-      { teleport: { room: 'z1_porch', spawn: 'party', groups: 'all', otherSpawn: 'missing_spawn' } },
+      { teleport: { room: 'z1_porch', spawn: 'party_a', groups: 'all', otherSpawn: 'missing_spawn' } },
       { giveItem: { item: 'missing_give', to: 'floor', room: 'missing_room' } },
     );
     const errors = validateContent(clone, { fileExists: () => true });

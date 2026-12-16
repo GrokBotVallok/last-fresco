@@ -5,6 +5,128 @@
     "descKey": "item.thermal_lamp.desc",
     "icon": 0,
     "category": "unique",
-    "passive": { "revealsWeakness": true }
+    "passive": {
+      "revealsWeakness": true
+    }
+  },
+  {
+    "id": "flash_camera",
+    "nameKey": "item.flash_camera.name",
+    "descKey": "item.flash_camera.desc",
+    "icon": 1,
+    "category": "unique",
+    "battleEffect": {
+      "type": "flash",
+      "targets": "enemy"
+    }
+  },
+  {
+    "id": "restorer_kit",
+    "nameKey": "item.restorer_kit.name",
+    "descKey": "item.restorer_kit.desc",
+    "icon": 2,
+    "category": "unique",
+    "battleEffect": {
+      "type": "none"
+    },
+    "passive": {
+      "kitWeakBonus": 4,
+      "opensSeams": true
+    }
+  },
+  {
+    "id": "lockpicks",
+    "nameKey": "item.lockpicks.name",
+    "descKey": "item.lockpicks.desc",
+    "icon": 3,
+    "category": "unique",
+    "battleEffect": {
+      "type": "lockDown",
+      "lockAmount": 4,
+      "targets": "enemy"
+    }
+  },
+  {
+    "id": "dictaphone",
+    "nameKey": "item.dictaphone.name",
+    "descKey": "item.dictaphone.desc",
+    "icon": 4,
+    "category": "unique",
+    "battleEffect": {
+      "type": "dictaphone",
+      "prayerBonus": 2,
+      "targets": "self"
+    }
+  },
+  {
+    "id": "thermal_lamp_spare",
+    "nameKey": "item.thermal_lamp_spare.name",
+    "descKey": "item.thermal_lamp_spare.desc",
+    "icon": 5,
+    "category": "spare"
+  },
+  {
+    "id": "lockpicks_spare",
+    "nameKey": "item.lockpicks_spare.name",
+    "descKey": "item.lockpicks_spare.desc",
+    "icon": 6,
+    "category": "spare",
+    "battleEffect": {
+      "type": "lockDown",
+      "lockAmount": 2,
+      "targets": "enemy"
+    }
+  },
+  {
+    "id": "restorer_kit_spare",
+    "nameKey": "item.restorer_kit_spare.name",
+    "descKey": "item.restorer_kit_spare.desc",
+    "icon": 7,
+    "category": "spare",
+    "battleEffect": {
+      "type": "none"
+    },
+    "passive": {
+      "kitWeakBonus": 2,
+      "opensSeams": true
+    }
+  },
+  {
+    "id": "key_parlor",
+    "nameKey": "item.key_parlor.name",
+    "descKey": "item.key_parlor.desc",
+    "icon": 8,
+    "category": "story",
+    "consumeOnUse": true
+  },
+  {
+    "id": "kitchen_knife",
+    "nameKey": "item.kitchen_knife.name",
+    "descKey": "item.kitchen_knife.desc",
+    "icon": 9,
+    "category": "story"
+  },
+  {
+    "id": "medkit",
+    "nameKey": "item.medkit.name",
+    "descKey": "item.medkit.desc",
+    "icon": 10,
+    "category": "normal",
+    "consume": true,
+    "battleEffect": {
+      "type": "heal",
+      "power": 15,
+      "targets": "ally"
+    }
+  },
+  {
+    "id": "galoshes",
+    "nameKey": "item.galoshes.name",
+    "descKey": "item.galoshes.desc",
+    "icon": 11,
+    "category": "normal",
+    "battleEffect": {
+      "type": "none"
+    }
   }
 ]

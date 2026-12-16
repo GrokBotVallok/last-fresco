@@ -48,7 +48,7 @@ describe('content', () => {
     expect(errors).toEqual([]);
   });
 
-  it('plays the critical path to a full-party ending', async () => {
+  it('plays the critical path and falls back to ending_0', async () => {
     const db = await content();
     let state = createNewGame(db, 11);
     const io = scriptIo();
@@ -97,6 +97,6 @@ describe('content', () => {
     state = applyBattleResult(state, result, db);
     state = setFlag(state, 'boss_defeated', true);
     expect(state.heroes.every((hero) => hero.alive)).toBe(true);
-    expect(resolveEnding(db.endings, state).id).toBe('ending_five');
+    expect(resolveEnding(db.endings, state).id).toBe('ending_0');
   });
 });

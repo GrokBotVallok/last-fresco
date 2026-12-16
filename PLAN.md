@@ -1,0 +1,802 @@
+# PLAN.md — архитектурный план прототипа Z1–Z3 «Последняя фреска»
+
+**Статус:** план для декомпозиции и поэтапной реализации.
+**Источники истины:**
+- `01 — Прототип Z1–Z3 (комнаты, события, тексты).md` — контент, комнаты, события, флаги, тексты.
+- `02 — Группы, управление и боевые паттерны.md` — правила состояния, групп, встреч, боя, QTE (канон механик).
+- `03 — Обучение и UI-экраны прототипа.md` — экраны, HUD, микрокопия, обучение, доступность.
+- Текущий репозиторий: Phaser 3.87 + TypeScript 5.7 + Vite 6 + Zod 3.24 + Vitest 3 + ESLint 9 (Node >= 22).
+
+При расхождении документов действует приоритет: `01` (сюжет/тексты) → `02` (механики) → `03` (UI), как зафиксировано в самих документах.
+
+---
+
+## 0. Исходное состояние репозитория и суть изменения
+
+Сейчас в репозитории — рабочий вертикальный срез **другой** игры-заготовки: герои `lev/asya/nina/gleb/mira`, предметы `lighter/camera/lockpick/vacuum/bandage`, монстры `soot/shard/draft/walled`, 5 карт 24×16 (`hall/corridor/gallery/study/atelier`), экран 480×320, бой с `fresco_truth_seen`, концовки `ending_five/some/one/none`.
+
+Задача Z1–Z3 — **новый прототип первого акта** в том же стеке и по той же архитектурной идее (правила в TypeScript без Phaser, сцены рисуют и пробрасывают ввод, `Session` — единственная точка встречи правил и сцен). Содержимое вертикального среза заменяется целиком; переиспользуется каркас движка и часть систем.
+
+### 0.1. Что переиспользуется, расширяется, заменяется и удаляется
+
+| Категория | Компоненты |
+|---|---|
+| **Переиспользуется как есть (с адаптацией имён/констант)** | Стек сборки и проверок (`package.json`, Vite, ESLint, Vitest, tsx, `tools/validate-content.ts` как CLI-каркас); `src/core/Rng.ts` (mulberry32, `rngState` в сохранении); `src/core/EventBus.ts`; `src/core/i18n.ts`; `src/core/dir.ts`; `src/core/state.ts` (хелперы состояния); `src/core/roomRuntime.ts` (слои `walls`/`objects`, `untilFlag`, спавны); `src/ui/widgets.ts` (`DrawList`, `panel`, `bar`, `menuDir`), `src/ui/InputAdapter.ts` (расширяется раскладкой), `src/ui/registry.ts`; базовые сцены `BootScene → TitleScene → ExploreScene → …` и их разделение; `Session` как владелец `GameState`; `DrawList`-подход к перерисовке UI. |
+| **Переиспользуется с переработкой** | `src/core/schemas.ts` (GameState v2, новые Action/Condition, Item/Monster/Encounter/Room/Note/Manifest); `src/systems/GameFactory.ts` (новые группы `group_a/group_b`, стартовые слоты, `storyBag`, `counters`); `src/systems/SaveSystem.ts` (схема v2, ключи `game.save.v2.*`, миграция v1→v2); `src/systems/PartySystem.ts` (фиксированные id групп, `transferHero`, правила split/merge, `killHero` с `hero_<id>_dead`, `GroupWipe`/`onBecomeActive`); `src/systems/InventorySystem.ts` (`storyBag`, `hasItem` scope, подбор с пола, категории предметов, выпадение при гибели); `src/systems/EventRunner.ts` (новые действия/условия, `longAction`, `if`, `runEvent`, прерывание события при `GroupWipe`); `src/systems/EncounterSystem.ts` (`counters.encounter_cooldown`, условия комнаты, виртуальные шаги, выбор случайной встречи из `encounters.json`); `src/systems/MovementSystem.ts` (переходы по взаимодействию с дверью, приоритет пола/объекта, без авто-подбора на шаге); `src/systems/EndingSystem.ts` (`ending_0` при `alive = 0` + fallback); `src/systems/ContentValidate.ts` (полная переработка проверок + `prototype`-режим и BFS-валидатор 31 подмножества); `src/battle/*` (формулы, масштабирование, статусы, паттерн `boss_butler`, `noFlee`, `encounterId`); `src/scenes/*` (разрешение 480×270, новые экраны/режимы); `src/ui/theme.ts`, `src/ui/touchControls.ts`, `src/ui/audio.ts`, `src/ui/debugPanel.ts`; `tools/gen-assets.mjs` (разделяется на генератор карт и генератор арта/звука). |
+| **Заменяется целиком (контент/ассеты)** | `public/content/{manifest,heroes,items,rooms,events,monsters,encounters,notes,endings,test-saves}.json`; `public/i18n/ru.json`; все карты `public/maps/*.tmj`; спрайты героев/портреты/иконки/монстры/фрески/записки; аудио-набор (расширяется под `amb_z1..z3`, `sfx_camera` и т. п.). |
+| **Удаляется / заменяется механика** | Герои и предметы старого среза (`lev/asya/nina/mira`, `lighter/camera/lockpick/vacuum/bandage`, `medkit` с зарядами); монстры `soot/shard/draft/walled`; флаги `intro_seen`, `hall_door_open`, `study_door_open`, `hall_glass_cleared`, `fresco_truth_seen`, `boss_defeated`; старые концовки `ending_five/some/one/none`; старый «отход» босса без фрески; старые формулы урона/побега/молитвы; старый `ItemBattle` как единственный способ описать предмет; старый `floorItems` как плоский массив; автоматический подбор предмета шагом; переход по `exit` шагом на клетку; проверка «выход не в стене» (двери теперь в стенах); `markIntroSeen()`/`intro_seen`; старые карты 24×16 и смещение `MAP_OX=48`; старые `ending_*`-тесты. |
+
+> Всё, что не перечислено как заменяемое, считается переиспользуемым каркасом; при конфликте имён приоритет у документов `01`/`02`/`03`.
+
+---
+
+## 1. Архитектурное решение
+
+### 1.1. Принципы
+
+1. **Правила — в TypeScript без Phaser.** `core`, `systems`, `battle` не импортируют Phaser и не знают о сценах. Сцены только рисуют `GameState`/`Session` и пробрасывают ввод.
+2. **`Session` — единственный владелец состояния и переходов режимов.** Все модальные экраны, `longAction`, `qte`, `doc`, `battle`, `save`, `map`, `prototypeEnd` открываются/закрываются через `Session`; сцены не меняют `GameState` напрямую.
+3. **Контент data-driven и валидируемый.** Все id, флаги, тексты, карты и ассеты проходят `ContentValidate` (Zod + статические проверки + BFS-проходимость). Никаких сюжетных текстов в коде сцен.
+4. **Детерминизм.** Вся случайность — через `Rng` (`rngState` в сохранении); порядок вызовов RNG в бою и встречах фиксирован (02 §5.10). `Math.random()` в `core/systems/battle` запрещён.
+5. **Прототип — отдельный режим контента.** `manifest.mode = "prototype"`. Валидатор и загрузчик проверяют канонический набор Z1–Z3 (9 комнат + stub `z4_corridor`), не требуя Z4–Z8, но сохраняя совместимые id для полной версии.
+6. **Локализация.** Все читаемые строки — в `public/i18n/ru.json`; id/флаги — `snake_case` латиницей; UI-тексты — русские.
+7. **Сохранение — версия 2.** `schemaVersion: 2`. Слоты: `game.save.v2.slot1..3`, `game.save.v2.auto` (02 §3.10, 03 §4.1/4.8); старое хранилище `poslednyaya-freska:v1` читается один раз для миграции формы, но старые срезы несовместимы по составу героев и отклоняются с понятным сообщением.
+
+### 1.2. Целевая структура модулей и директорий
+
+```
+public/
+  content/
+    manifest.json          # mode:"prototype", startRoom:"z1_porch", groups group_a/group_b, files (+plan)
+    heroes.json            # gleb, lera, timur, sonya, mark (+ startSlots)
+    items.json             # 13 предметов прототипа (+ категории и эффекты)
+    monsters.json          # wet_shadow, mold_rat, rag_doll, boss_butler
+    encounters.json        # плоский список EncounterDef (scripted/boss/random)
+    rooms.json             # 10 комнат (9 + z4_corridor stub): map, zone, onEnter, exits, interactables, encounter
+    events.json            # события Z1–Z3 (см. §2.6, §3.2)
+    notes.json             # note_01..03, fresco_01..02 (+ truth)
+    endings.json           # ending_0 (Game Over)
+    plan.json              # NEW: раскладка плана усадьбы для MapScene (Z1–Z3 + туман Z4+)
+    test-saves.json        # тест-сейв(ы) для ending_0
+  maps/
+    z1_porch.tmj, z1_vestibule.tmj, z1_cloakroom.tmj,
+    z2_corridor.tmj, z2_kitchen.tmj, z2_pantry.tmj,
+    z3_parlor.tmj, z3_dining.tmj, z3_east_hall.tmj,
+    z4_corridor.tmj      # endpoint stub, 30×14
+  i18n/ru.json             # все тексты: UI, события, записки, бой, подсказки
+  tilesets/mansion.png     # обновлённый тайлсет (усадьба, не бирюзовые полы)
+  art/…                    # heroes.png, portraits.png, icons.png, sprites/*.png, notes/*.png, frescoes/*.png
+  audio/…                  # amb_z1..z3, sfx_*, ui_*, hit/heal/battle/explore
+content-src/               # NEW: исходники для генерации (ASCII-карты + метаданные), не в public
+  maps/<roomId>.json       # { id, width:30, height:14, rows:[14 строк], objects:[…] }
+  map-legend.md
+src/
+  core/
+    constants.ts           # SCREEN_W=480, SCREEN_H=270, TILE=16, MAP_W=30, MAP_H=14, MAP_OX=0, MAP_OY=0, HUD_Y=224
+    schemas.ts             # GameState v2, Action, Condition, Item/Monster/Encounter/Room/Note/Manifest
+    ContentLoader.ts       # + plan.json, новые поля; ContentDB.plan
+    state.ts               # хелперы состояния (storyBag/floorItems/counters)
+    Session.ts             # режимы: explore|dialog|doc|qte|longAction|battle|menu|inventory|groups|journal|map|save|pause|settings|prototypeEnd|ending
+    roomRuntime.ts         # коллизии/объекты/untilFlag/спавны
+    Rng.ts, EventBus.ts, i18n.ts, dirs.ts
+  systems/
+    GameFactory.ts, FlagSystem.ts, PartySystem.ts, InventorySystem.ts, EventRunner.ts,
+    EncounterSystem.ts, MovementSystem.ts, SaveSystem.ts, EndingSystem.ts,
+    ContentValidate.ts     # статические проверки + prototype-режим + BFS 31 подмножеств
+    PrototypeSpec.ts       # NEW: канонические списки id/флагов/документов прототипа
+  battle/
+    types.ts               # новые статусы, encounterId, noFlee, source предметов
+    BattleEngine.ts        # новый цикл раундов, статусы, паттерн butler
+    setup.ts, applyBattle.ts
+    EnemyScaling.ts        # NEW: scaleByGroupSize
+    formulas.ts            # новые формулы атаки/крита/молитвы/побега
+    monsterAi.ts           # базовая атака и цикл boss_butler (без «побега врагов»)
+  scenes/
+    BootScene.ts, TitleScene.ts, WarningScene.ts (NEW), ExploreScene.ts, UIScene.ts,
+    BattleScene.ts, QTEScene.ts, DocumentScene.ts, EndingScene.ts,
+    MapScene.ts (NEW), JournalScene.ts (NEW), GroupScene.ts (NEW), InventoryScene.ts (NEW),
+    SaveScene.ts (NEW), PauseScene.ts (NEW), SettingsScene.ts (NEW), PrototypeEndScene.ts (NEW),
+    flow.ts, shot.ts
+  ui/
+    theme.ts, widgets.ts, InputAdapter.ts, touchControls.ts, audio.ts, debugPanel.ts, registry.ts,
+    tutorial.ts (NEW: UI-флаги ui_tut_* вне GameState, каталог подсказок),
+    settings.ts (NEW: настройки доступности/звука/текста вне GameState)
+  main.ts                  # 480×270, roundPixels, список сцен
+tools/
+  build-maps.mjs           # NEW: content-src/maps/*.json → public/maps/*.tmj + проверки BFS/коллизий
+  gen-assets.mjs           # обновлён: арт/аудио/тайлсет нового прототипа
+  validate-content.ts      # читает --mode (prototype по умолчанию), fileExists
+tests/
+  …                        # обновлённые + новые (см. §4.5, §7)
+docs/
+  ARCHITECTURE.md
+PLAN.md (корень репозитория)
+```
+
+**Ключевые структурные решения:**
+- Крупные модальные экраны (`Map`, `Journal`, `Group`, `Inventory`, `Save`, `Pause/Settings`, `PrototypeEnd`, `Warning`) выносятся в отдельные Phaser-сцены; `UIScene` остаётся HUD/диалог/тосты/`longAction`-полоса. Это уменьшает `UIScene` и даёт единый ввод через `Session.mode`.
+- Карты не правятся вручную в Tiled JSON: исходник — `content-src/maps/<roomId>.json` (ASCII-сетка 30×14 + объекты), `tools/build-maps.mjs` генерирует `.tmj` и проверяет размеры/спавны/достижимость. Это устраняет рассинхрон между схемой из `01` и коллизиями.
+- Генератор ассетов `gen-assets.mjs` остаётся процедурным fallback-артом для прототипа (новые палитры/спрайты/записки/фрески); при появлении финального арта файлы просто заменяются без изменения контрактов.
+
+---
+
+## 2. Контракты и схемы данных
+
+### 2.1. Экран и мир
+
+| Константа | Было | Стало |
+|---|---:|---:|
+| `SCREEN_W × SCREEN_H` | 480×320 | **480×270** |
+| `MAP_W × MAP_H` | 24×16 | **30×14** |
+| `TILE` | 16 | 16 |
+| `MAP_OX/MAP_OY` | 48 / 0 | **0 / 0** |
+| `HUD_Y` / высота HUD | 256 / 64 | **224 / 46** (верхняя кромка рамки 2 px заходит на нижний ряд поля) |
+| Масштаб | Phaser FIT | `pixelArt: true`, `roundPixels: true`; целочисленный масштаб ×2/×3/×4 там, где помещается (03 §2.1; п. «дробный масштаб на узких телефонах» — открытый вопрос E6) |
+
+`src/ui/theme.ts` перестаёт дублировать `SCREEN_W/H/HUD_Y` — импортирует из `core/constants.ts`.
+
+### 2.2. `GameState` v2
+
+```ts
+// Контракт (иллюстративно; точные zod-схемы — в src/core/schemas.ts)
+interface GameState {
+  schemaVersion: 2;
+  seed: number;
+  rngState: number;
+  playTimeSec: number;
+  activeGroupId: 'group_a' | 'group_b';
+  heroes: HeroState[];                 // {id,hp,maxHp,prayer,atk,def,spd,alive,groupId,uniqueItem,slots[2]}
+  groups: GroupState[];                // 1–2 записи: group_a/group_b; {id,members[1..3],roomId,x,y,dir}
+  storyBag: string[];                  // общий мешок, без лимита, не теряется при гибели
+  floorItems: Record<string, FloorItem[]>; // {itemId,x,y} по roomId
+  flags: Record<string, boolean>;
+  counters: Record<string, number>;    // truth_count, encounter_cooldown; старт {truth_count:0, encounter_cooldown:0}
+  notesFound: string[];
+  roomsVisited: string[];
+  // заглушки полной версии (в прототипе пустые, но сериализуются):
+  timers: unknown[];                   // []
+  repaint: Record<string, unknown>;    // {}
+  finalChoice: null;                   // null
+}
+```
+
+- `HeroState` не содержит `charges` (зарядов нет: `medkit` расходник, остальные предметы не расходуют заряды). Старое поле `charges` из v1 отбрасывается миграцией.
+- `stepsSinceEncounter` заменяется на `counters.encounter_cooldown` (02 §4.1). `truth_count` — канонический ключ счётчика (`counters.truth_count`), доступ через хелпер `truthCount(state)`; в контенте — `incCounter { name: "truth_count", by: 1 }`.
+- `floorItems` — `Record<roomId, Array<{itemId,x,y}>>` (02 §1.1, §3.8); миграция v1: плоский массив `{itemId,roomId,x,y}` → запись по комнатам; строковые элементы старых сейвов трактуются как предмет на тайле входа комнаты.
+- Инварианты (проверяются в `PartySystem`/при загрузке, 02 §3.1): 1–2 группы, 1–3 живых в группе, каждый живой герой ровно в одной группе, `hero.groupId` совпадает, мёртвые не в `members`, `activeGroupId` валиден, пустые группы удаляются, `storyBag` независим от слотов.
+
+**Стартовое состояние (02 §1.2, 01 §2.3):**
+- `group_a = [gleb, lera, sonya]` (активна), `group_b = [timur, mark]`; обе в `z1_porch` (спавны `party_a`, `party_b`).
+- Герои: `gleb` 44/8/6/4/3 (уник `thermal_lamp`, стартовый слот `medkit`), `lera` 32/6/9/5/4 (`flash_camera`), `timur` 36/11/5/5/4 (`restorer_kit`), `sonya` 26/8/3/9/5 (`lockpicks`), `mark` 28/4/4/3/10 (`dictaphone`). Поля `atk/def/spd/prayer/maxHp` — в `heroes.json`; `startSlots` — новое поле `HeroDef`.
+- `storyBag: []`, `counters: {truth_count:0, encounter_cooldown:0}`, `flags: {}`, `notesFound: []`, `finalChoice: null`.
+
+### 2.3. `PartySystem` и группы
+
+Расширения/изменения относительно текущего кода:
+- **Фиксированные id:** `group_a`, `group_b` (вместо `g1/g2/g3`). `GameFactory` создаёт ровно две группы из `manifest.groups`.
+- **Переключение:** `switchGroup` только при `flags.intro_vestibule_seen === true` и наличии двух живых групп; иначе отказ (`party.no_second`, текст UI). `Tab`/кнопка HUD вызывают `Session.switchTo`; после переключения — `onBecomeActive(roomId)` (§2.6): перепроверка триггеров текущей комнаты (например, `ev_boss_butler_intro` в `z3_dining` при `z3_chandelier_down && !boss_butler_dead`).
+- **`transferHero(heroId, fromGroupId, toGroupId)`:** обе группы живы и в одной комнате; в источнике >1 живого; в цели <3; герой в конец `to.members`, `hero.groupId` обновлён, позиции групп не меняются; `activeGroupId` не меняется. Добавить в `PartySystem` и использовать в `GroupScene`.
+- **`splitGroup`:** только если в `state.groups` одна живая группа и в ней ≥2 живых; новая группа получает свободный id из `{group_a, group_b}`, становится неактивной, стоит на том же тайле/направлении; `activeGroupId` не меняется.
+- **`mergeGroups`:** обе группы в одной комнате, суммарно ≤3; результат всегда в активной группе (её id, позиция, порядок), герои второй добавляются в конец, вторая группа удаляется. Запрет до `intro_vestibule_seen`, в бою/QTE/диалоге/документе/`longAction`.
+- **`killHero(state, heroId)`:** выставляет `flags.hero_<id>_dead = true`; `alive=false`, `hp=0`; удаляет из `group.members`; предметы (`uniqueItem` + непустые `slots`) падают в `floorItems[roomId]` в точку группы на момент смерти (`roomId` — комната боя/QTE/события); `storyBag` не меняется; `*_spare` не выпадают; опустевшая группа удаляется; если активная группа опустела и есть другая живая — она становится активной (`activeGroupId = other.id`), вызывается `onBecomeActive`, показывается сообщение «Связка A/B погибла…»; если живых групп нет — `ending_0`.
+- **`GroupWipe`:** выполняется в `applyBattleResult`/`EventRunner`/`Session` по правилам 02 §3.8; после любого боя/`GroupWipe` — `counters.encounter_cooldown = 20`; после разрешения гибели (если партия жива) — автосохранение. Для боя с `boss_butler` состояние боя не сохраняется между попытками (новый `BattleEngine` с полным HP/состоянием); полная сцена `ev_boss_butler_intro` не дублируется (флаг `boss_butler_intro_seen`).
+- **`regroupAt`** (служебный для тест-сейвов) адаптируется под фиксированные id и спавн `z3_east_hall`/`ending_0`; в `EndingSystem.materializeTestSave` — без привязки к старой карте `atelier`.
+- **Автосохранение:** после победы над `boss_butler`, после разрешения гибели героя/`GroupWipe`, перед экраном конца прототипа (`ev_proto_end`), если партия жива. Ручное — только в комнатах с точкой сохранения (`ev_save_z1`, `ev_save_z3`).
+
+### 2.4. `InventorySystem`, предметы, `storyBag`, `floorItems`
+
+**Формат `storyBag`:** `string[]` (упорядоченный список id предметов; повторов нет, лимита нет). Хелперы:
+- `bagHasItem(state, itemId)`, `bagAdd(state, itemId)` (идемпотентно), `bagRemove(state, itemId)`;
+- `hasItem(state, itemId, scope: 'bag' | 'group' | 'any')`:
+  - `bag` — только `storyBag`;
+  - `group` — `uniqueItem`/`slots` живых героев активной группы **или** `storyBag` (без `floorItems` и без героев неактивной группы);
+  - `any` — `uniqueItem`/`slots` любого живого героя партии **или** `storyBag`.
+  Это канон 02 §1.3; **убрать** старое поведение `groupHasItem`, считавшее предметы на полу комнаты автоматически доступными.
+- В бою действующему герою доступны только его `uniqueItem`, его `slots` и `storyBag` (предметы других героев не показываются и не применяются). Пассивные бонусы (`restorer_kit`/`restorer_kit_spare`) действуют для атакующего, если предмет в его `uniqueItem`/`slots` или в `storyBag`.
+
+**Категории предметов (`ItemDef.category`):** `unique` (уникальный), `spare` (запасной уникальный), `story` (сюжетный, в мешок, не расходуется кроме `consumeOnUse`), `normal` (обычный, occupies `slots[2]`, расходник/галоши).
+
+**Правила подбора (02 §2.4, §3.8):**
+- Подбор — **взаимодействием** (`Enter/Z`) с текущим тайлом (приоритет: предметы на текущем тайле → объект/дверь/предмет на тайле перед героем). Автоматического подбора при шаге нет.
+- `unique`/`spare`/`story` при подборе с пола → `storyBag` (запись удаляется из `floorItems`).
+- `normal` (`medkit`, `galoshes`) → первый живой герой активной группы (в порядке `members`) со свободным слотом; при отсутствии слота предмет остаётся на полу, показывается «Нет свободного слота…».
+- Аптечка вне боя: лечит 15 HP любому живому герою активной группы (не выше `maxHp`), расходуется; при полном HP — «Здоровье уже полное».
+
+**Новые предметы/поля в `items.json`:**
+
+| id | category | Вне боя | В бою / пассивно |
+|---|---|---|---|
+| `thermal_lamp` | unique | видит пустоты (`thermal_lamp` в `hasItem any`) | пассивно, без бонуса урона |
+| `thermal_lamp_spare` | spare | как замена тепловизора (в мешке) | не помогает |
+| `flash_camera` | unique | проявляет `fresco_02` | оглушает `wet_shadow` на 1 ход; урона нет |
+| `restorer_kit` | unique | режет верёвку (600 мс) | +4 к урону по `kitWeak`, открывает/продлевает швы `boss_butler` |
+| `restorer_kit_spare` | spare | режет верёвку (900 мс) | +2 по `kitWeak`, тоже открывает/продлевает швы |
+| `lockpicks` | unique | взлом `lock_parlor` (1200 мс) | `lockDown` −4 DEF на 2 раунда (не на боссах) |
+| `lockpicks_spare` | spare | взлом (1200 мс) | `lockDown` −2 DEF (не на боссах) |
+| `dictaphone` | unique | — | +2 к молитве группы до конца боя (без стака) |
+| `medkit` | normal | +15 HP, расходуется | +15 HP, расходуется; цель только hp < maxHp |
+| `key_parlor` | story | расходуется при открытии `lock_parlor` | — |
+| `kitchen_knife` | story | режет верёвку (4000 мс, прерывается встречей) | — |
+| `galoshes` | normal | — | боевого эффекта нет |
+| `flash_camera_spare`, `crowbar`, `dictaphone_spare` | (полная версия) | не входят в прототип; id зарезервированы в `PrototypeSpec` как допустимые, в контенте прототипа отсутствуют | — |
+
+**`ItemDef` (расширение):**
+```ts
+interface ItemDef {
+  id: string; nameKey: string; descKey: string; icon: number;
+  category: 'unique' | 'spare' | 'story' | 'normal';
+  consume?: boolean;                 // medkit — true; story-ключ — consumeOnUse
+  consumeOnUse?: boolean;
+  battleEffect?: {                    // активное применение в бою
+    type: 'heal' | 'flash' | 'lockDown' | 'dictaphone' | 'none';
+    power?: number;                   // heal: 15
+    lockAmount?: number;              // lockpicks 4 / spare 2
+    prayerBonus?: number;             // dictaphone 2
+    targets?: 'ally' | 'enemy' | 'self' | 'none';
+  };
+  passive?: {
+    kitWeakBonus?: number;            // restorer_kit 4 / spare 2
+    revealsWeakness?: boolean;        // thermal_lamp
+    opensSeams?: boolean;             // restorer_kit / spare
+  };
+}
+```
+Существующий `ItemBattle` enum (`none/heal/burn/flash/jab/suck`) заменяется этой схемой; `setup.battleItems` формирует `BattleItem` с `source: 'unique' | 'slot' | 'bag'` и полем `passive`.
+
+### 2.5. `HeroDef`, `MonsterDef` и бой
+
+**`HeroDef`:** текущие поля + `startSlots?: string[]` (у `gleb` — `["medkit"]`), `spriteRow`. Значения из 02 §1.2.
+
+**`MonsterDef`:**
+```ts
+interface MonsterDef {
+  id: string; nameKey: string;
+  hp: number; atk: number; def: number; spd: number;
+  boss?: boolean;            // включает боссовое масштабирование и иммунитет к lockpicks
+  pattern: 'basic' | 'butler'; // было ai: 'basic'|'boss'
+  ghost?: boolean;           // wet_shadow: уязвим к prayer и flash_camera
+  kitWeak?: boolean;         // rag_doll, boss_butler
+  prayImmune?: boolean;      // mold_rat, rag_doll, boss_butler
+  noFlee?: boolean;          // boss_butler (дублируется в encounter.noFlee)
+}
+```
+Данные: `wet_shadow` 12/5/1/4 (ghost), `mold_rat` 8/3/0/7 (prayImmune), `rag_doll` 18/7/2/4 (kitWeak, prayImmune), `boss_butler` 100/9/4/4 (boss, kitWeak, prayImmune, noFlee, pattern `butler`).
+
+**Масштабирование (`battle/EnemyScaling.ts`, 02 §5.1):** `n` = число живых героев активной группы; `ceil`; DEF/SPD не масштабируются.
+- обычный враг: HP `ceil(0.60/0.85/1.00 × HP)` и ATK `ceil(0.75/0.90/1.00 × ATK)` для n=1/2/3;
+- босс: HP `ceil(0.35/0.70/1.00 × HP)` и ATK `ceil(0.75/0.90/1.00 × ATK)`.
+
+**Инициатива и раунды:** порядок по убыванию SPD; при равенстве герои раньше врагов; внутри героев — порядок `group.members`; внутри врагов — порядок массива. Порядок пересчитывается каждый раунд; погибшие/оглушённые пропускаются по правилам 02 §5.1/5.6.
+
+**Формулы (`battle/formulas.ts`):**
+- Атака героя: `max(2, ATK + kitBonus + rnd(-2..2) − defEff − (dazed ? 2 : 0))`; крит `rng() < 0.10` → `floor(base × 1.5)`; `dazed` снимается после атаки. `kitBonus`: 4 при доступном `restorer_kit` и `target.kitWeak`, иначе 2 при `restorer_kit_spare` и `kitWeak`, иначе 0 (не складываются).
+- Атака врага: `max(2, ATK + rnd(-2..2) − DEF_hero)`; критов нет; выбор цели по паттерну (один вызов RNG при >1 равноправной цели).
+- Молитва: цель выбирается; если `prayImmune` — 0 RNG, «Молитва не действует»; иначе `rnd(0..2)` и `dmg = 6 + prayer + floor(truth_count/2) + dictaphoneBonus + rnd`; если цель жива — шанс оглушения `min(95, 40 + 5 × truth_count)%` (один вызов RNG).
+- Побег: `p = clamp(0.5 + 0.05 × (avgSpdHeroes − avgSpdEnemies), 0.2, 0.9)`; при `encounter.noFlee` команда скрыта, при принудительном вызове — `battle.noflee`.
+- RNG-порядок строго по 02 §5.10 (таблица вызовов) — закрепить тестами.
+
+**Статусы (в `BattleState`/`Combatant`):**
+- `stunned` (враг): пропуск следующего хода, не суммируется; снимается в начале хода врага.
+- `lockDown: { amount, untilRound }` (враг, не босс): `DEF = max(0, baseDef − amount)`, `untilRound = round + 1`; повтор — `max`.
+- `seams_open` (`boss_butler`): `seamsUntilRound`; эффективная DEF = 1 при `round ≤ seamsUntilRound && seamsUntilRound > 0`, иначе `def`; новый удар с `kitBonus > 0` по живому боссу — `seamsUntilRound = max(seamsUntilRound, round + 1)`. Удар наносит урон по **текущей** DEF, затем (если босс жив) открывает/продлевает швы.
+- `dazed` (герой): следующая «Атака» −2 (мин. 2), затем сбрасывается; на молитву/предметы не влияет.
+- `dictaphoneBonus` (группа): 0/1/2, берётся максимум, сбрасывается после боя.
+- `lockpicks`/`flash_camera` на босса (`boss: true`) не действуют: «Толстая шкура… от отмычек не берут» / без эффекта.
+
+**Паттерн `boss_butler` (02 §6.2):** детерминированный цикл 4 шагов, счётчик `bossActIndex` (оглушение не сдвигает цикл):
+0. «Серебряный поднос» — обычная атака; случайный живой герой, по возможности не тот же, что в прошлый раз (`lastTrayTargetId`); при >1 допустимой цели — 1 вызов RNG.
+1. «Пыль в глаза» — 0 урона; живой герой с наибольшим ATK (при равенстве — первый в `members`); `dazed = true`.
+2. «Замах подносом» — телеграф, 0 урона/эффектов.
+3. «Скрип швов» — 0 урона/эффектов, босс замирает.
+Боевые реплики босса — из `01` §6.8, только в лог/сцену; механики не меняют.
+
+**Исходы и `applyBattleResult`:** `BattleOutcome = 'victory' | 'fled' | 'groupWipe'` (убрать `retreat` и всю логику `fresco_truth_seen`). `EngineConfig`/`BattleResult` получают `encounterId`, `noFlee`, `tutorial?`. `BattleItem` получает `source`; результат возвращает изменения hp/prayer/items/alive, `consumedFromBag`, `rngState`. `applyBattleResult`:
+- обновляет героев; расход `medkit` удаляет предмет из слота или `storyBag`;
+- погибшие → `killHero` (предметы падают в комнате боя, `hero_<id>_dead`, автосейв после разрешения);
+- при `groupWipe` — удаление группы/переключение на другую живую группу/`ending_0`; `encounter_cooldown = 20`; флаги победы не выдаются;
+- после любого боя (`victory`/`fled`/`groupWipe`) — `counters.encounter_cooldown = 20`.
+
+`buildBattle(state, content, encounterId)` вместо старого `monsters/boss`: берёт `EncounterDef`, масштабирует врагов по `n`, формирует предметы каждого героя (`uniqueItem` + `slots` + `storyBag`, с `source`), передаёт `noFlee`/`tutorial`/`rngState`/`flags`.
+
+### 2.6. События: условия, действия, `longAction`
+
+**`Condition` (расширение `ConditionSchema`):**
+```ts
+type Condition =
+  | { flag: string }
+  | { flagNot: string }
+  | { hasItem: { item: string; scope: 'bag' | 'group' | 'any' } }
+  | { groupHasItem: string }                 // алиас hasItem scope:"group" (совместимость)
+  | { heroAlive: string }
+  | { heroDead: string }                     // эквивалент flag hero_<id>_dead, читает state.heroes
+  | { groupHasFreeSlot: true }               // есть живой герой активной группы со свободным слотом
+  | { anyOf: Condition[] }
+  | { allOf: Condition[] }
+  | { not: Condition };
+```
+Условия массива `if` — неявное `allOf`. Валидатор обходит условия рекурсивно. **Не вводим** `aliveCount >= N`/`groupSize >= N` как типы условий — на критическом пути они запрещены (01 §8).
+
+**`Action` (расширение `ActionSchema`):**
+
+| Действие | Контракт |
+|---|---|
+| `say` | `{ speaker, text }`; `speaker`: `narrator`, `$active` (лидер активной группы), id героя (если герой мёртв — действие пропускается), `npc:<key>`/`monster:<id>` (имя из i18n). Тексты — ключи i18n. |
+| `qte` | `{ id, keys: string[], windowMs: number, onPass?: Action[], onFail?: Action[] }`; одна попытка; результат применяется в EventRunner; `onFail` — урон/реплика, `onPass` — реплика успеха. |
+| `longAction` | `{ id, durationMs: number, fastDurationMs?: number, fastIfSecondGroupInRoom?: boolean, interruptOnEncounter?: boolean, labelKey?: string }`. Возвращает `done`/`interrupted`/`cancelled`; при неуспехе оставшиеся действия ветки **не выполняются**. При `fastIfSecondGroupInRoom` EventRunner выбирает `fastDurationMs`, если в комнате активной группы есть вторая живая группа (любая её клетка). |
+| `if` | `{ if: Condition[], then: Action[], else?: Action[] }` — действие-ветвление внутри последовательности (позволяет за один интеракт выдать и аптечку, и запасной предмет). |
+| `runEvent` | `{ event: string }` — выполнить другой event в текущем контексте (для `ev_chandelier_qte → ev_boss_butler_intro`, диспетчеров входа). |
+| `setFlag` / `clearFlag` | как сейчас. |
+| `incCounter` | `{ name: 'truth_count', by: 1, onceFlag?: string }`; при заданном `onceFlag` инкремент только если флаг ещё не установлен (и ставит его). Тост «Правда +1» — после закрытия документа. |
+| `damage` | `{ target: 'leader' \| 'firstAlive' \| 'randomMember' \| '<heroId>', amount }`; урон напрямую HP без DEF; при HP ≤ 0 — `killHero`; при опустении активной группы — `GroupWipe` и **прерывание текущего события**. |
+| `heal` | как сейчас (`leader`/`all`/id). |
+| `giveItem` | `{ item, to: 'slot' \| 'bag' \| 'floor', x?, y?, room? }`; `slot` — первому живому герою активной группы со свободным слотом (иначе не выдаётся); `bag` — в `storyBag`; `floor` — в `floorItems` по координатам (по умолчанию точка группы). |
+| `removeItem` | `{ item, from: 'bag' \| 'group' \| 'floor' }` — расход ключа и т. п. |
+| `pickupFloor` | `{ x?, y?, item? }` — подбор с пола по общим правилам; если ничего не подобрано — остановить оставшиеся действия ветки (для `ev_galoshes_pickup`). |
+| `addNote` / `openNote` / `openFresco` | как сейчас; `openFresco` принимает `revealed`; флаги `read_*`/`record_*` и `notesFound` ставятся явными действиями события. |
+| `teleport` | `{ room, spawn, groups?: 'active' \| 'all', otherSpawn?: string }`; `all` переносит активную группу в `spawn`, остальные — в `otherSpawn` (или ближайшие свободные клетки); запускает `onEnter` целевой комнаты после завершения события. |
+| `startBattle` | `{ encounter: string }` (id из `encounters.json`); при `victory` — продолжение действий ветки; при `fled`/`groupWipe` — остановка события. `noFlee`/`tutorial`/`boss` берутся из `EncounterDef`. |
+| `autosave` | как сейчас. |
+| `ending` | `ending_0` (Game Over). |
+| `prototypeEnd` | показать `PrototypeEndScene` (без изменения `ending_*`); перед показом — автосохранение, если партия жива. |
+| `openMap` | открыть `MapScene` (действие `ev_plan_wall`; `map_opened` ставится событием). |
+| `openSave` | открыть `SaveScene` (точки сохранения `z1_vestibule`/`z3_parlor`). |
+| `fx` | `{ kind: 'flash' \| 'fade', durationMs?: number }` — необязательная презентационная подсказка сцене (вспышка фотоаппарата, затемнение); не влияет на правила. |
+
+**`EventDef` (расширение):** `trigger: 'interact' | 'step' | 'enter'`; `if/elseIf/else` как сейчас; новые необязательные поля `autoMs?: number` (автозакрытие необязательной сцены, например `ev_cloakroom_first`), `skippable?: boolean`; `room.onEnter` — один enter-event на комнату, который может вызывать `runEvent` для под-событий. `onBecomeActive` реализуется повторным вызовом `onEnter`-события текущей комнаты при переключении группы/после `GroupWipe` (события защищены флагами).
+
+**Семантика прерывания события:** если `damage`/`qte.onFail`/`startBattle`/`longAction`/`pickupFloor` приводят к `GroupWipe` активной группы, `EventRunner` прекращает выполнение текущего события (не переключается молча на другую группу для продолжения реплик); `Session` выполняет `GroupWipe`-переход, `onBecomeActive` и автосохранение. Исключения — флаги, которые по канону ставятся до опасного действия (`z2_plaster_trap_done`, `z3_chandelier_down`, `z2_corridor_seen`): они выставляются в событии **до** QTE/урона.
+
+**Ключевые события и их контракт (полный список id — `01` §7.1):**
+
+| Событие | Комната | Контракт |
+|---|---|---|
+| `ev_intro_porch` | `z1_porch` onEnter | `if !intro_porch_seen`: сцена `01` §6.1, `setFlag intro_porch_seen` (вспомогательный флаг). |
+| `ev_enter_house` | `z1_porch` дверь (interact) | `setFlag front_door_sealed`; `teleport {room:'z1_vestibule', spawn:'entry', groups:'all', otherSpawn:'entry_b'}`. Возврата на крыльцо нет. |
+| `ev_intro_vestibule` | `z1_vestibule` onEnter | `if !intro_vestibule_seen`: `setFlag front_door_sealed`, сцена `01` §6.2, `setFlag intro_vestibule_seen`. |
+| `ev_plan_wall` | `z1_vestibule` `plan_wall` | `setFlag map_opened`; `openMap`; повторно — просто `openMap`. |
+| `ev_fresco_01` / `ev_note_01` | `z1_vestibule` | `if !read_*`: `addNote`, `openNote`/`openFresco`, `setFlag read_*`, `setFlag record_*` (только `fresco_01`) + `incCounter truth_count by 1`; после закрытия — реплики `01` §6.4/6.5; повторно — только `open*`. |
+| `ev_box_equipment` | `z1_vestibule` `equipment_box` | `if !box_medkit_taken && groupHasFreeSlot`: `giveItem medkit to:'slot'`, `setFlag box_medkit_taken`, реплика; `if hero_gleb_dead && !box_spare_taken`: `giveItem thermal_lamp_spare to:'bag'`, `setFlag box_spare_taken`, реплика; `if`-ветки допускают выдачу обоих за один интеракт; фолбэк — «В ящике только пыль и старая ветошь». |
+| `ev_save_z1` / `ev_save_z3` | `z1_vestibule` `save_z1`, `z3_parlor` `save_z3` | `openSave`; ручные слоты 1–3; отдых не лечит. |
+| `ev_z1_corridor_door` | `z1_vestibule` `door_corridor` | `if read_note_01 && !tutorial_shadow_done`: сцена появления, `startBattle enc_tutorial_shadow`; после победы (продолжение ветки): `setFlag tutorial_shadow_done`, `setFlag z1_corridor_open`, реплики `01` §6.5. `elseIf !read_note_01`: реплика-подсказка; `else`: (если бой не начат) реплика. Переход — по `exit` с `requires.flag z1_corridor_open`. |
+| `ev_cloakroom_first` / `ev_cloakroom_mirror` / `ev_cloakroom_wardrobe` | `z1_cloakroom` | Сцена §6.3 (`autoMs` 6000–8000); зеркало — `cloakroom_mirror_seen`, без `truth_count`; шкаф — описание. |
+| `ev_z2_corridor_first` | `z2_corridor` onEnter | `if !z2_corridor_seen`: `setFlag z2_corridor_seen`; реплики; `if !z2_plaster_trap_done`: `setFlag z2_plaster_trap_done`, `qte {id:'qte_plaster', keys:['Space','Enter'], windowMs:1500, onFail:[damage leader 6, say fail], onPass:[say ok]}`; ремарка. |
+| `ev_note_02`, `ev_z2_beam`, `ev_z2_hook_spare` | `z2_corridor` | `note_02` — как `note_01` + `record_note_02` + `truth_count +1`; балка — текст; крючок — `if hero_sonya_dead && !lockpicks_spare_taken`: `giveItem lockpicks_spare to:'bag'`, `setFlag lockpicks_spare_taken`; иначе «Ключи от кладовых. Не то». |
+| `ev_z2_parlor_door` | `z2_corridor` `door_parlor` | `if hasItem key_parlor scope:'bag'`: `removeItem key_parlor from:'bag'`, `setFlag lock_parlor_open`, `teleport` в `z3_parlor`; `elseIf hasItem lockpicks scope:'group' || lockpicks_spare scope:'bag'`: `longAction 1200ms` (взлом), `setFlag lock_parlor_open`, `teleport`; `else` — реплика «Заперто на ключ…». После флага работает `exit`. |
+| `ev_z2_pantry_service_door` | `z2_corridor`/`z2_pantry` `?` | До `z2_pantry_to_corridor_open` — «Стена как стена…»; `exit` требует флаг; открывается из кладовой (`ev_pantry_exit`). |
+| `ev_z2_kitchen_first`, `ev_kitchen_hatch`, `ev_kitchen_wall` | `z2_kitchen` | `z2_kitchen_seen`; люк — тизер; стена: если `hasItem thermal_lamp scope:'any' || hasItem thermal_lamp_spare scope:'any'` → `setFlag z2_wall_found` + реплика; иначе `longAction 5000ms interruptOnEncounter:true` → при успехе `setFlag z2_wall_found` + реплика (при прерывании/отмене ветка останавливается, флаг не ставится). `exit wall_kitchen` требует `z2_wall_found`. |
+| `ev_z2_pantry_first`, `ev_pantry_key`, `ev_pantry_exit` | `z2_pantry` | `z2_pantry_seen`; ключ: `if !key_parlor_taken`: `giveItem key_parlor to:'bag'`, `setFlag key_parlor_taken` + реплика про туфельку; верхняя дверь: `if !z2_pantry_to_corridor_open`: `setFlag z2_pantry_to_corridor_open`, `teleport z2_corridor (восточная часть, spawn from_pantry)`; далее `exit` работает. |
+| `ev_z3_parlor_first`, `ev_note_03`, `ev_fresco_02`, `ev_box_restorer_spare` | `z3_parlor` | `z3_parlor_seen`; `note_03` — без `truth_count`; `fresco_02`: `if hasItem flash_camera scope:'group'`: `fx flash`, `openFresco {id:'fresco_02', revealed:true}`, `addNote`, `setFlag read_fresco_02`, `setFlag record_fresco_02`, `incCounter truth_count +1`, реплики §6.7; иначе — реплика про побелку (без записи); `ev_box_restorer_spare`: `if hero_timur_dead && !restorer_kit_spare_taken`: `giveItem restorer_kit_spare to:'bag'`, `setFlag restorer_kit_spare_taken`; иначе — старые кисти. |
+| `ev_z3_dining_enter` | `z3_dining` onEnter | Диспетчер: `if !z3_dining_seen`: сцена §6.8, `setFlag z3_dining_seen`; `if z3_chandelier_down && !boss_butler_dead`: `runEvent ev_boss_butler_intro` (для второй группы после `GroupWipe`). |
+| `ev_kitchen_knife` | `z3_dining` `buffet_knife` | `if !kitchen_knife_taken`: `giveItem kitchen_knife to:'bag'`, `setFlag kitchen_knife_taken`, реплика. |
+| `ev_chandelier_rope` | `z3_dining` `chandelier_rope` | `if !z3_chandelier_down`: ветвление по приоритету: `restorer_kit any` → `longAction 600ms`, реплика, `runEvent ev_chandelier_qte`; `restorer_kit_spare bag` → `longAction 900ms` → qte; `crowbar any` (полная версия) → 900ms; `kitchen_knife any` → `longAction 4000ms interruptOnEncounter:true` → при успехе реплика → qte; иначе — «Нужно чем-то перерезать верёвку…». |
+| `ev_chandelier_qte` | `z3_dining` (runEvent) | `setFlag z3_chandelier_cut`; `setFlag z3_chandelier_down` (до QTE — чтобы флаг стоял в обоих исходах и при `GroupWipe`); `qte {id:'qte_chandelier', keys:['Space','Enter'], windowMs:1200, onPass:[say ok], onFail:[damage leader 10, say fail]}`; `runEvent ev_boss_butler_intro` (не выполнится при `GroupWipe`). |
+| `ev_boss_butler_intro` | `z3_dining` (runEvent/onEnter) | `if !boss_butler_dead`: `if !boss_butler_intro_seen`: сцена §6.8, `setFlag boss_butler_intro_seen`; `else`: короткая реплика «Господа… к столу…»; `startBattle enc_butler`; после победы — `runEvent ev_boss_butler_victory`. |
+| `ev_boss_butler_victory` | `z3_dining` (runEvent) | Сцена §6.8; `setFlag boss_butler_dead`; `giveItem galoshes to:'floor', room:'z3_dining', x:19, y:10`; реплики; `autosave`. Восточная дверь открывается по `boss_butler_dead`. |
+| `ev_galoshes_pickup` | `z3_dining` `boss_spawn` | `if flag boss_butler_dead && !flagNot galoshes_taken`: `pickupFloor {item:'galoshes', x:19, y:10}` (при отсутствии слота не продолжает), `setFlag galoshes_taken`, реплика. Дополнительно работает общий подбор с пола при взаимодействии с текущим тайлом. |
+| `ev_z3_to_easthall` | `z3_dining` `door_east` | До `boss_butler_dead` — «Проход завален люстрой…»; после — `exit` с `requires.flag boss_butler_dead`. |
+| `ev_z3_easthall_first`, `ev_lock_east`, `ev_service_window` | `z3_east_hall` | `z3_easthall_seen`; правая дверь — до `lock_east_open` «Засов изнутри…», после — `exit`; окно: `if lock_east_open` — ремарка; иначе `longAction {id:'climb_window', durationMs:4000, fastDurationMs:1200, fastIfSecondGroupInRoom:true, interruptOnEncounter:false}`; после успеха — `setFlag lock_east_open`, `setFlag z3_service_window_used`, `teleport {room:'z4_corridor', spawn:'from_window', groups:'active'}`. |
+| `ev_proto_end` | `z4_corridor` onEnter | `if !proto_end_seen`: `setFlag proto_end_seen`; `autosave` (если партия жива); `prototypeEnd`. При всех погибших — `ending_0` (до `prototypeEnd`). |
+
+> Если `note_02` не прочитана до `z3_parlor`, имя Анны впервые звучит в `note_03` — это допустимо (01 §6.7). Реплики мёртвых героев пропускаются; `$active` — лидер активной группы.
+
+### 2.7. Встречи и `encounter_cooldown`
+
+**`EncounterDef` (`encounters.json`) — плоский список (02 §9.2):**
+```ts
+interface EncounterDef {
+  id: string;
+  kind: 'scripted' | 'boss' | 'random';
+  rooms: string[];
+  noFlee: boolean;
+  tutorial?: boolean;
+  weight?: number;                 // для kind:'random'
+  enemies: Array<{ monsterId: string; count: number }>;
+}
+```
+Состав прототипа:
+- `enc_tutorial_shadow` (scripted, `z1_vestibule`, `noFlee:false`, `tutorial:true`, `wet_shadow ×1`);
+- `enc_butler` (boss, `z3_dining`, `noFlee:true`, `boss_butler ×1`);
+- случайные: `enc_z1_cloakroom` (100%, `wet_shadow×1`), `enc_z2_shadow` (50%, `wet_shadow×1`), `enc_z2_rats` (50%, `mold_rat×2`), `enc_z3_doll` (50%, `rag_doll×1`), `enc_z3_pair` (50%, `wet_shadow×1 + rag_doll×1`). Веса — 50/50 (или weight=1/1).
+
+**`RoomDef.encounter` (новое):**
+```ts
+encounter?: {
+  chancePercent: number;       // 0 | 5 | 8 | 10
+  minSteps?: number;           // по умолчанию 0; для совместимости с minSteps
+  when?: Condition[];          // условия допуска случайных встреч
+};
+```
+- `z1_cloakroom`: `{ chancePercent: 5, when: [{ flag: 'tutorial_shadow_done' }] }`;
+- `z2_kitchen`, `z2_pantry`: `{ chancePercent: 8 }`;
+- `z3_dining`: `{ chancePercent: 10, when: [{ flagNot: 'z3_chandelier_down' }] }`;
+- остальные — без `encounter` (0%).
+Если `when` не выполняется — встреча не проверяется и RNG не тратится.
+
+**`EncounterSystem` (02 §4.1):**
+- `encounter_cooldown` (в `counters`): шаг 1: если `cooldown > 0` → `cooldown -= 1`, броска нет; шаг 2: иначе, если `chancePercent === 0` или `when` ложно → RNG не тратится; шаг 3: бросок шанса комнаты `rng() < chancePercent/100`, при успехе — выбор случайной встречи по весам из `encounters` с `kind:'random'` и `rooms.includes(roomId)`; после любого боя (`victory`/`fled`/`groupWipe`) — `cooldown = 20`.
+- Переход комнаты (дверь/телепорт) и поворот на месте/диалог/меню шагом не считаются; `cooldown` не меняется.
+- Виртуальный шаг `longAction` с `interruptOnEncounter`: каждые ~800 мс реального времени выполняется тот же алгоритм (с уменьшением `cooldown` и броском); при срабатывании — `longAction` отменяется, прогресс теряется, начинается бой; после боя `longAction` не возобновляется. Во время паузы/диалога/QTE виртуальные шаги не идут.
+- Обязательные/сценарные бои идут независимо от `cooldown`/шанса; после них `cooldown = 20`.
+- `longAction` возвращает `'interrupted'` при встрече и `'cancelled'` при `Esc/X`; оба останавливают ветку события.
+
+### 2.8. `MovementSystem` и двери
+
+- **Шаг** — только успешный вход на новый тайл; поворот — не шаг. Время шага: `moveStepMs = clamp(round(200 − 5 × avgSpd живых активной группы), 120, 185)` (02 §2.3), вычисляется в начале шага; блокировка ввода во время шага.
+- **Двери и переходы** — только через взаимодействие (`Enter/Z`) с объектом двери/окна/лестницы на тайле перед героем (или текущем). Дверные клетки в карте непроходимы (объект `D`/дверь в стене); `planMove` больше не запускает `exit` при входе на клетку. `RoomDef.exits` остаются декларативным графом (для валидатора и `findInteract`): при взаимодействии с объектом-выходом, если `requires.flag` выполнено (или не задано) — выполняется переход; если не выполнено — ищется interactable-событие на том же объекте (сообщение/алгоритм), иначе «Заперто».
+- **Приоритет взаимодействия (02 §2.4):** (1) лежащие предметы на **текущем** тайле; (2) объект/дверь/предмет/interactable на тайле перед героем (`dir`); если на тайле перед героем несколько объектов — первый по данным карты. `pickupFloor`/подбор — через взаимодействие, не шагом.
+- **Спавн/переход:** `transitionTo` переносит активную группу в целевой `spawn`, добавляет комнату в `roomsVisited`, сбрасывает? — `encounter_cooldown` не меняется (переход не шаг); `steps` не считаются. При `teleport groups:'all'` — переносятся все живые группы (`spawn` / `otherSpawn`).
+- **Скрытые проходы:** тайл/объект `?` блокирован/невидим до флага (`untilFlag` или `exit.requires.flag`); до открытия взаимодействие даёт реплику-заглушку (например, «Стена как стена…»), после — переход.
+- **Завал `=`:** статичные непроходимые тайлы; объект `beam` на одном из них с interact-событием `ev_z2_beam` (досягаем из соседней клетки).
+- **Автосохранение при гибели** и `GroupWipe` выполняет `Session` после разрешения состояния (см. §2.3).
+
+### 2.9. Сохранение, загрузка, концовки
+
+- `SCHEMA_VERSION = 2`; `SaveSystem`: ключи `game.save.v2.slot1`, `slot2`, `slot3`, `game.save.v2.auto` (отдельные JSON-блобы `{ savedAt, label, state }`), плюс чтение legacy-хранилища `poslednyaya-freska:v1` для одноразовой миграции в v2-ключи. Экспорт/импорт JSON — та же структура.
+- `MIGRATIONS`: v1→v2 добавляет `storyBag: []`, `counters: { truth_count: 0, encounter_cooldown: 0 }`, `timers: []`, `repaint: {}`, `finalChoice: null`, конвертирует `floorItems` в `Record`, удаляет `stepsSinceEncounter`/`charges`, приводит `groups` к допустимым id/инвариантам; если id героев не найдены в текущем `content.heroes` — сохранение отклоняется с сообщением «Сохранение повреждено или создано другой версией» (старый срез несовместим).
+- При загрузке проверяются инварианты 02 §3.1; при нарушении — исправление/отклонение с понятной ошибкой; `activeGroupId` не может ссылаться на несуществующую группу.
+- Ручное сохранение — только через `SaveScene` из `ev_save_z1`/`ev_save_z3` (3 слота, подтверждение перезаписи, `QuotaExceededError` не ломает игру); из паузы прямой записи нет (пункт «Сохранить» отсутствует/недоступен с текстом 03 §3.3).
+- Автосохранение: после победы над `boss_butler`, после разрешения гибели героя/`GroupWipe` (если партия жива), перед `PrototypeEndScene`; не перезаписывает ручные слоты.
+- `EndingSystem`:
+  - `ending_0` — при `aliveCount === 0` (раньше матрицы концовок; заголовок «Работа не закончена», «Все погибли», текст и статистика по 03 §4.12);
+  - `ending_0` не выбирается по `truth_count`/`finalChoice`; в `endings.json` прототипа — `ending_0` (и только он; будущие `ending_*` — полная версия);
+  - `PrototypeEndScene` — отдельный экран, не концовка; `EndingResolver` его не выбирает.
+
+---
+
+## 3. Контент и карты
+
+### 3.1. Состав `public/content/*`
+
+- **`manifest.json`**: `schemaVersion: 2` (или `SCHEMA_VERSION = 2`), `mode: "prototype"`, `titleKey`, `startRoom: "z1_porch"`, `groups: [{id:"group_a", members:["gleb","lera","sonya"], spawn:"party_a"}, {id:"group_b", members:["timur","mark"], spawn:"party_b"}]`, `files` + `plan: "content/plan.json"`. `startSlots` — в `heroes.json` (`gleb.startSlots: ["medkit"]`).
+- **`heroes.json`**: 5 героев с параметрами 02 §1.2; `uniqueItem`, `startSlots`, `spriteRow` 0..4.
+- **`items.json`**: 13 позиций (см. таблицу §2.4): 5 уникальных, 3 запасных, 2 сюжетных (`key_parlor`, `kitchen_knife`), 2 обычных (`medkit`, `galoshes`) + `thermal_lamp`/`flash_camera`/`restorer_kit`/`lockpicks`/`dictaphone`; у каждого `category`, `icon`, `nameKey`, `descKey`, `battleEffect`/`passive`.
+- **`monsters.json`**: 4 врага (§2.5) с `pattern`, `ghost`, `kitWeak`, `prayImmune`, `boss`, `noFlee`.
+- **`encounters.json`**: 7 записей (§2.7), формат `EncounterDef` (плоский массив).
+- **`rooms.json`**: 10 комнат (§3.2), поля: `id`, `nameKey`, `zone` (`"Z1"|"Z2"|"Z3"|"Z4"`/отсутствует для stub), `map`, `onEnter`, `encounter` (новый формат), `savePoint?: boolean`, `exits: [{object,to,spawn,requires?:{flag}}]`, `interactables: [{object,event}]`.
+- **`events.json`**: события Z1–Z3 (см. §2.6 и `01` §7.1); все тексты — ключи `ru.json`.
+- **`notes.json`**: `note_01`, `note_02`, `note_03`, `fresco_01`, `fresco_02`; поля `kind`, `titleKey`, `bodyKey`, `revealedKey?`, `image?`, `revealedImage?`, `truth?: 0|1`. `truth: 1` у `fresco_01`, `note_02`, `fresco_02`; у `note_01`, `note_03` — 0/отсутствует.
+- **`endings.json`**: `ending_0` (`when: { survivors: 0 }`, `titleKey`, `bodyKeys`); `test-saves.json`: тест-сейв для `ending_0` (alive: []).
+- **`plan.json`**: прямоугольники/подписи/линки 9 комнат для `MapScene` (`z1_porch`, `z1_vestibule`, `z1_cloakroom`, `z2_corridor`, `z2_kitchen`, `z2_pantry`, `z3_parlor`, `z3_dining`, `z3_east_hall`), зона тумана «Восточное крыло» для `z4_corridor+`; связи комнат; без спойлеров о содержимом.
+- **`public/i18n/ru.json`**: пространства ключей — `game.*`, `menu.*`, `ui.*`, `touch.*`, `party.*`, `item.*`, `hero.*`, `monster.*`, `room.*`, `npc.*`, `note.<id>.*`/`fresco.<id>.*`, `ending.*`, `battle.*` (включая имена действий босса и реплики), `qte.*`, `key.*`, `save.*`, `hint.*` (`ui_tut_*`), `door.*`, `ev.<id>.*`/семантические ключи событий; все тексты из `01` §6 и микрокопия `03` §3–§5.
+
+### 3.2. Комнаты Z1–Z3 (+ stub `z4_corridor`)
+
+Карты — 30×14, координаты ниже соответствуют ASCII-схемам `01` §3–§5. `D`-клетки — двери (непроходимый объект в стене/проёме); `T` — мебель (коллизия); `#` — стена; `.` — пол; `o` — декор/необязательная точка осмотра; прочие символы — объекты.
+
+| Комната | onEnter | Ключевые объекты (координаты из `01`) | Выходы (`exits`) / переходы | Встречи | Сохранение |
+|---|---|---|---|---|---|
+| `z1_porch` | `ev_intro_porch` | `party_a` (14,12), `party_b` (15,12), декор `o`; дверь `front_door` (13–14,0) → событие `ev_enter_house` (`teleport all`) | нет авто-`exit`; вход в дом — событием | — | — |
+| `z1_vestibule` | `ev_intro_vestibule` | `plan_wall` (5,1) `P`; `fresco_01` (13,1) `F`; `save_z1` (24,2) `S`; `equipment_box` (6,8) `I`; `note_01` (21,8) `N`; `front_door` (4,13) — запечатана; спавны `entry` (4,12), `entry_b` (5,12), `from_cloakroom`, `from_corridor` | `door_cloak` (0,5–6) → `z1_cloakroom`; `door_corridor` (29,3–4) → `z2_corridor`, `requires.flag z1_corridor_open`, событие `ev_z1_corridor_door` | — | `save_z1` |
+| `z1_cloakroom` | `ev_cloakroom_first` | `wardrobe` (4,1) `W`; `mirror` (12,1) `M`; скамья `o` (15,9) | `door_e` (29,5–6) → `z1_vestibule` | 5% при `tutorial_shadow_done`: `enc_z1_cloakroom` | — |
+| `z2_corridor` | `ev_z2_corridor_first` | `beam` (`=` x18,y4–9, объект на непроходимой клетке); `note_02` (12,8); `hook_spare` (6,9) `I`; спавны `from_vestibule` (1,6), `from_kitchen` (7,9), `from_pantry` (23,4), `from_parlor` (28,6) | `door_w` (0,6) → `z1_vestibule`; `door_kitchen` (7–8,10) → `z2_kitchen`; `door_parlor` (29,6) → `z3_parlor`, `requires.flag lock_parlor_open` + `ev_z2_parlor_door`; `door_service` (23–24,3) → `z2_pantry`, `requires.flag z2_pantry_to_corridor_open` + `ev_z2_pantry_service_door` | — | — |
+| `z2_kitchen` | `ev_z2_kitchen_first` | печь `T` (4–6,2–3); стол `o` (14,5); `hatch_cellar` (18,10) `K`; `wall_kitchen` (29,11) `?`; спавны `from_corridor` (7,1), `from_pantry` (28,11) | `door_corridor` (7–8,0) → `z2_corridor`; `wall_kitchen` (29,11) → `z2_pantry`, `requires.flag z2_wall_found` + `ev_kitchen_wall` | 8%: `enc_z2_shadow` 50 / `enc_z2_rats` 50 | — |
+| `z2_pantry` | `ev_z2_pantry_first` | стеллажи `T` (3–6,2–3 и 17–20,2–3); `pantry_key` (12,5) `I`; спавны `from_kitchen` (7,12), `from_corridor` (23,1) | `door_corridor` (23–24,0) → `z2_corridor` (восток), `requires.flag z2_pantry_to_corridor_open` + `ev_pantry_exit`; `door_kitchen` (7–8,13) → `z2_kitchen`, `requires.flag z2_wall_found` | 8%: те же | — |
+| `z3_parlor` | `ev_z3_parlor_first` | `fresco_02` (5,1) `F`; `box_restorer_spare` (23,2) `I`; `note_03` (10,4) `N`; `save_z3` (21,9) `S`; спавны `from_corridor` (1,6), `from_dining` (28,6) | `door_w` (0,6) → `z2_corridor`; `door_dining` (29,6) → `z3_dining` (открыто; событие `ev_z3_to_dining` — алиас/просто exit) | — | `save_z3` |
+| `z3_dining` | `ev_z3_dining_enter` | стол `T` (5–20,2–5); `buffet_knife` (11,8) `I`; `chandelier_rope` (20,9) `R`; `boss_spawn` (19,10) `B` (точка выпадения `galoshes`, interactable `ev_galoshes_pickup`); спавны `from_parlor` (1,6), `from_easthall` (28,6) | `door_w` (0,6) → `z3_parlor`; `door_e` (29,6) → `z3_east_hall`, `requires.flag boss_butler_dead` + `ev_z3_to_easthall` | 10% пока `!z3_chandelier_down`: `enc_z3_doll` 50 / `enc_z3_pair` 50; после — 0% | нет (автосейв после босса) |
+| `z3_east_hall` | `ev_z3_easthall_first` | `service_window` (14,0) `W`; спавны `from_dining` (1,6), `from_z4` (28,6) | `door_w` (0,6) → `z3_dining` (после `boss_butler_dead`); `door_e` (29,6) → `z4_corridor`, `requires.flag lock_east_open` + `ev_lock_east`; окно — `ev_service_window` (телепорт в `z4_corridor`, spawn `from_window`) | — | — |
+| `z4_corridor` (stub) | `ev_proto_end` | только спавны `from_east_hall` (1,6), `from_window` (2,6); простая 30×14 комната-коридор | `door_w` (0,6) → `z3_east_hall`, `requires.flag lock_east_open` | — | — |
+
+Примечания:
+- Спавны задаются объектами `type:"spawn"` в карте; `rooms.json`/`events.json` ссылаются на их имена. Для `z1_vestibule` обязательны `entry`/`entry_b` (перенос обеих групп из `z1_porch`).
+- `z4_corridor` — не одна из 9 комнат контента, а минимальная комната-финал; в `rooms.json` присутствует, чтобы `teleport`/`exit`/`onEnter` работали штатно; зона в HUD не показывается.
+- Двухклеточные двери (`D` в двух соседних клетках) генератор превращает в два объекта с одним именем (оба ведут к одному `exit`/`event`), чтобы взаимодействие работало с любой соседней клетки.
+
+### 3.3. Формат карт `/ Tiled`
+
+- **Исходник** `content-src/maps/<roomId>.json`: `{ id, width: 30, height: 14, floor: "wood"|"plaster"|"tile", rows: string[14], objects: [{name,type,x,y,trigger?,untilFlag?,repeat?}] }`; `type` ∈ `spawn|exit|interact|step`; в `rows` допустимы символы легенды `01` §2.4 (`# . D = ? T S N F I K R B W P o M E`). Точные координаты объектов — из `01` §3–§5; генератор строит по `D`/`?`/`=`/`T` коллизии и объекты.
+- **Генератор** `tools/build-maps.mjs` (выделяется из `gen-assets.mjs` или заменяет его карточную часть): пишет `public/maps/<roomId>.tmj` в формате текущих `.tmj` (слои `ground`, `walls`, `objects`; тайлсет `mansion.png`, `firstgid:1`; объекты с `tileX/tileY`, `untilFlag`, `trigger`; `type` объекта) и `src/core/mapIds.ts` со списком id карт для `BootScene`.
+  - Проверки генератора: ровно 30×14; все спавны на проходимых клетках; каждый `exit`/`interact` имеет хотя бы одну соседнюю проходимую клетку-подход (объект может находиться в стене/на двери); объект `step` — на проходимой клетке; тайлы `=` и `T` — коллизия; `D` — дверной объект/коллизия (переход только взаимодействием).
+  - В `walls` для `D`/`?` используется тайл двери/стены с `collides:true`; в `objects` — объект перехода. `?` до флага может быть скрыт визуально (генератор/сцена рисуют стену, если `untilFlag` не установлен) и/или блокироваться объектом с `untilFlag`.
+- **`BootScene`** загружает карты по списку `MAP_IDS` (10 файлов), а не по жёсткому старому списку; `ContentLoader` читает `rooms.json` и `plan.json`.
+- Валидатор карт (см. §4): размер 30×14, слои/тайлсет, спавны/объекты, BFS-компоненты проходимости (см. §4.3).
+
+### 3.4. Документы, правда, флаги
+
+**Документы и `truth_count`:**
+
+| id | kind | image | truth | Флаги при первом чтении |
+|---|---|---|---:|---|
+| `note_01` | note | `art/notes/note_01.png` | 0 | `read_note_01`; `notesFound += note_01` |
+| `fresco_01` | fresco | `art/frescoes/fresco_01.png` | +1 | `read_fresco_01`, `record_fresco_01`, `notesFound += fresco_01`, `truth_count +1` |
+| `note_02` | note | `art/notes/note_02.png` | +1 | `read_note_02`, `record_note_02`, `notesFound += note_02`, `truth_count +1` |
+| `note_03` | note | `art/notes/note_03.png` | 0 | `read_note_03`; `notesFound += note_03` |
+| `fresco_02` | fresco | `art/frescoes/fresco_02.png`, `fresco_02_revealed.png` | +1 (только при вспышке) | `read_fresco_02`, `record_fresco_02`, `notesFound += fresco_02`, `truth_count +1`; без `flash_camera` — запись не добавляется |
+
+Максимум прототипа — 3; порог полной игры `truth_count >= 5` не достигается. `record_<id>` ставится один раз (повторное чтение из журнала не меняет счётчик/флаги).
+
+**Основные флаги прототипа (канон `01` §7.1 + служебные):** `front_door_sealed`, `intro_porch_seen` (служебный), `intro_vestibule_seen`, `map_opened`, `read_*`/`record_*` (§3.4), `box_medkit_taken`, `box_spare_taken`, `tutorial_shadow_done`, `z1_corridor_open`, `cloakroom_seen`, `cloakroom_mirror_seen`, `z2_corridor_seen`, `z2_plaster_trap_done`, `z2_beam_seen` (при необходимости), `lockpicks_spare_taken`, `lock_parlor_open`, `z2_pantry_to_corridor_open`, `z2_kitchen_seen`, `z2_wall_found`, `z2_pantry_seen`, `key_parlor_taken`, `z3_parlor_seen`, `restorer_kit_spare_taken`, `z3_dining_seen`, `kitchen_knife_taken`, `z3_chandelier_cut`, `z3_chandelier_down`, `boss_butler_intro_seen` (служебный), `boss_butler_dead`, `galoshes_taken`, `z3_easthall_seen`, `lock_east_open`, `z3_service_window_used`, `proto_end_seen` (служебный), `hero_<id>_dead` (ставится `killHero`).
+
+**Флаги смерти героев:** `hero_gleb_dead`, `hero_lera_dead`, `hero_timur_dead`, `hero_sonya_dead`, `hero_mark_dead` — выставляются `PartySystem.killHero`; условия `heroDead`/`flag` читают их эквивалентно.
+
+### 3.5. Тексты и ассеты
+
+- Все сцены, записки, фрески, реплики, названия комнат/героев/предметов/монстров, подсказки, боевой лог, ошибки — в `public/i18n/ru.json`. Сцена/контент не содержат русских строк в коде.
+- Ассеты: `art/sprites/heroes.png` (5 героев × 4 направления), `art/portraits.png` (5 героев, 3 выражения — обычный/испуг/раненый; в прототипе допустим 1 базовый + рамка), `art/icons.png` (13+ иконок 16×16), `art/sprites/{wet_shadow,mold_rat,rag_doll,boss_butler}.png` (boss_butler 80×80 или 64×64 с масштабом), `art/notes/note_01..03.png` (160×200), `art/frescoes/fresco_01.png`, `fresco_02.png`, `fresco_02_revealed.png` (320×180), `tilesets/mansion.png` (тайлсет усадьбы: дерево/штукатурка/кафель, без бирюзовых полов), аудио `amb_z1`, `amb_z2`, `amb_z3`, `sfx_camera`, `sfx_ui_move`, `sfx_ui_confirm`, `sfx_ui_deny`, `sfx_hit`, `sfx_heal`, `sfx_truth`, `sfx_death`, `ui`, `battle`, `explore` (имена файлов — на усмотрение реализации, но единый список в `PrototypeSpec.ASSETS` для валидатора и `BootScene`).
+- Шрифты по 03 §2.2: Pixelify Sans, Press Start 2P, PT Serif (self-hosted; текущий `@fontsource/pt-sans` заменяется/дополняется); тема `src/ui/theme.ts` приводится к палитре 03 §2.3.
+- Звук: `AudioBus` расширяется ключами из `01`/`03`; критические звуковые подсказки дублируются визуально; есть громкость/отключение (минимум — существующий mute + новые ключи).
+
+---
+
+## 4. `ContentValidate` v2
+
+### 4.1. CLI и режим `prototype`
+
+- `ValidateOptions`: `{ fileExists(path): boolean; mode?: 'prototype' | 'full' }`; по умолчанию `mode` берётся из `content.manifest.mode` (`"prototype"`), CLI поддерживает `--mode prototype|full` (и короткий `--prototype`).
+- `tools/validate-content.ts`: читает `public/`, вызывает `validateContent(content, { fileExists, mode })`, печатает ошибки и итог `content ok: N rooms, M events, K endings (mode prototype)`. Ненулевой exit при ошибках.
+- `package.json`: `"validate-content": "tsx tools/validate-content.ts --mode prototype"` (или скрипт читает manifest); добавить `"build:maps": "node tools/build-maps.mjs"`, `"validate-content:full"` — заготовка.
+- `BootScene` вызывает `validateContent(content, { fileExists: () => true, mode: content.manifest.mode })` (в браузере файлы уже загружены; для ассетов — проверка по manifest/списку).
+- `PrototypeSpec.ts` — единый канонический список: герои, комнаты (9 + `z4_corridor`), предметы, монстры, встречи, обязательные события, goal-флаги, документы с `truth`, точки сохранения. В `mode: 'prototype'` валидатор требует наличие всех канонических id и отсутствие старых id среза (`lev`, `lighter`, `soot`, `hall`, `fresco_truth_seen`, `ending_five` и т. п.).
+
+### 4.2. Статические проверки (расширение существующих)
+
+1. **Идентификаторы/ссылки:** уникальность id всех сущностей; ссылки групп/героев/предметов/монстров/встреч/записок/событий/комнат/спавнов/выходов/интерактивных объектов; все события использованы; все `qte.id` имеют тексты `qte.<id>`; все `speaker` разрешаются (герой/narrator/$active/npc/monster); все `onEnter` существуют; `EndingSystem` тест-сейвы.
+2. **Схемы:** Zod-валидация всех JSON (включая новые поля); `manifest.mode`; `SCHEMA_VERSION`.
+3. **Карты:** для каждой комнаты — файл существует, 30×14, тайлы 16, слои `ground/walls/objects`, тайлсет; спавны на проходимых клетках; объекты `exit`/`interact` имеют подход; `step` на проходимой клетке; `rooms.json` ссылается на существующие объекты; `exits` не ведут в никуда; спавны существуют. **Не** требовать «exit не в стене» — двери в стенах допустимы; проверять достижимость подхода.
+4. **Тексты:** все ключи `nameKey/descKey/titleKey/bodyKey/revealedKey/ending.*/say.text/qte.*/battle.*/hint.*` есть в `ru.json`; запрещённые слова (`sweet home`, `sweethome`, `mamiya`, `kazuo`, `ichirou`, `tagashi`, `capcom`, а также «оригинал» в UI-текстах по 03 §1.3) отсутствуют.
+5. **Ассеты:** все `note.image`, `note.revealedImage`, фрески, спрайты монстров, карты, шрифты/аудио из `PrototypeSpec.ASSETS` существуют (`fileExists`).
+6. **Контент-правила:** `notes.json` — ровно 3 документа с `truth: 1` (`fresco_01`, `note_02`, `fresco_02`), 2 без (`note_01`, `note_03`); для truth-документов в событиях есть `record_<id>` и `incCounter truth_count` (и нет для `note_01`/`note_03`); `boss_butler` encounter `noFlee: true`, `tutorial` у `enc_tutorial_shadow`; `qte_plaster` (1500 мс) в событиях `z2_corridor`; `qte_chandelier` (1200 мс); `z2_corridor` имеет `qte_plaster`; `ev_service_window` содержит `longAction` с `fastDurationMs` и не требует героя; `ev_chandelier_rope` содержит приоритетные ветки 600/900/900/4000 мс; сохранения — `z1_vestibule`/`z3_parlor` и события `ev_save_z1`/`ev_save_z3`; `z3_dining` восточный выход требует `boss_butler_dead`; `lock_east` требует `lock_east_open`; `ev_proto_end` в `z4_corridor`.
+7. **Встречи:** все `monsterId` существуют; таблицы/веса корректны; комнаты с `chancePercent>0` имеют хотя бы одну random-встречу с этой комнатой; комнаты с 0% — не имеют `encounter` или имеют `chancePercent:0`; условия `when` ссылаются на существующие флаги/условия.
+8. **Инварианты групп/героев:** 5 героев, стартовые группы 3+2, каждый герой в одной группе, уникальные предметы не совпадают, `startSlots` — валидные `normal`-предметы (или допустимые), `uniqueItem` у героя — `category:'unique'`.
+9. **Ассеты/тексты UI-подсказок:** все `ui_tut_*` из 03 §5 имеют ключи в `ru.json` и определены в `tutorial.ts` (проверка через `PrototypeSpec.HINT_IDS`).
+
+### 4.3. BFS-валидатор проходимости для 31 непустого подмножества живых героев (режим `prototype`)
+
+**Цель:** для каждого `S ∈ 2^{gleb,lera,timur,sonya,mark} \ {∅}` (31 вариант) доказать, что прототип проходим от старта до экрана конца прототипа без условий, требующих конкретного героя/размера группы.
+
+**Двухуровневая модель:**
+
+1. **Тайловый BFS по комнатам (компоненты проходимости).**
+   - Для каждой карты строится сетка проходимости по `runtime.blocked` (стены, мебель, `=`, дверные клетки `D`, объекты с `untilFlag`, которые считаются непроходимыми при закрытом флаге; скрытые проходы — объекты/стены).
+   - BFS разбивает проходимые клетки на компоненты связности (4-соседство). Компоненты статичны относительно флагов (двери/переходы открываются взаимодействием с соседней клетки, а не ходьбой по двери).
+   - Для каждого объекта карты вычисляются **approach-компоненты**: для `exit`/`interact`/`step` — компоненты соседних проходимых клеток (для объектов на проходимой клетке — её компонента). Для спавна — компонента клетки спавна.
+   - Проверка: у каждого обязательного объекта/выхода есть approach-компонента; у спавнов — компонента; завал `=` реально разделяет коридор на западную и восточную компоненты `z2_corridor` (и восточная достижима только через `z2_kitchen → z2_pantry → service door`).
+2. **BFS/фикспойнт достижимости по компонентам и фактам для каждого `S`.**
+   - Начальные факты: живые герои = `S`; `flags` включает `hero_<h>_dead` для `h ∉ S`;held-предметы = `uniqueItem` живых героев `S` + их стартовые слоты (`medkit` у Глеба, если `gleb ∈ S`); `storyBag = ∅`; `notes = ∅`; активные компоненты = компоненты спавнов `party_a`/`party_b` в `z1_porch`.
+   - **Правила вывода (фикспойнт до изменения):**
+     - **Переходы-двери:** если approach-компонента объекта `exit` в комнате `R` достижима и `requires.flag` выполнено (или отсутствует) → компонента спавна `spawn` в целевой комнате достижима.
+     - **Телепорты событий:** если ветка события выполнима и содержит `teleport` → добавляются компоненты спавна(ов) целевой комнаты (`active`/`all`).
+     - **События/интерактивные объекты:** если approach-компонента объекта достижима и условия ветки выполнены (с учётом `if`/`elseIf`/`else` и вложенных `if`-действий) → применяются гранты: `setFlag`/`clearFlag` (монотонно, `clearFlag` для ключей/расходников не влияет на достижимость), `incCounter`, `addNote`, `giveItem` (`bag` → item в `storyBag`/held; `slot` → учитывается при `groupHasFreeSlot`; `floor` — опционально), `runEvent` (рекурсивно добавляет правила), `startBattle` (считается победой для любого непустого `S`: сценарии/босс проходимы по 02 §6; поражение не моделируется, так как проверяется существование прохождения), `longAction` (считается успешным; отмена/прерывание — не обязательный путь).
+     - **`onEnter`/`onBecomeActive`:** если достижима любая компонента комнаты (или её спавн), enter-событие комнаты может выполниться; повторный вызов при переключении групп моделируется тем же правилом (флаги защищают от повторов).
+     - **Подбор предметов:** поднятые `unique`/`spare`/`story` → `storyBag`; `normal` — не обязательны для критического пути; мёртвые герои из `S` считаются мёртвыми с самого начала, их уникальные предметы **не** доступны автоматически (иначе запасные предметы были бы не нужны); доступны только предметы из событий/контейнеров (запасные, ключ, нож).
+   - **Семантика условий:** `flag`/`flagNot` по текущему множеству фактов; `hasItem`:
+     - `bag` → `storyBag`;
+     - `group` → `storyBag` или предметы любого живого героя `S` (игрок может сделать его группу активной; для проверки существования этого достаточно) — без `floorItems`;
+     - `any` → `storyBag` или предметы любого живого героя `S`;
+     `heroAlive`/`heroDead` — по `S`; `groupHasFreeSlot` — истинно, если у любого живого героя `S` меньше 2 обычных предметов (медикаменты можно расходовать; при необходимости учитывать `medkit` как расходник) — для критического пути несущественно; `anyOf`/`allOf`/`not` — рекурсивно.
+   - **Условия ветвлений:** для `if/elseIf/else` каждая ветка компилируется в правило с условиями ветки (плюс отрицания предыдущих веток); вложенные `if` внутри `then` — дополнительные правила, применяемые в том же порядке; `say`/`fx`/`openNote`/`openFresco` грантов не дают, но `read_*`/`record_*` ставятся явными действиями.
+   - **Цель для каждого `S`:** достижимы (в фактах) все обязательные milestone-флаги/комнаты: `front_door_sealed`, `intro_vestibule_seen`, `z1_corridor_open`, `read_note_01`, `tutorial_shadow_done`, `z2_plaster_trap_done`, `z2_wall_found`, `z2_pantry_to_corridor_open`, `lock_parlor_open`, `boss_butler_dead`, `lock_east_open`, `z3_service_window_used` или `z4_corridor` достижима, `proto_end_seen` / действие `prototypeEnd`; все 9 комнат достижимы (включая необязательную `z1_cloakroom`); `z4_corridor` достижим. Проверяется, что для каждого `S` находится хотя бы один путь с этими фактами.
+   - **Запреты на критическом пути:** в `PrototypeSpec`/валидаторе отдельно проверяется, что ни одно обязательное для milestone событие/условие не использует `heroAlive` конкретного героя, `groupHasFreeSlot` как обязательное, `aliveCount >= 2`, `groupSize >= 2`, `anyOf` с героем и т. п.; 31-подмножественный прогон является исчерпывающей проверкой этого требования.
+   - **Спецпроверки по гибели владельцев:**
+     - `gleb ∉ S` ⇒ достижим `thermal_lamp_spare` (ящик `z1_vestibule`) и `z2_wall_found` достижим без тепловизора (через `longAction` 5000 мс);
+     - `sonya ∉ S` ⇒ достижим `lockpicks_spare` (`z2_corridor`, крючок) или `key_parlor` (кладовая) → `lock_parlor_open`;
+     - `timur ∉ S` ⇒ достижим `restorer_kit_spare` (`z3_parlor`, ящик под лесами) и `boss_butler_dead` достижим (в том числе без набора — обычными атаками);
+     - `lera ∉ S` ⇒ `fresco_02` не требуется для milestone (достижимость не зависит от `read_fresco_02`).
+   - **Реализация:** модуль `src/systems/PrototypeValidator.ts` (или секция `ContentValidate.ts`), вызываемый из `validateContent` при `mode === 'prototype'`; фикспойнт по правилам до стабилизации (лимит итераций ≥ 200); на каждое подмножество — понятная ошибка вида `prototype BFS: subset [gleb,mark] cannot reach boss_butler_dead` с перечнем недостающих фактов. Валидатор обязан быть быстрым (< ~1 с) и детерминированным.
+
+### 4.4. Дополнительные проверки валидатора
+
+- `qte_plaster`: `keys` включает `Space`/`Enter`, `windowMs: 1500`; `qte_chandelier`: `windowMs: 1200`; урон при провале — `6`/`10` по `leader` без DEF (проверка контента по действиям `onFail`).
+- `boss_butler` встреча: `noFlee: true`, `enemies` = `boss_butler ×1`; у монстра `boss:true`, `kitWeak:true`, `prayImmune:true`, `pattern:'butler'`.
+- `ev_service_window`: `longAction` с `fastDurationMs: 1200`/`durationMs: 4000`, `interruptOnEncounter: false`; не требует второй группы в условиях.
+- Все `hero_<id>_dead` условия ссылаются на существующих героев; `hero_<id>_dead` флаги выставляются `PartySystem` (тест).
+- Старые id/флаги/герои/предметы/монстры в `mode: 'prototype'` запрещены (защита от остатков среза).
+- `z1_porch` старт: обе группы в `z1_porch`; `z1_vestibule` имеет `entry`/`entry_b`; `z1_porch` допускает перенос всех групп (событие с `teleport groups:'all'`).
+- Карты: `z2_corridor` западная и восточная части не соединены внутри комнаты (BFS-компоненты), восточная часть достижима через `z2_kitchen → z2_pantry → service door`; все двери имеют подход; `z4_corridor` — 30×14.
+
+### 4.5. Тесты валидатора
+
+- `tests/content/validate.test.ts`: валидный контент → 0 ошибок; 31 подмножество → все проходят; мутация «убрать запасной тепловизор/крючок/набор/ключ» → валидатор ловит соответствующее подмножество; мутация «условие heroAlive на критическом пути» → ошибка; мутация «qte_plaster 1000 мс» / «boss noFlee false» → ошибка; `mode:'full'` не включается в прототипе.
+- `tests/content/maps.test.ts`: генератор карт детерминирован; размеры/спавны/подходы; компоненты `z2_corridor`.
+- `tests/content/playthrough.test.ts`: сценарный проход (см. §7, волна G) — все флаги, `truth_count = 3`, `boss_butler_dead`, `lock_east_open`, `PrototypeEnd`, `ending_0` при всех погибших.
+
+---
+
+## 5. UI и сцены (необходимое для прототипа)
+
+### 5.1. Режимы, сцены и приоритет ввода
+
+**`Session.mode`:** `explore | dialog | doc | qte | longAction | battle | menu | inventory | groups | journal | map | save | pause | settings | prototypeEnd | ending`.
+**Сцены:** `Boot`, `Warning`, `Title`, `Explore`, `UI` (HUD/диалог/тосты/`longAction`), `Document`, `QTE`, `Battle`, `Map`, `Journal`, `Group`, `Inventory`, `Save`, `Pause`, `Settings`, `PrototypeEnd`, `Ending`. `flow.ts` (`PLAY`-список) и `main.ts` обновляются; переходы между сценами — по `Session.mode` и событиям `EventBus`.
+
+**Приоритет ввода (03 §3.3):** системное затемнение/переход → QTE (только `Space`/`Enter`; любая другая клавиша — провал; на тач — «Нажать!») → модальный экран → диалог/сцена (`Enter/Z`; `Esc/X` в обязательных сценах не пропускает; `ev_cloakroom_first` — `autoMs`/«Далее») → `longAction` (`Esc/X` отменяет; движение и `Enter/I/J/G/M/Tab` заблокированы) → исследование (`Enter/Z` — взаимодействие, `Tab` — переключение связки только при `intro_vestibule_seen` и двух живых группах, `G` — группы, `I` — инвентарь, `J` — журнал, `M` — карта после `map_opened`, `Esc/X` — пауза; стрелки/WASD — шаг/поворот).
+`InputAdapter`: Confirm = `Enter`/`Z` (сохранить `E` как алиас для совместимости/тача), Cancel = `Esc`/`X`, QTE = только `Space`/`Enter` (Z — провал), `Tab`, `G`, `I`, `J`, `M`. `touchControls`: подписи «Действие», «Связка», «Инвентарь», «Журнал», «Карта», «Пауза/Назад», «Нажать!»; большие зоны ≥44 CSS px.
+
+### 5.2. `ExploreScene` и HUD
+
+- Карта 30×14 = 480×224 (смещение 0,0), HUD-полоса `y=224..269` (46 px). Камера не скроллится. Переход комнаты — затемнение 250 мс + проявление 250 мс; во время перехода ввод заблокирован, встреча не бросается.
+- `ExploreScene`: рисует тайлы `ground/walls`, объекты, спрайты героев (активная группа — полный цвет, неактивная в той же комнате — отдельный маркер/полупрозрачность), лежащие предметы, маркеры интерактивных объектов/цели, декали/эффекты (вспышка `fx flash`, затемнение, при необходимости `hero_<id>_corpse.png`). Не применяет правила.
+- `UIScene` HUD исследования (03 §3.1): верхняя строка «Связка A/B · активна» и `Z{1|2|3} · {комната}`; карточка связки (до 3 живых героев: мини-портрет, имя, HP-полоса, число HP); чип `Tab · B/A` только при двух живых группах и `intro_vestibule_seen`; нижняя полоса с контекстным действием и чипами `I Инвентарь`, `J Журнал`; тост-уведомления (включая «Правда +1 · запись в журнале» после закрытия документа); индикатор «Сохранение…».
+- `longAction` UI: в нижней полосе — заголовок действия, полоса прогресса, оставшееся время (`2,4 с`), «Esc/X — отменить», предупреждение «[!] Может прервать бой» при `interruptOnEncounter`. `Session` ведёт таймер по реальному времени, каждые ~800 мс делает виртуальный шаг встречи; по завершении/отмене/прерывании возвращает результат в `EventRunner`. При отмене ресурсы не тратятся; прерывание встречей отменяет прогресс и запускает бой.
+- Диалог/сцена (03 §4.2): нижняя зона `y=224..269`, портрет 48×48 (если есть), имя спикера, текст; реплики мёртвых героев пропускаются; `ev_cloakroom_first` закрывается по `autoMs`/«Далее». `say` с длинным текстом разбивается на страницы; `narrator` — без имени/портрета.
+- `DocumentScene`: обновляется под 03 §4.3: записка 160×200 (`art/notes/note_XX.png`), фреска 320×180 (`fresco_01.png`, `fresco_02_revealed.png` для раскрытой), PT Serif, прокрутка длинного текста, правая колонка (заголовок, тип, статус «Добавлено в журнал», бейдж «Правда +1» при первом чтении, подпись, «Закрыть»); `openFresco` с `revealed:false` не открывает документ для `fresco_02` (событие показывает только ремарку/визуал). Повторное чтение из журнала — без бейджа/тоста. Подложка 72%, HUD скрыт.
+- `fx`: `Session`/`ExploreScene` обрабатывают `flash` (белый кадр 2–3 кадра, учитывать настройку «Уменьшить вспышки») и `fade` (затемнение) без изменения правил.
+
+### 5.3. `MapScene` (план усадьбы)
+
+- Открывается `M` после `map_opened`; до флага — отказ «Сначала найдите план усадьбы на стене» (03 §3.3, §4.5).
+- Данные — `content/plan.json`: 9 комнат Z1–Z3 с контурами/названиями, связи, зона тумана «Восточное крыло» / `?` для Z4+ (без деталей). Не посещённые комнаты — серый контур/«?» (кроме `z4_corridor` — всегда туман), посещённые — название/контур; текущая комната активной связки — рамка; маркеры активной (A/B/точка) и второй живой связки (другая форма/буква) в посещённых комнатах. Без предметов/врагов/быстрого перемещения.
+- `ev_plan_wall`: реплика/подсказка → `setFlag map_opened` → `openMap` (первое открытие сразу, без повторного `M`); закрытие `M`/`Esc/X`; позже `M` открывает снова.
+
+### 5.4. `JournalScene`
+
+- `J` в исследовании (не в бою/QTE/диалоге/`longAction`/документе); вкладки «Записки (n)», «Фрески (n)», «Кассеты (n)» (в прототипе неактивная заглушка «Кассеты появятся в полной версии»). Список найденных (канонический порядок), превью, кнопка «Открыть» → `DocumentScene` в режиме повторного чтения; «Правда: X / 3» и «в полной игре — X / 11»; пустые состояния из 03 §4.4. В журнале нет карты/целей/подсказок прохождения.
+- `notesFound` содержит id найденных записей/фресок; `truth_count` берётся из `counters`.
+
+### 5.5. `GroupScene`, `InventoryScene`, `SaveScene`, `PauseScene`, `SettingsScene`
+
+- **`GroupScene` (`G`):** открывается при `intro_vestibule_seen`; иначе подсказка «Сначала осмотритесь в вестибюле» и экран не открывается. Две карточки «Связка A»/«Связка B» (портреты 24×24, имена, HP, уникальный предмет, комната/позиция, бейдж «активна»); одна карточка при одной группе; блок «Потери» (серые портреты с трещиной); операции «Сделать активной», «Передать героя», «Разделить» (только одна группа и ≥2 живых), «Слить группы» (одна комната, сумма ≤3), «Закрыть»; тексты отказов 03 §3.3/§3.9; `Tab` внутри экрана не используется. Операции не тратят шаг/не меняют `encounter_cooldown`.
+- **`InventoryScene` (`I`):** вкладки «Герои» (карточки живых героев активной группы: портрет, HP, уникальный предмет, 2 слота; детали предмета; «Применить» только для `medkit` при hp < maxHp) и «Сюжетный мешок» (сетка иконок, детали, пометка «в бою доступен только действующему герою», пустое состояние). `medkit`: +15 HP, расход слота, запрет при полном HP; «Нет свободного слота…». Заменяет старую панель инвентаря в `UIScene`.
+- **`SaveScene`:** открывается только `ev_save_z1`/`ev_save_z3` (`openSave`); заголовок «Сохранение», 3 слота (дата/время, время игры, активная связка), «Сохранить»/«Перезаписать?», «Закрыть»/`Esc/X`; «Сохранено» 1,5 с; при ошибке `localStorage` — сообщение 03 §3.3, игра продолжается. Загрузка — с титульного экрана/экранов концовок (см. §5.8).
+- **`PauseScene` (`Esc/X`):** «Продолжить», «Инвентарь» (если доступен), «Журнал», «Карта» (если `map_opened`), «Настройки», «Управление», «Выйти в меню» (подтверждение, предупреждение о несохранённом прогрессе); без прямой записи сохранения. В бою — только «Продолжить»/«Настройки»/«Управление»/«Выйти в меню».
+- **`SettingsScene`:** настройки 03 §8.1 (громкость, скорость текста, обучающие подсказки, увеличенное окно QTE +50% (2250/1800), уменьшить вспышки/анимации, тряска, контрастный фокус, предупреждение при запуске; язык — заглушка «русский»), хранятся отдельно от сейвов; «Сбросить настройки» не трогает сейвы/UI-флаги обучения.
+- **`tutorial.ts`:** UI-флаги `ui_tut_*` в `localStorage` вне `GameState`, сбрасываются новой игрой и кнопкой «Показать подсказки снова»; каталог подсказок 03 §5 (id, триггер/предикат по состоянию, текст-ключ, условие скрытия, одноразовость). Подсказки необязательны и не блокируют, не показываются в QTE/диалоге/бое/модалках (кроме разрешённых строк лога боя), адаптируются к составу (живые герои, `storyBag`, вторая связка). При отключённых подсказках остаются подсказки клавиш QTE и критические тексты событий.
+
+### 5.6. `QTEScene`
+
+- Оверлей поверх `ExploreScene`; на время QTE исследование/встречи/`longAction` стоят; HUD затемнён на 60%, ввод HUD заблокирован; модалки/пауза недоступны.
+- Окно: `qte_plaster` — 1500 мс, `qte_chandelier` — 1200 мс (с настройкой +50% — 2250/1800); клавиши `Space`/`Enter`; на тач — большая кнопка «Нажать!»; одна попытка; **свежее нажатие** (игнорировать удержание/автоповтор; нажатие, начатое до появления оверлея, не засчитывается); любая другая клавиша (включая `Z`, `Esc`, `X`, стрелки) — немедленный провал; клик/тап вне кнопки игнорируется (таймер идёт).
+- Таймер по реальному времени (`performance.now()`), не по FPS/тикам сцены; визуал: панель, заголовок (`qte_plaster` — «Успеть отойти!», `qte_chandelier` — «Отскочить!»), полоса с маркером/зелёной зоной, таймер `1,5 с`, подсказка клавиш, баннер «УСПЕХ»/«ПРОВАЛ» 250 мс.
+- Результат `success`/`fail` возвращается в `EventRunner`; урон применяется `onFail`-действиями события (`damage leader 6/10` без DEF), анимация гибели и `GroupWipe` — по общим правилам; QTE само урон не наносит. Флаги `z2_plaster_trap_done`/`z3_chandelier_down` уже стоят до показа/обработки `GroupWipe`; повторное QTE после `GroupWipe` не запускается.
+
+### 5.7. `BattleScene` (480×270)
+
+- Компоновка 03 §4.10: фон комнаты/зоны затемнён; враги 64×64 (босс 80×80); до трёх карточек героев с портретами/HP; верхняя строка порядка хода по SPD (герои раньше врагов при равенстве); плашка цели (имя, HP, статусы `seams_open`/`lockDown`/`dazed`/`stunned`); лог (2 строки, русские имена действий); панель команд «Атака», «Предмет», «Молитва», «Бегство».
+- «Бегство» скрывается полностью при `noFlee`/боссе. «Предмет»: список только доступных действующему герою (`uniqueItem`, его `slots`, `storyBag`); пассивные предметы серые с подписью «пассивный»; активные — `flash_camera`, `lockpicks`/`lockpicks_spare`, `dictaphone`, `medkit`; выбор цели/союзника; `medkit` только при hp < maxHp; отмена — без траты действия.
+- Боевой лог: русские строки 03 §4.10 (действия босса «Серебряный поднос», «Пыль в глаза», «Замах подносом», «Скрип швов», реплики босса по триггерам, «Молитва не действует», «Швы раскрыты: DEF 1», «Толстая шкура…»). Подсказки боя (`ui_tut_battle_basic`, `ui_tut_battle_after_first`, `ui_tut_flee`, `ui_tut_boss_intro`, `ui_tut_boss_no_kit`, `ui_tut_boss_seams`) — строки в логе/плашке по 03 §5, не блокируют.
+- Победа: обычный бой — «Победа» 600 мс → возврат в `Explore` на тот же тайл, `cooldown = 20`; босс — короткая плашка/без неё → `ev_boss_butler_victory` в исследовании (сцена, флаг, галоши, автосейв); никаких наград в случайных боях. Поражение/`GroupWipe` — 03 §4.12: анимация гибели 5–6 кадров (90 мс/кадр), серый портрет/трещина, сообщение «{Имя} погиб», переключение связки или `ending_0`.
+- Ввод: `Enter/Z` — подтвердить/выбрать, стрелки/WASD — перемещение, `Esc/X` — назад/пауза, клик/тап — прямое действие; после подтверждения ввод блокируется до конца анимации/лога (≤600 мс).
+
+### 5.8. `PrototypeEndScene` и `EndingScene`
+
+- **`PrototypeEndScene`** (новый, `prototypeEnd`): заголовок «Конец прототипа»; текст 01 §6.9; статистика: время `мм:сс` (≥60 мин — `ч:мм:сс`), «Правда: X / 3» + «в полной игре — X / 11», найденные записи `n / 5` и список названий, выжившие (канонический порядок Глеб, Лера, Тимур, Соня, Марк), погибшие (или «Никто»), босс «Дворецкий из пакли — побеждён» (если `boss_butler_dead`). Кнопки: «В меню» (→ `TitleScene`, автосейв не удаляется), «Загрузить сохранение» (список `auto` + слоты 1–3, подтверждение загрузки, «Назад»). В основном состоянии `Esc/X` игнорируется. Показывается только если жива хотя бы одна группа; при `alive = 0` — `ending_0`.
+- **`EndingScene` (`ending_0`):** «Работа не закончена» / «Все погибли» / «Дом не отпустил никого. Фреска осталась незаконченной»; статистика (время, «Правда: X / 3» + подпись, выжившие «Никто», погибшие — все пятеро, босс побеждён/не побеждён); кнопки «В меню», «Загрузить сохранение». `EndingResolver` возвращает `ending_0` при `alive = 0` до матрицы концовок; `truth_count`/`finalChoice` на выбор `ending_0` не влияют.
+- **`TitleScene`/`WarningScene`:** предупреждение 18+ при каждом запуске страницы (один раз за сессию) с кнопками «Продолжить» / «Настройки доступности»; титул 03 §4.1: «Новая игра», «Продолжить» (только при наличии `game.save.v2.auto`), «Загрузить», «Настройки», «Управление»; карточки слотов/автосейва с датой/временем/временем игры/составом; «Загрузить»/«Удалить»; экспорт/импорт JSON (`lastfresco-save-*`), подтверждение новой игры при наличии сейвов (ручные слоты не удаляются, UI-флаги обучения сбрасываются). Если сохранений нет — «Продолжить»/«Загрузить» скрыты.
+- **`DebugPanel`:** обновить под новый контент (warp по комнатам из `content.rooms`, тест-сейвы `ending_0`, debug-бой `wet_shadow`, переключение `god`/`noenc`); `?seed`, `?touch=1`, `?debug=1` сохраняются.
+
+### 5.9. Звук и доступность
+
+- `AudioBus`/`settings.ts`: раздельные громкости (общая/музыка/звуки/эмбиент) или минимально — общая + mute; ключи `amb_z1/z2/z3`, `sfx_*`; вспышки учитывают «Уменьшить вспышки»; анимации — «Уменьшить анимации»; QTE +50%; контрастный фокус; портретная заглушка на тач (не перекрывает QTE); звуковые подсказки QTE дублируются визуально. Настройки по умолчанию баланс не меняют.
+
+---
+
+## 6. Команды сборки, линтинга, тестов и валидации
+
+Окружение: Windows PowerShell 5.1; использовать `npm.cmd` (не `npm`), `npx.cmd`, `curl.exe` при необходимости. Node >= 22.
+
+```powershell
+# установка
+npm.cmd install
+
+# генерация карт и ассетов (после изменения content-src/ или генератора)
+npm.cmd run build:maps          # node tools/build-maps.mjs → public/maps/*.tmj + src/core/mapIds.ts
+npm.cmd run gen:assets          # node tools/gen-assets.mjs → тайлсет, спрайты, портреты, иконки, фрески, записки, аудио
+
+# разработка / сборка
+npm.cmd run dev                 # Vite, http://localhost:5173, --host 0.0.0.0
+npm.cmd run build               # tsc --noEmit && vite build (typecheck + dist)
+npm.cmd run preview
+
+# проверки
+npm.cmd run lint                # eslint .
+npm.cmd test                    # vitest run
+npm.cmd run validate-content    # tsx tools/validate-content.ts --mode prototype (Zod + статика + BFS 31 подмножеств)
+
+# отдельные точечные запуски (при необходимости)
+npm.cmd exec -- vitest run tests/content/playthrough.test.ts
+npm.cmd exec -- tsx tools/validate-content.ts --mode prototype
+```
+
+- `package.json` дополняется скриптами `build:maps`; `validate-content` запускает `prototype`-режим; `build` остаётся `tsc --noEmit && vite build`.
+- В браузере `BootScene` валидирует контент в режиме `content.manifest.mode` (ассеты — по `fileExists: () => true`, т. к. они уже загружены; список обязательных ассетов проверяется в `tools/validate-content.ts`).
+- Тесты: `tests/systems/*` (Party/Inventory/EventRunner/Encounter/Movement/Save/Ending), `tests/battle/*`, `tests/content/*` (validate, maps, playthrough), `tests/ui/*` (логика экранов/подсказок без пиксельной эталонной съёмки — по 03 §9.2). Для UI-логики, не требующей Phaser, выделять чистые функции/контроллеры в `src/systems`/`src/ui`, чтобы тестировать в Vitest.
+
+---
+
+## 7. Поэтапный план внедрения
+
+Зависимости: `W1 → W2 → W3` и `W1 → W4`; `W2–W4 → W5`; `W5 → W6`; `W6 → W7`. Волны можно вести параллельно там, где нет общих файлов; контент (W4) — после стабилизации контрактов W1–W3.
+
+### Волна W1 — Контракты, состояние v2, константы и сохранение
+**Содержание:**
+- `core/constants.ts`: 480×270, 30×14, `HUD_Y=224`, `MAP_OX/OY=0`; `ui/theme.ts` без дублей.
+- `core/schemas.ts`: `GameState` v2 (`storyBag`, `counters`, `floorItems: Record`, `timers/repaint/finalChoice`, `schemaVersion:2`), `HeroDef.startSlots`, `ItemDef` (категории/эффекты), `MonsterDef` (флаги/pattern), `EncounterDef` (плоский), `RoomDef.encounter` (новый), `NoteDef.truth`, `Action`/`Condition` (§2.6), `Manifest.mode/files.plan`, `PlanSchema`.
+- `ContentLoader` (+ `plan.json`, новые поля), `GameFactory` (группы `group_a/group_b`, стартовые слоты, `storyBag`, `counters`), `SaveSystem` (ключи `game.save.v2.*`, миграция v1→v2, отклонение несовместимых героев), `state.ts` (хелперы `truthCount`, `bag`, `floorItemsByRoom`).
+- `PrototypeSpec.ts` — канонические списки id.
+**Зависимости:** нет.
+**Критерии приёмки:** `npm.cmd run build` и `npm.cmd test` зелёные на новых unit-тестах схем/фабрики/миграции; `SCHEMA_VERSION = 2`; `createNewGame` даёт ожидаемое стартовое состояние 02 §1.2; старые v1-тесты либо обновлены под v2, либо явно удалены/заменены.
+
+### Волна W2 — Системы исследования: Party, Inventory, EventRunner, Encounter, Movement, Ending, Save-логика
+**Содержание:**
+- `PartySystem`: фиксированные id, `switchGroup` с гейтом `intro_vestibule_seen`, `transferHero`, `splitGroup`/`mergeGroups` по 02 §3, `killHero` с `hero_<id>_dead` и выпадением в `floorItems`, `GroupWipe`/`onBecomeActive`-хуки.
+- `InventorySystem`: `storyBag`, `hasItem` scope (`bag/group/any`), `pickupFloor`/подбор по взаимодействию, категории предметов, `medkit` (+15, расход), выпадение при гибели, `groupHasFreeSlot`.
+- `EventRunner`: новые действия (`longAction`, `if`, `runEvent`, `incCounter`, `giveItem`, `removeItem`, `pickupFloor`, `teleport all`, `prototypeEnd`, `openMap`, `openSave`, `fx`, `startBattle {encounter}`), условия (`hasItem`, `heroDead`, `anyOf/allOf/not`, `groupHasFreeSlot`), пропуск реплик мёртвых, остановка события при `GroupWipe`, `autoMs`.
+- `EncounterSystem`: `counters.encounter_cooldown`, условия комнаты, выбор random-встречи по весам, виртуальный шаг для `longAction`, сброс 20 после боя; `RoomDef.encounter` новый формат.
+- `MovementSystem`: шаг/поворот, переходы по взаимодействию с дверью (без авто-`exit` шагом), приоритет пола/объекта, `teleport`/`transitionTo` (в т. ч. `groups:'all'`), блокировка дверных клеток; `EndingSystem`: `ending_0`, fallback, `materializeTestSave` под новые комнаты; автосейв-хуки.
+**Зависимости:** W1.
+**Критерии приёмки:** unit-тесты Party (все сценарии 02 §3.11), Inventory (`storyBag`/scope/подбор/смерть), EventRunner (ветвления `if`, `longAction` с отменой/прерыванием, `GroupWipe` прерывает событие), Encounter (cooldown 20, 0% без RNG, переход не шаг, виртуальные шаги), Save/Ending; `npm.cmd test` зелёный.
+
+### Волна W3 — Боевой движок v2
+**Содержание:**
+- `battle/types.ts`, `formulas.ts`, `monsterAi.ts`, `BattleEngine.ts`, `setup.ts`, `applyBattle.ts`, новый `EnemyScaling.ts`.
+- Масштабирование по `n`, порядок хода, формулы атаки/крита/молитвы/побега, статусы `stunned/lockDown/seams_open/dazed/dictaphoneBonus`, предметы (`flash_camera`, `lockpicks`/`lockpicks_spare`, `dictaphone`, `medkit`, пассивные `restorer_kit`/spare/`thermal_lamp`), паттерн `boss_butler` (4 шага, швы, `lastTrayTargetId`), `noFlee`/`tutorial`, `encounterId`, `BattleResult` с источниками предметов и `consumedFromBag`, `GroupWipe`/сброс босса, RNG-порядок 02 §5.10, удаление `retreat`/`fresco_truth_seen`.
+**Зависимости:** W1 (схемы), может идти параллельно W2.
+**Критерии приёмки:** `tests/battle/*` покрывают: воспроизводимость по seed; порядок хода; формулы/крит/мин. урон 2; молитву/иммунитет; побег и `noFlee`; `seams_open` (урон по текущей DEF, продление, spare, смерть Тимура, `effectiveDef`); цикл босса и «Пыль в глаза»; `lockDown`/`stunned`/`dazed`/`dictaphoneBonus`; масштабирование таблиц 02 §6.1 (все значения); `GroupWipe` с боссом; `applyBattleResult` (расход аптечки/выпадение/переключение группы). `npm.cmd test` зелёный.
+
+### Волна W4 — Карты, ассеты и контент Z1–Z3
+**Содержание:**
+- `tools/build-maps.mjs` + `content-src/maps/*.json` для 10 карт (9 + `z4_corridor`), `src/core/mapIds.ts`, валидация генератора; обновление `tools/gen-assets.mjs` (тайлсет усадьбы, спрайты/портреты/иконки/монстры/записки/фрески/аудио) и `BootScene` (список карт/ассетов, 480×270).
+- `public/content/*`: `manifest.json` (mode prototype, группы, plan), `heroes.json`, `items.json`, `monsters.json`, `encounters.json`, `rooms.json` (§3.2), `events.json` (все события 01 §7.1 по контрактам §2.6), `notes.json` (§3.4), `plan.json`, `endings.json` (`ending_0`), `test-saves.json`.
+- `public/i18n/ru.json`: полный перенос всех текстов 01 §6 и микрокопии 03 (включая `hint.*`, `battle.*`, `qte.*`, `npc.*`).
+**Зависимости:** W1 (схемы/loader), W2–W3 (семантика действий/боя — для корректных контрактов контента); карты и арт можно начинать сразу после W1.
+**Критерии приёмки:** `npm.cmd run build:maps && npm.cmd run gen:assets` проходят без ошибок; все 10 карт 30×14; `validateContent` без BFS-части не находит структурных ошибок (после W5 — полный зелёный); все тексты/ассеты на месте; `npm.cmd run build` компилируется.
+
+### Волна W5 — `ContentValidate` v2, prototype-режим и BFS 31 подмножества
+**Содержание:**
+- Переработка `ContentValidate.ts`: новые статические проверки (§4.2), `mode: 'prototype'`, `PrototypeSpec`-проверки, спецпроверки (§4.4).
+- `PrototypeValidator` (BFS компонент + фикспойнт по 31 подмножеству, §4.3).
+- CLI `tools/validate-content.ts` (`--mode`), `package.json` скрипт; тесты валидатора и карт (§4.5).
+- Негативные тесты: удаление запасных/ключа/условий, неверные QTE/`noFlee`, критический путь с `heroAlive`.
+**Зависимости:** W2, W3, W4.
+**Критерии приёмки:** `npm.cmd run validate-content` → `content ok` для полного контента; все 31 подмножество проходят; негативные мутации ловятся; `npm.cmd test` включает `tests/content/validate.test.ts`, `maps.test.ts`; ошибки BFS читаемы и указывают подмножество/недостающие факты.
+
+### Волна W6 — Сцены, UI, QTE, бой, сохранения, конец прототипа, обучение
+**Содержание:**
+- `main.ts`/`flow.ts`: 480×270, `pixelArt`, `roundPixels`, регистрация новых сцен; `BootScene`/`TitleScene`/`WarningScene` (18+, слоты, экспорт/импорт, «Продолжить» по auto); `InputAdapter`/`touchControls` (Enter/Z, Esc/X, Space/Enter QTE, G/I/J/M, подписи).
+- `ExploreScene` (30×14, HUD-раскладка, маркеры, `fx`, переходы 250 мс, декали/гибель), `UIScene` (HUD 03 §3.1, диалог, тосты, `longAction`-полоса).
+- Новые сцены: `MapScene`, `JournalScene`, `GroupScene`, `InventoryScene`, `SaveScene`, `PauseScene`, `SettingsScene`, `PrototypeEndScene`; обновлённые `DocumentScene`, `QTEScene`, `BattleScene`, `EndingScene` (`ending_0`).
+- `Session`: новые режимы, ограничение сохранения точками, `longAction`/виртуальные шаги, `prototypeEnd`, `onBecomeActive`, `GroupWipe`-UI, тосты «Правда +1», «{Имя} погиб», «Связка погибла», автосейв-индикаторы; `tutorial.ts`/`settings.ts` (UI-флаги вне `GameState`), `audio.ts`/`theme.ts`/`debugPanel.ts`.
+**Зависимости:** W2, W3, W4 (можно параллельно W5 по UI-части, но для ручного прохождения нужен валидный контент).
+**Критерии приёмки:** все сцены запускаются из `Title → Explore → … → PrototypeEnd`; ручной сценарий 03 §6/§9.2 проходится; QTE с окнами 1500/1200, свежим нажатием, неверной клавишей и +50%; бой показывает лог/статусы/скрытие «Бегства»; экраны групп/инвентаря/журнала/карты/сохранения работают с клавиатуры и тача; `Esc/X`/`Tab`/`G/I/J/M` соблюдают приоритет; `npm.cmd run build` и `npm.cmd run lint` зелёные; UI-тесты 03 §9.2 (логика) проходят.
+
+### Волна W7 — Интеграция, сценарные тесты, адаптивные ветки, документация
+**Содержание:**
+- `tests/content/playthrough.test.ts`: полный сценарий критического пути (старт `z1_porch` → все 9 комнат → босс → окно → `ev_proto_end`), проверка `truth_count = 3`, `notesFound` из 5, `boss_butler_dead`, `lock_east_open`, `z3_service_window_used`, галоши, автосейв; альтернативы (без `note_01` дверь не открывается; без `telescope` стена простукивается; ключ vs отмычки vs `lockpicks_spare`; окно без второй группы и с ней; без фотоаппарата `fresco_02` не читается).
+- Адаптивные ветки: гибель каждого из пяти героев; `GroupWipe` в обучении, `qte_plaster`, `qte_chandelier`, на боссе; `ending_0` при всех погибших; отсутствие обмена; игра без подсказок; отмена `longAction`/прерывание встречей; сохранение/загрузка на контрольных точках; `?seed`/`?debug=1`.
+- Обновить `README.md`, `docs/ARCHITECTURE.md` (разрешение, контент, валидатор, сохранения v2); при необходимости — `docs/PROTOTYPE.md` со ссылками на 01–03.
+- Финальный прогон: `npm.cmd run gen:assets`/`build:maps` (если нужно), `npm.cmd run build`, `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run validate-content`; ручной чек-лист 03 §9.1/9.2 (клавиатура + тач, ветки, доступность).
+**Зависимости:** W5, W6 (и W1–W4).
+**Критерии приёмки (итоговые, по 01 §8 и 03 §9.1):**
+- все 9 комнат Z1–Z3 (+ stub `z4_corridor`) существуют, достижимы, имеют корректные выходы/объекты;
+- критический путь и все условия 01 §8 выполняются; `truth_count` максимум 3; замена предметов при гибели работает;
+- 31 подмножество живых героев проходимо (BFS-валидатор `prototype` — без ошибок);
+- `boss_butler` (`noFlee`, швы, масштабирование, galoshes), QTE, встречи/cooldown, `longAction`, сохранения/автосейв, экран конца прототипа и `ending_0` соответствуют 01/02/03;
+- тексты и ассеты полны, оригинальны, без запрещённых заимствований; UI/доступность по 03 §8;
+- `build`, `lint`, `test`, `validate-content` — зелёные.
+
+---
+
+## 8. Зафиксированные решения по расхождениям и риски
+
+1. **`floorItems`:** канон 02 — `Record<roomId, Array<{itemId,x,y}>>`; миграция v1-плоского массива выполняется в `SaveSystem`. Код `MovementSystem/InventorySystem/ExploreScene` переводится на хелперы.
+2. **`truth_count`/`encounter_cooldown`:** хранятся в `counters` (02 §1.1); доступ — через хелперы `truthCount(state)`, `encounterCooldown(state)`. В контенте — `incCounter {name:'truth_count'}`.
+3. **Двери:** переход по взаимодействию, дверные клетки непроходимы; `RoomDef.exits` — декларативный граф для валидатора и разрешения перехода; события-двери описывают только запертые/особые состояния и телепорты. «Выход в стене» не является ошибкой: проверяется наличие подхода.
+4. **Подбор предметов:** только взаимодействием; авто-подбор шагом удаляется. Уникальные/сюжетные/запасные при подборе идут в `storyBag`; обычные — в свободный слот первого живого героя активной группы.
+5. **`ev_galoshes_pickup`:** поддержан двумя путями — общим подбором с текущего тайла и interactable-хуком `boss_spawn` (`pickupFloor`), чтобы id из 01 §7.1 существовал в контенте.
+6. **Совместимость сейвов:** старый срез несовместим по составу героев/контента; миграция v1→v2 переносит только форму, при неизвестных героях сохранение отклоняется с понятным сообщением. Ручные слоты не удаляются автоматически.
+7. **Служебные флаги:** `intro_porch_seen`, `boss_butler_intro_seen`, `proto_end_seen`, `galoshes_taken` — вспомогательные, не конфликтуют с каноном; перечислены в `PrototypeSpec`.
+8. **Ассеты:** процедурный `gen-assets.mjs` даёт рабочий fallback для пиксель-арта/аудио прототипа; финальный арт может заменить файлы без изменения контрактов. Если для арт-библии 18+ потребуются отдельные портреты/сцены — это отдельная художественная задача, не блокирующая механику.
+9. **Риски:** (а) большой объём текстов 01/03 — выносить в i18n и проверять ключи валидатором; (б) сложность фикспойнт-BFS с отрицательными условиями — покрыть негативными тестами и ограничить правила контента явными флагами; (в) UI-объём (экраны 03) — разделить на W6a (HUD/диалоги/документы/QTE/бой/карта/конец) и W6b (подсказки/настройки/доступность/экспорт-импорт), не блокируя критический путь; (г) Phaser-сцены не тестируются пиксельно — логику выносить в чистые функции.
+
+---
+
+## 9. Трассировка критериев готовности (01 §8, 03 §9.1)
+
+| Критерий | Где обеспечивается | Проверка |
+|---|---|---|
+| 9 комнат + `z4_corridor`, карты 30×14, выходы/достижимость | §3.2–3.3, W4 | `maps.test.ts`, `validate-content` |
+| `note_01 → enc_tutorial_shadow → z1_corridor_open` | §2.6, `ev_z1_corridor_door`, `rooms.json` | `playthrough.test.ts`, BFS |
+| Балка непроходима; восток через кухню/кладовую | §3.2–3.3, BFS-компоненты | `maps.test.ts`, BFS |
+| `key_parlor`/отмычки/`lockpicks_spare` открывают `lock_parlor` | `ev_z2_parlor_door`, §2.4 | `eventRunner.test.ts`, BFS |
+| `qte_plaster` 1 раз, 1500 мс, −6 HP лидеру, не блокирует | §2.6, `ev_z2_corridor_first`, `QTEScene` | `eventRunner/qte`-тесты, validate |
+| `fresco_02` только со вспышкой, необязательна | `ev_fresco_02`, §3.4 | `eventRunner.test.ts`, BFS (без Леры) |
+| Верёвка: 600/900/4000 мс, приоритеты | `ev_chandelier_rope`, `longAction` | unit-тесты EventRunner, validate |
+| `qte_chandelier` 1200 мс, −10 HP, босс всегда | `ev_chandelier_qte`, `QTEScene` | тесты QTE, validate |
+| `boss_butler`: noFlee, масштаб, швы, galoshes, дверь | §2.5, §2.8, `ev_boss_butler_*` | `battle.test.ts`, validate, playthrough |
+| `ev_service_window`: одиночка, 4000/1200, `lock_east_open`, `z4_corridor` | `ev_service_window`, `longAction` | unit-тесты, BFS, playthrough |
+| Экран конца прототипа, `ending_0`, сохранение не ломается | §2.9, §5.8 | `ending.test.ts`, `ui/endings.test.ts` |
+| 31 подмножество живых героев проходимо | §4.3 | BFS-валидатор (prototype) |
+| Нет условий `aliveCount≥2`/`groupSize≥2` на критическом пути | §4.3 (31-подмножественный прогон + скан) | validate |
+| Запасные предметы при гибели владельцев | §2.4, §2.6, §4.3 | validate, eventRunner-тесты |
+| `storyBag` не теряется; предметы падают на пол | §2.3–2.4 | party/inventory-тесты |
+| Тексты/ассеты/18+ | §3.5, 03 §9 | validate, ручной чек-лист |
+| UI/сцены/обучение/доступность | §5, 03 §9 | UI-тесты, ручной чек-лист |

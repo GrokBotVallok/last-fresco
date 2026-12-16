@@ -119,12 +119,12 @@ interface GameState {
 
 ## Бой (`src/battle`)
 
-- `types.ts`: `BattleOutcome = 'victory' | 'fled' | 'groupWipe'`, `ItemSource = 'unique' | 'slot' | 'bag'`, статусы `stunned`, `lockDown`, `dazed`, `seamsUntilRound`, `dictaphoneBonus`, `encounterId`, `noFlee`, `tutorial`.
+- `types.ts`: `BattleOutcome = 'victory' | 'fled' | 'groupWipe'`, `ItemSource = 'unique' | 'slot' | 'bag'`, поля боевого состояния `stunned`, `lockDown`, `dazed`, `seamsUntilRound`, а также `encounterId`, `noFlee`, `tutorial` в `EngineConfig`/`BattleResult`.
 - `setup.ts` `buildBattle(state, content, encounterId)`: берёт `EncounterDef`, разворачивает врагов, масштабирует их через `EnemyScaling.scaleByGroupSize` (n = число живых героев активной группы; HP/ATK по таблице, DEF/SPD не масштабируются), собирает предметы каждого героя (`uniqueItem` + `slots` + весь `storyBag`) с `source`; `noFlee` берётся из встречи или монстра.
 - Предметы: основной способ описать бой — `ItemDef.battleEffect` (`type: 'heal' | 'flash' | 'lockDown' | 'dictaphone' | 'none'`, `power`/`lockAmount`/`prayerBonus`/`targets`) и `ItemDef.passive` (`kitWeakBonus`, `revealsWeakness`, `opensSeams`). Старый enum `ItemBattle` (`none | heal | burn | flash | jab | suck`) и поля `battle`/`power` оставлены в схеме как `@deprecated` только для миграции старого контента; новый контент их не использует.
-- `BattleEngine.ts`: раунды; инициатива по убыванию SPD (при равенстве герои раньше врагов, внутри героев — порядок `members`, внутри врагов — порядок массива); погибшие и оглушённые пропускаются. Действуют все живые герои, затем враги (после каждого действия проверяется исход).
+- `BattleEngine.ts`: раунды; инициатива `initiativeOrder()` — сортировка всех живых участников по убыванию SPD (при равенстве герои раньше врагов, внутри героев — порядок `members`, внутри врагов — порядок массива), поэтому враги могут действовать между героями; погибшие и оглушённые пропускаются. Исход проверяется после каждого действия. Групповой бонус диктофона `dictaphoneBonus` (0/1/2, максимум, сбрасывается после боя) хранится в самом `BattleEngine`.
 - `formulas.ts`: атака героя `max(2, ATK + kitBonus + rnd(-2..2) - defEff - (dazed ? 2 : 0))`, крит `10%` → `floor(base * 1.5)`; атака врага `max(2, ATK + rnd(-2..2) - DEF_героя)`, без критов; молитва `6 + prayer + floor(truth_count/2) + dictaphoneBonus + rnd(0..2)`, шанс оглушения `min(95, 40 + 5 * truth_count)%`, при `prayImmune` — ноль и без RNG; побег `clamp(0.5 + 0.05 * (avgSpdHeroes - avgSpdEnemies), 0.2, 0.9)`.
-- Эффекты: `flash_camera` оглушает врага; `lockpicks`/`lockpicks_spare` накладывают `lockDown` (−4/−2 DEF до конца следующего раунда, не на боссах); `dictaphone` даёт группе `+2` к молитве до конца боя (без стака); `restorer_kit`/`restorer_kit_spare` пассивно дают +4/+2 по `kitWeak` и открывают/продлевают швы босса; `medkit` лечит +15 HP (цель только с `hp < maxHp`); `galoshes` боевого эффекта не имеют; `thermal_lamp` видит слабости.
+- Эффекты: `flash_camera` оглушает врага; `lockpicks`/`lockpicks_spare` накладывают `lockDown` (−4/−2 DEF до конца следующего раунда, не на боссах); `dictaphone` даёт группе `+2` к молитве до конца боя (без стака); `restorer_kit`/`restorer_kit_spare` пассивно дают +4/+2 по `kitWeak` и открывают/продлевают швы босса; `medkit` лечит +15 HP (цель только с `hp < maxHp`); `galoshes` боевого эффекта не имеют. У `thermal_lamp` поле `passive.revealsWeakness` объявлено в схеме/типах, но в коде боя и UI не читается и фактического боевого эффекта не даёт; вне боя наличие `thermal_lamp`/`thermal_lamp_spare` позволяет сразу найти стену на кухне (`ev_kitchen_wall`).
 - `monsterAi.ts`: базовая атака и детерминированный цикл `boss_butler` (`pattern: 'butler'`): «Серебряный поднос» → «Пыль в глаза» (`dazed`) → «Замах подносом» (телеграф) → «Скрип швов». `stunned` не сдвигает цикл.
 - `applyBattle.ts` `applyBattleResult`: обновляет HP/молитву/предметы героев, удаляет расходники из `storyBag` (`consumedFromBag`), погибших проводит через `killHero` (дроп предметов в комнате боя, `hero_<id>_dead`, переключение/удаление группы), после любого исхода (`victory`/`fled`/`groupWipe`) ставит `counters.encounter_cooldown = 20`; флаги победы/награды случайные бои не выдают.
 
@@ -197,7 +197,7 @@ interface GameState {
 - `tests/core` — константы/экран 480×270, `Rng`, `EventBus`, `i18n`, `roomRuntime`, `state`, `Session` (без Phaser), изоляция `src/core` от Phaser.
 - `tests/systems` — схемы, `GameFactory`, `SaveSystem`, `PartySystem`, `InventorySystem`, `EventRunner`, `EncounterSystem`, `MovementSystem`, `EndingSystem`.
 - `tests/battle` — движок, формулы, масштабирование, предметы.
-- `tests/content` — валидатор (включая 31 подмножество), генераторы/карты, i18n, контент прототипа, smoke-проход (`playthrough.test.ts`: валидация реального дерева и старт новой игры; полноценный сценарный проход — #37).
+- `tests/content` — валидатор (включая 31 подмножество), генераторы/карты, i18n, контент прототипа, `playthrough.test.ts` (smoke-проверка дерева и старта игры + сценарный проход критического пути Z1–Z3, воспроизводимость по seed и альтернативные ветки).
 - `tests/scenes`, `tests/ui` — контракты сцен 480×270, ввод, тема, тач, представления (`ui/views.ts`), аудио, debug-панель.
 - `tests/tools` — CLI валидатора и генераторы.
 
@@ -207,7 +207,7 @@ interface GameState {
 
 - W5: `PlanSchema`, загрузка `content/plan.json` в `ContentLoader`/`ContentDB.plan` и проверка валидатором — #35. До этого `MapScene` рисует сетку-заглушку из `ui/views.ts`.
 - W6: `WarningScene` (18+), `src/ui/tutorial.ts` (каталог и UI-флаги подсказок), `src/ui/settings.ts` (настройки доступности/текста/QTE) — #36; сейчас `SettingsScene` показывает только общий звук и заглушку языка, `HINT_IDS` содержит 16 id.
-- W7: полноценный сценарный тест `playthrough.test.ts` — #37; тесты адаптивных веток — #39; финальный прогон и ручной чек-лист — #40.
+- W7: тесты адаптивных веток — #39; финальный прогон и ручной чек-лист — #40. Сценарный тест `playthrough.test.ts` влит (#37).
 - Арт-библия: палитра — #31; анимации гибели, трупы и декали крови — #32; портреты 48×48 и три выражения — #33; шкаф в гардеробной — #34.
 
 Двери, предметы и головоломки — это флаги и события в контенте. Исходные игровые файлы не содержат названий, персонажей или мест из сторонних игр; валидатор отклоняет запрещённые слова.

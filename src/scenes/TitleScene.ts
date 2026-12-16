@@ -134,12 +134,13 @@ export class TitleScene extends Phaser.Scene {
     this.backdrop = null;
     this.draw.clear();
     const tree = i18nOf(this);
-    if (this.cache.tilemap.exists('hall')) {
-      const map = this.make.tilemap({ key: 'hall' });
+    const startRoom = contentOf(this).manifest.startRoom;
+    if (this.cache.tilemap.exists(startRoom)) {
+      const map = this.make.tilemap({ key: startRoom });
       const tiles = map.addTilesetImage('mansion', 'mansion');
       if (tiles) {
-        map.createLayer('ground', tiles, 48, 0)?.setAlpha(0.45);
-        map.createLayer('walls', tiles, 48, 0)?.setAlpha(0.45);
+        map.createLayer('ground', tiles, 0, 0)?.setAlpha(0.45);
+        map.createLayer('walls', tiles, 0, 0)?.setAlpha(0.45);
         this.backdrop = map;
       }
     }

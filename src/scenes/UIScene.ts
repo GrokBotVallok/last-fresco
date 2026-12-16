@@ -19,6 +19,7 @@ type PartyEntry =
   | { kind: 'member'; id: string; label: string }
   | { kind: 'split'; label: string }
   | { kind: 'merge'; id: string; label: string }
+  | { kind: 'transfer'; id: string; heroId: string; label: string }
   | { kind: 'go'; id: string; label: string };
 
 export class UIScene extends Phaser.Scene {
@@ -265,6 +266,21 @@ export class UIScene extends Phaser.Scene {
       if (other.roomId === group.roomId) rows.push({ kind: 'merge', id: other.id, label: `${session.text('ui.merge')}: ${names}` });
       else rows.push({ kind: 'go', id: other.id, label: `${session.text('ui.switch')}: ${session.roomName(other.roomId)} (${names})` });
     }
+    if (this.marks.size === 1) {
+      const heroId = [...this.marks][0];
+      if (heroId) {
+        for (const other of session.state.groups) {
+          if (other.id === group.id || other.roomId !== group.roomId) continue;
+          const names = other.members.map((id) => session.heroName(id).split(' ')[0] ?? id).join(', ');
+          rows.push({
+            kind: 'transfer',
+            id: other.id,
+            heroId,
+            label: `${session.text('ui.give')}: ${session.heroName(heroId)} -> ${names}`,
+          });
+        }
+      }
+    }
     return rows;
   }
 
@@ -285,6 +301,9 @@ export class UIScene extends Phaser.Scene {
         else this.marks.add(row.id);
       } else if (row.kind === 'split') {
         session.split([...this.marks]);
+        this.marks.clear();
+      } else if (row.kind === 'transfer') {
+        session.transferHero(row.heroId, row.id);
         this.marks.clear();
       } else if (row.kind === 'merge') session.mergeInto(row.id);
       else session.switchTo(row.id);

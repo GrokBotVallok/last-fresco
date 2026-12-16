@@ -62,7 +62,7 @@ describe('GameFactory', () => {
     const fixture: ContentDB = {
       ...db,
       heroes: db.heroes.map((hero) => {
-        if (hero.id === 'gleb') return { ...hero, startSlots: ['salve', 'key_parlor'] };
+        if (hero.id === 'gleb') return { ...hero, startSlots: ['medkit', 'key_parlor'] };
         if (hero.id === 'sonya') return { ...hero, startSlots: ['thermal_lamp'] };
         return hero;
       }),
@@ -82,7 +82,7 @@ describe('GameFactory', () => {
       expect(hero.alive).toBe(true);
       expect(hero.uniqueItem).toBe(def.uniqueItem);
     }
-    expect(state.heroes.find((hero) => hero.id === 'gleb')?.slots).toEqual(['salve', 'key_parlor']);
+    expect(state.heroes.find((hero) => hero.id === 'gleb')?.slots).toEqual(['medkit', 'key_parlor']);
     expect(state.heroes.find((hero) => hero.id === 'sonya')?.slots).toEqual(['thermal_lamp', null]);
     expect(state.heroes.find((hero) => hero.id === 'lera')?.slots).toEqual([null, null]);
     expect(GameStateSchema.safeParse(state).success).toBe(true);

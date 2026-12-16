@@ -15,9 +15,9 @@ import {
   removeOne,
 } from './InventorySystem';
 import { transitionTo } from './MovementSystem';
-import { killHero } from './PartySystem';
+import { killHero, type PartyHooks } from './PartySystem';
 
-export type BattleOutcome = 'victory' | 'flee' | 'retreat' | 'groupWipe';
+export type BattleOutcome = 'victory' | 'flee' | 'groupWipe';
 export type LongActionOutcome = 'done' | 'interrupted' | 'cancelled';
 
 export interface LongActionSpec {
@@ -53,6 +53,8 @@ export interface EventCtx {
   rng: Rng;
   god: boolean;
   signatureOf: (heroId: string) => string;
+  /** Optional Session hooks so event deaths trigger GroupWipe/onBecomeActive. */
+  hooks?: PartyHooks;
 }
 
 function branchActions(state: GameState, event: EventDef, ctx: EventCtx): Action[] | null {
@@ -89,7 +91,7 @@ async function applyDamage(state: GameState, ctx: EventCtx, target: string, amou
   const dealt = ctx.god ? 0 : amount;
   const hp = hero.hp - dealt;
   let next = mapHero(state, hero.id, (current) => ({ ...current, hp: Math.max(0, hp) }));
-  if (hp <= 0 && !ctx.god) next = killHero(next, hero.id);
+  if (hp <= 0 && !ctx.god) next = killHero(next, hero.id, { hooks: ctx.hooks });
   return syncRng(next, ctx.rng);
 }
 
@@ -250,6 +252,7 @@ async function runActions(state: GameState, actions: Action[], ctx: EventCtx, io
     }
     current = syncRng(current, ctx.rng);
     io.sync(current);
+    if (!current.groups.some((entry) => entry.id === ctx.groupId)) return current;
     if (!activeGroup(current) && current.groups.length === 0) return current;
   }
   return syncRng(current, ctx.rng);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { signatureOf } from '../../src/core/ContentLoader';
 import { Rng } from '../../src/core/Rng';
@@ -6,6 +6,7 @@ import { EventSchema, type Action, type EventDef, type GameState } from '../../s
 import { activeGroup, heroById } from '../../src/core/state';
 import { runEvent, type EventIO, type LongActionOutcome, type LongActionSpec } from '../../src/systems/EventRunner';
 import { createNewGame } from '../../src/systems/GameFactory';
+import { killHero } from '../../src/systems/PartySystem';
 import { content } from '../helpers';
 
 type TestIo = EventIO & { calls: string[]; says: string[]; longSpecs: LongActionSpec[] };
@@ -119,11 +120,11 @@ describe('EventRunner v2 contracts', () => {
     if (!group) throw new Error('group');
     let floorState: GameState = {
       ...baseline,
-      floorItems: { [group.roomId]: [{ itemId: 'salve', x: group.x, y: group.y }] },
+      floorItems: { [group.roomId]: [{ itemId: 'medkit', x: group.x, y: group.y }] },
     };
     floorState = await runEvent(
       floorState,
-      event('ev_rm_floor', [{ removeItem: { item: 'salve', from: 'floor' } }]),
+      event('ev_rm_floor', [{ removeItem: { item: 'medkit', from: 'floor' } }]),
       ctx(floorState, db),
       makeIo(),
     );
@@ -133,13 +134,13 @@ describe('EventRunner v2 contracts', () => {
     giveState = await runEvent(
       giveState,
       event('ev_give', [
-        { giveItem: { item: 'salve', to: 'bag' } },
+        { giveItem: { item: 'medkit', to: 'bag' } },
         { giveItem: { item: 'key_parlor', to: 'floor', room: 'z1_porch', x: 2, y: 3 } },
       ]),
       ctx(giveState, db),
       makeIo(),
     );
-    expect(giveState.storyBag).toContain('salve');
+    expect(giveState.storyBag).toContain('medkit');
     expect(giveState.floorItems.z1_porch).toContainEqual({ itemId: 'key_parlor', x: 2, y: 3 });
   });
 
@@ -168,7 +169,7 @@ describe('EventRunner v2 contracts', () => {
 
     let slotState: GameState = {
       ...base,
-      floorItems: { [group.roomId]: [{ itemId: 'salve', x: group.x, y: group.y }] },
+      floorItems: { [group.roomId]: [{ itemId: 'medkit', x: group.x, y: group.y }] },
     };
     slotState = await runEvent(
       slotState,
@@ -176,7 +177,7 @@ describe('EventRunner v2 contracts', () => {
       ctx(slotState, db),
       makeIo(),
     );
-    expect(heroById(slotState, 'gleb').slots).toContain('salve');
+    expect(heroById(slotState, 'gleb').slots).toContain('medkit');
     expect(slotState.floorItems[group.roomId]).toBeUndefined();
 
     let emptyState = createNewGame(db, 1);
@@ -258,18 +259,18 @@ describe('EventRunner v2 contracts', () => {
   it('evaluates hasItem scope group against ctx.groupId, and scope any against the whole party', async () => {
     const db = await content();
     const state = createNewGame(db, 1);
-    // recorder belongs to mark, who is in group_b (inactive at start).
+    // dictaphone belongs to mark, who is in group_b (inactive at start).
     const scoped = event('ev_scope', [
       {
         if: {
-          if: [{ hasItem: { item: 'recorder', scope: 'group' } }],
+          if: [{ hasItem: { item: 'dictaphone', scope: 'group' } }],
           then: [{ setFlag: 'group_has' }],
           else: [{ setFlag: 'group_missing' }],
         },
       },
       {
         if: {
-          if: [{ hasItem: { item: 'recorder', scope: 'any' } }],
+          if: [{ hasItem: { item: 'dictaphone', scope: 'any' } }],
           then: [{ setFlag: 'any_has' }],
         },
       },
@@ -283,5 +284,33 @@ describe('EventRunner v2 contracts', () => {
     expect(fromA.flags.group_missing).toBe(true);
     expect(fromA.flags.group_has).toBeUndefined();
     expect(fromA.flags.any_has).toBe(true);
+  });
+
+  it('passes GroupWipe/onBecomeActive hooks to killHero and stops the event on a wipe', async () => {
+    const db = await content();
+    let state = createNewGame(db, 1);
+    state = killHero(state, 'lera');
+    state = killHero(state, 'sonya');
+    const onGroupWipe = vi.fn();
+    const onBecomeActive = vi.fn();
+    const wipeEvent = event('ev_wipe_test', [
+      { damage: { target: 'leader', amount: 999 } },
+      { setFlag: 'after_damage' },
+    ]);
+    const next = await runEvent(
+      state,
+      wipeEvent,
+      { ...ctx(state, db), hooks: { onGroupWipe, onBecomeActive } },
+      makeIo(),
+    );
+    expect(next.groups.map((group) => group.id)).toEqual(['group_b']);
+    expect(next.activeGroupId).toBe('group_b');
+    expect(next.flags.after_damage).toBeUndefined();
+    expect(onGroupWipe).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_a', activatedGroupId: 'group_b' }),
+    );
+    expect(onBecomeActive).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_b', previousGroupId: 'group_a' }),
+    );
   });
 });

@@ -61,13 +61,14 @@ const UI_KEYS = [
   'party.different_room',
   'party.now',
   'party.active',
+  'party.no_second',
+  'party.wiped',
   'item.full',
   'item.missing',
   'item.not_now',
   'item.empty',
   'item.healed',
   'item.picked',
-  'save.point',
   'save.death',
   'save.autosave',
   'save.saved',
@@ -81,9 +82,7 @@ const UI_KEYS = [
   'battle.flee_ok',
   'battle.flee_fail',
   'battle.noflee',
-  'battle.enemy_flee',
   'battle.immune',
-  'battle.retreat',
   'battle.stun',
   'battle.flash',
   'battle.item_fail',
@@ -93,16 +92,11 @@ const UI_KEYS = [
   'battle.your',
   'qte.ok',
   'qte.fail',
-  'qte.falling_beam',
-  'qte.chandelier',
-  'qte.chandelier_warn',
   'key.Space',
   'key.ArrowUp',
   'key.ArrowDown',
   'key.ArrowLeft',
   'key.ArrowRight',
-  'ending.stairs',
-  'ending.blocked',
   'ending.fallen',
   'ending.living',
   'ending.time',
@@ -256,7 +250,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
       fail(`runtime ${room.id}`);
       continue;
     }
-    if (runtime.width !== 24 || runtime.height !== 16) fail(`map size ${room.id}`);
     if (
       room.encounter &&
       room.encounter.chancePercent > 0 &&
@@ -271,8 +264,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
       if (!roomIds.has(exit.to)) fail(`exit to ${exit.to}`);
       if (!content.spawns[exit.to]?.[exit.spawn]) fail(`spawn ${exit.to}:${exit.spawn}`);
       if (!names.has(exit.object)) fail(`exit object ${room.id}:${exit.object}`);
-      const obj = runtime.objects.find((entry) => entry.name === exit.object);
-      if (obj && runtime.blocked[obj.y]?.[obj.x]) fail(`exit ${exit.object} sits in a wall`);
     }
     for (const interactable of room.interactables) {
       if (!eventIds.has(interactable.event)) fail(`event ${interactable.event}`);
@@ -376,7 +367,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
     'art/sprites/heroes.png',
     'art/portraits.png',
     'art/icons.png',
-    'art/sprites/glass.png',
     'audio/explore.wav',
     'audio/battle.wav',
     'audio/hit.wav',

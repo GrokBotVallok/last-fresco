@@ -2,7 +2,7 @@
   {
     "id": "z1_porch",
     "nameKey": "room.z1_porch",
-    "map": "maps/hall.tmj",
+    "map": "maps/z1_porch.tmj",
     "onEnter": "ev_arrival",
     "exits": [],
     "interactables": []

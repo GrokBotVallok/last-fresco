@@ -6,8 +6,7 @@ import { bindDebug } from '../ui/debugPanel';
 import { labelTouch } from '../ui/touchControls';
 import { FONT } from '../ui/theme';
 
-const MAPS = ['hall', 'corridor', 'gallery', 'study', 'atelier'];
-const SPRITES = ['glass'];
+const MAPS = ['z1_porch'];
 
 export class BootScene extends Phaser.Scene {
   private failed = '';
@@ -24,11 +23,6 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet('heroes', 'art/sprites/heroes.png', { frameWidth: 16, frameHeight: 24 });
     this.load.spritesheet('portraits', 'art/portraits.png', { frameWidth: 32, frameHeight: 40 });
     this.load.spritesheet('icons', 'art/icons.png', { frameWidth: 16, frameHeight: 16 });
-    for (const id of SPRITES) this.load.image(id, `art/sprites/${id}.png`);
-    this.load.image('fresco_hall', 'art/frescoes/hall.png');
-    this.load.image('fresco_hall_revealed', 'art/frescoes/hall_revealed.png');
-    this.load.image('fresco_gallery', 'art/frescoes/gallery.png');
-    this.load.image('fresco_gallery_revealed', 'art/frescoes/gallery_revealed.png');
     this.load.on('loaderror', (file: { key?: string; url?: string }) => {
       this.failed = `${file.key ?? 'asset'} ${file.url ?? ''}`.trim();
     });

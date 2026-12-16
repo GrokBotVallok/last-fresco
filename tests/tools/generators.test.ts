@@ -183,12 +183,9 @@ describe('generator entry points', () => {
       'art/sprites/heroes.png': [64, 120],
       'art/portraits.png': [160, 40],
       'art/icons.png': [96, 16],
-      'art/sprites/glass.png': [16, 16],
     };
-    for (const file of Object.keys(requiredPng)) expect(generatedFiles).toContain(file);
-    for (const file of ['audio/explore.wav', 'audio/battle.wav', 'audio/hit.wav', 'audio/heal.wav', 'audio/ui.wav']) {
-      expect(generatedFiles).toContain(file);
-    }
+    const requiredAudio = ['audio/explore.wav', 'audio/battle.wav', 'audio/hit.wav', 'audio/heal.wav', 'audio/ui.wav'];
+    expect(generatedFiles).toEqual([...Object.keys(requiredPng), ...requiredAudio].sort());
 
     for (const file of generatedFiles) {
       const generated = readFileSync(path.join(out, file));

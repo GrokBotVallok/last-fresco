@@ -31,11 +31,11 @@ describe('schemas v2 contracts', () => {
     expect(
       GameStateSchema.safeParse({
         ...state,
-        floorItems: { z1_porch: [{ itemId: 'salve', x: 1, y: 2 }] },
+        floorItems: { z1_porch: [{ itemId: 'medkit', x: 1, y: 2 }] },
       }).success,
     ).toBe(true);
     // Old v1 fields are gone from the v2 state contract.
-    expect(GameStateSchema.safeParse({ ...state, charges: { salve: 2 } }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, charges: { medkit: 2 } }).success).toBe(false);
     expect(GameStateSchema.safeParse({ ...state, stepsSinceEncounter: 0 }).success).toBe(false);
     expect(GameStateSchema.safeParse({ ...state, floorItems: [] }).success).toBe(false);
     expect(GameStateSchema.safeParse({ ...state, floorItems: { z1_porch: [{ itemId: 'x', roomId: 'z1_porch', x: 0, y: 0 }] } }).success).toBe(false);
@@ -88,9 +88,9 @@ describe('schemas v2 contracts', () => {
     ).toBe(4);
     expect(
       ItemSchema.safeParse({
-        id: 'salve',
-        nameKey: 'item.salve.name',
-        descKey: 'item.salve.desc',
+        id: 'medkit',
+        nameKey: 'item.medkit.name',
+        descKey: 'item.medkit.desc',
         icon: 1,
         category: 'normal',
         consume: true,

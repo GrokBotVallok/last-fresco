@@ -9,31 +9,31 @@ describe('battleItems contract mapping', () => {
   it('maps new battleEffect kinds and keeps legacy battle kinds', async () => {
     const db = await content();
     const state = createNewGame(db, 1);
-    expect(battleItems(state, db, 'lera')[0]).toMatchObject({ id: 'photo_flash', kind: 'flash', power: 0 });
-    expect(battleItems(state, db, 'sonya')[0]).toMatchObject({ id: 'picks', kind: 'lockDown', power: 4, lockAmount: 4 });
-    expect(battleItems(state, db, 'mark')[0]).toMatchObject({ id: 'recorder', kind: 'dictaphone', power: 2, prayerBonus: 2 });
+    expect(battleItems(state, db, 'lera')[0]).toMatchObject({ id: 'flash_camera', kind: 'flash', power: 0 });
+    expect(battleItems(state, db, 'sonya')[0]).toMatchObject({ id: 'lockpicks', kind: 'lockDown', power: 4, lockAmount: 4 });
+    expect(battleItems(state, db, 'mark')[0]).toMatchObject({ id: 'dictaphone', kind: 'dictaphone', power: 2, prayerBonus: 2 });
     expect(battleItems(state, db, 'gleb')[0]).toMatchObject({ id: 'thermal_lamp', kind: 'none', power: 0 });
 
     const lock = ItemSchema.parse({
       id: 'test_lock',
-      nameKey: 'item.picks.name',
-      descKey: 'item.picks.desc',
+      nameKey: 'item.lockpicks.name',
+      descKey: 'item.lockpicks.desc',
       icon: 0,
       category: 'unique',
       battleEffect: { type: 'lockDown', lockAmount: 4, targets: 'enemy' },
     });
     const dict = ItemSchema.parse({
       id: 'test_dict',
-      nameKey: 'item.recorder.name',
-      descKey: 'item.recorder.desc',
+      nameKey: 'item.dictaphone.name',
+      descKey: 'item.dictaphone.desc',
       icon: 0,
       category: 'unique',
       battleEffect: { type: 'dictaphone', prayerBonus: 2, targets: 'self' },
     });
     const legacy = ItemSchema.parse({
       id: 'test_legacy',
-      nameKey: 'item.toolkit.name',
-      descKey: 'item.toolkit.desc',
+      nameKey: 'item.restorer_kit.name',
+      descKey: 'item.restorer_kit.desc',
       icon: 0,
       category: 'unique',
       battle: 'burn',
@@ -85,7 +85,7 @@ describe('battleItems contract mapping', () => {
         },
       ],
       enemies: [
-        { id: 'e', defId: 'e', nameKey: 'e', hp: 50, maxHp: 50, atk: 1, def: 6, spd: 1, boss: false, ai: 'basic' },
+        { id: 'e', defId: 'e', nameKey: 'e', hp: 50, maxHp: 50, atk: 1, def: 6, spd: 1, boss: false, pattern: 'basic' },
       ],
     });
     lockEngine.submit({ type: 'item', itemId: 'lock', targetIndex: 0 });
@@ -108,7 +108,7 @@ describe('battleItems contract mapping', () => {
         },
       ],
       enemies: [
-        { id: 'e', defId: 'e', nameKey: 'e', hp: 50, maxHp: 50, atk: 1, def: 0, spd: 1, boss: false, ai: 'basic' },
+        { id: 'e', defId: 'e', nameKey: 'e', hp: 50, maxHp: 50, atk: 1, def: 0, spd: 1, boss: false, pattern: 'basic' },
       ],
     });
     dictEngine.submit({ type: 'item', itemId: 'dict', targetIndex: 0 });

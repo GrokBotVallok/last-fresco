@@ -186,7 +186,7 @@ export class BattleScene extends Phaser.Scene {
     const status = this.engine.status();
     if (status.kind !== 'input') return;
     const hero = this.engine.combatant(status.heroId);
-    const kit = hero.items.find((item) => item.kind === 'heal' && (item.charges == null || item.charges > 0));
+    const kit = hero.items.find((item) => item.kind === 'heal');
     const foes = this.livingEnemyIndexes();
     let command: Command = { type: 'attack', targetIndex: foes[0] ?? 0 };
     if (kit && hero.hp <= hero.maxHp * 0.62) {
@@ -249,7 +249,7 @@ export class BattleScene extends Phaser.Scene {
     if (status.kind === 'over') {
       this.done = true;
       const key =
-        status.outcome === 'victory' ? 'battle.win' : status.outcome === 'flee' ? 'battle.escape' : status.outcome === 'retreat' ? 'battle.retreat' : 'battle.wipe';
+        status.outcome === 'victory' ? 'battle.win' : status.outcome === 'flee' ? 'battle.escape' : 'battle.wipe';
       panel(g, 150, 200, 310, 70);
       this.draw.text(166, 214, session.text(key), { size: 14, color: GOLD, width: 280 });
       this.draw.text(166, 246, session.text('ui.confirm'), { size: 12, color: MUTED });

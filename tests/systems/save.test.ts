@@ -42,7 +42,7 @@ function legacySnapshot(db: ContentDB, seed: number): Record<string, unknown> {
   const legacy: Record<string, unknown> = {
     ...current,
     schemaVersion: 1,
-    charges: { salve: 2 },
+    charges: { medkit: 2 },
     stepsSinceEncounter: 5,
     floorItems: [{ itemId: 'thermal_lamp', roomId: 'z1_porch', x: 3, y: 4 }],
   };
@@ -143,7 +143,7 @@ describe('SaveSystem', () => {
     const context = saveContextFor(db);
     const legacy = {
       ...legacySnapshot(db, 3),
-      floorItems: { z1_porch: ['salve', { itemId: 'thermal_lamp', x: 1, y: 2 }] },
+      floorItems: { z1_porch: ['medkit', { itemId: 'thermal_lamp', x: 1, y: 2 }] },
     };
 
     const next = migrate(legacy, context);
@@ -152,7 +152,7 @@ describe('SaveSystem', () => {
     expect(context.roomEntry?.z1_porch).toEqual(tile);
     expect(next.floorItems).toEqual({
       z1_porch: [
-        { itemId: 'salve', x: tile.x, y: tile.y },
+        { itemId: 'medkit', x: tile.x, y: tile.y },
         { itemId: 'thermal_lamp', x: 1, y: 2 },
       ],
     });
@@ -365,7 +365,7 @@ describe('SaveSystem', () => {
   it('throws save.floor:<roomId> for string floor items without a room entry tile', async () => {
     const db = await content();
     const context: SaveContext = { knownHeroIds: db.heroes.map((hero) => hero.id) };
-    const legacy = { ...legacySnapshot(db, 3), floorItems: { unknown_room: 'salve' } };
+    const legacy = { ...legacySnapshot(db, 3), floorItems: { unknown_room: 'medkit' } };
     let caught: unknown;
     let failed = false;
     try {

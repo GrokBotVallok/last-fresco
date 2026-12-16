@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { applyBattleResult } from '../../src/battle/applyBattle';
 import { BattleEngine, playBattle } from '../../src/battle/BattleEngine';
 import { buildBattle } from '../../src/battle/setup';
 import type { Command, EngineConfig } from '../../src/battle/types';
@@ -14,7 +15,7 @@ function shadowFight(rngState: number): EngineConfig {
       { id: 'sonya', nameKey: 'hero.sonya.name', hp: 58, maxHp: 58, atk: 8, def: 5, spd: 11, prayer: 2, items: [] },
     ],
     enemies: [
-      { id: 'wet_shadow', defId: 'wet_shadow', nameKey: 'monster.wet_shadow.name', hp: 18, maxHp: 18, atk: 8, def: 2, spd: 7, boss: false, ai: 'basic' },
+      { id: 'wet_shadow', defId: 'wet_shadow', nameKey: 'monster.wet_shadow.name', hp: 18, maxHp: 18, atk: 8, def: 2, spd: 7, boss: false, pattern: 'basic' },
     ],
   };
 }
@@ -52,7 +53,7 @@ describe('BattleEngine', () => {
       def: 4,
       spd: 8,
       boss: true,
-      ai: 'boss' as const,
+      pattern: 'butler' as const,
     };
     const hero = shadowFight(3).heroes[0];
     if (!hero) throw new Error('hero');
@@ -77,13 +78,13 @@ describe('BattleEngine', () => {
       def: 5,
       spd: 9,
       prayer: 2,
-      items: [{ id: 'salve', kind: 'heal' as const, power: 36, consume: true }],
+      items: [{ id: 'medkit', kind: 'heal' as const, power: 36, consume: true }],
     };
     const engine = new BattleEngine({
       rngState: 1,
       flags: {},
       heroes: [hero],
-      enemies: [{ id: 'mold_rat', defId: 'mold_rat', nameKey: 'monster.mold_rat.name', hp: 40, maxHp: 40, atk: 4, def: 0, spd: 1, boss: false, ai: 'basic' }],
+      enemies: [{ id: 'mold_rat', defId: 'mold_rat', nameKey: 'monster.mold_rat.name', hp: 40, maxHp: 40, atk: 4, def: 0, spd: 1, boss: false, pattern: 'basic' }],
     });
     engine.submit({ type: 'pray' });
     expect(engine.combatant('sonya').prayer).toBe(1);
@@ -96,7 +97,7 @@ describe('BattleEngine', () => {
         rngState: 2,
         flags: {},
         heroes: [{ ...hero, hp: 10, prayer: 0 }],
-        enemies: [{ id: 'mold_rat', defId: 'mold_rat', nameKey: 'monster.mold_rat.name', hp: 80, maxHp: 80, atk: 1, def: 0, spd: 1, boss: false, ai: 'basic' }],
+        enemies: [{ id: 'mold_rat', defId: 'mold_rat', nameKey: 'monster.mold_rat.name', hp: 80, maxHp: 80, atk: 1, def: 0, spd: 1, boss: false, pattern: 'basic' }],
       },
       (engine) => {
         const status = engine.status();
@@ -115,7 +116,7 @@ describe('BattleEngine', () => {
         rngState: 1,
         flags: {},
         heroes: [{ ...hero, hp: 5, maxHp: 5, prayer: 0, items: [], def: 0 }],
-        enemies: [{ id: 'wet_shadow', defId: 'wet_shadow', nameKey: 'monster.wet_shadow.name', hp: 40, maxHp: 40, atk: 50, def: 0, spd: 1, boss: false, ai: 'basic' }],
+        enemies: [{ id: 'wet_shadow', defId: 'wet_shadow', nameKey: 'monster.wet_shadow.name', hp: 40, maxHp: 40, atk: 50, def: 0, spd: 1, boss: false, pattern: 'basic' }],
       },
       attack,
     );
@@ -137,5 +138,40 @@ describe('BattleEngine', () => {
     const result = playBattle(config, policy);
     expect(result.outcome).toBe('victory');
     expect(playBattle(config, policy).log).toEqual(result.log);
+  });
+
+  it('passes hooks and the battle room to killHero in applyBattleResult', async () => {
+    const db = await content();
+    const state = createNewGame(db, 11);
+    const onGroupWipe = vi.fn();
+    const onBecomeActive = vi.fn();
+    const group = state.groups.find((entry) => entry.id === 'group_a');
+    if (!group) throw new Error('group');
+    const heroes = group.members.map((id) => ({
+      id,
+      hp: 0,
+      prayer: 0,
+      alive: false,
+      items: [{ id: db.heroes.find((hero) => hero.id === id)?.uniqueItem ?? '' }],
+    }));
+    const next = applyBattleResult(
+      state,
+      { outcome: 'groupWipe', heroes, log: [], rngState: state.rngState },
+      db,
+      { hooks: { onGroupWipe, onBecomeActive }, roomId: 'z1_vestibule' },
+    );
+    expect(next.groups.map((entry) => entry.id)).toEqual(['group_b']);
+    expect(next.activeGroupId).toBe('group_b');
+    expect(next.counters.encounter_cooldown).toBe(20);
+    expect(next.floorItems.z1_vestibule?.map((item) => item.itemId).sort()).toEqual(
+      ['thermal_lamp', 'flash_camera', 'lockpicks'].sort(),
+    );
+    expect(next.floorItems[group.roomId]).toBeUndefined();
+    expect(onGroupWipe).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_a', activatedGroupId: 'group_b' }),
+    );
+    expect(onBecomeActive).toHaveBeenCalledWith(
+      expect.objectContaining({ groupId: 'group_b', previousGroupId: 'group_a' }),
+    );
   });
 });

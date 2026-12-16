@@ -17,7 +17,18 @@ import { eventById, runEvent, type EventIO } from '../systems/EventRunner';
 import { createNewGame } from '../systems/GameFactory';
 import { dropItem, pickupAt, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
-import { killHero, leaderId, mergeGroups, splitGroup, switchGroup } from '../systems/PartySystem';
+import {
+  killHero,
+  leaderId,
+  mergeGroups,
+  onBecomeActive,
+  splitGroup,
+  switchGroup,
+  transferHero as transferPartyHero,
+  type BecomeActiveInfo,
+  type GroupWipeInfo,
+  type PartyHooks,
+} from '../systems/PartySystem';
 import {
   autosave as writeAutosave,
   loadAutosave,
@@ -104,6 +115,8 @@ export class Session {
   private docResolve: (() => void) | null = null;
   private battleResolve: ((result: BattleResult) => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private pendingWipe: GroupWipeInfo | null = null;
+  private pendingActive: BecomeActiveInfo | null = null;
 
   constructor(
     private game: GameLike,
@@ -141,6 +154,8 @@ export class Session {
     this.line = null;
     this.god = false;
     this.noEncounters = false;
+    this.pendingWipe = null;
+    this.pendingActive = null;
   }
 
   async bootRoom(): Promise<void> {
@@ -256,22 +271,25 @@ export class Session {
   }
 
   switchTo(groupId: string): void {
-    const before = activeGroup(this.state)?.roomId;
+    const beforeGroup = activeGroup(this.state);
+    const before = beforeGroup?.roomId;
     const result = switchGroup(this.state, groupId);
     if (!result.ok) {
       this.toast(this.text(result.error));
       return;
     }
-    this.adopt(result.state);
+    const activeInfo = onBecomeActive(result.state, beforeGroup?.id);
+    this.adopt(activeInfo.state);
     const after = activeGroup(this.state)?.roomId;
     if (after && after !== before) this.bus.emit('explore:room', { roomId: after });
     this.mode = 'explore';
+    if (activeInfo.roomId) void this.reenterActiveRoom();
   }
 
   split(ids: string[]): void {
     const group = activeGroup(this.state);
     if (!group) return;
-    const result = splitGroup(this.state, group.id, ids);
+    const result = splitGroup(this.state, group.id, ids, this.mode);
     if (!result.ok) {
       this.toast(this.text(result.error));
       return;
@@ -281,7 +299,17 @@ export class Session {
   }
 
   mergeInto(absorbId: string): void {
-    const result = mergeGroups(this.state, this.state.activeGroupId, absorbId);
+    const result = mergeGroups(this.state, this.state.activeGroupId, absorbId, this.mode);
+    if (!result.ok) {
+      this.toast(this.text(result.error));
+      return;
+    }
+    this.adopt(result.state);
+  }
+
+  transferHero(heroId: string, toGroupId: string): void {
+    const fromGroupId = this.state.heroes.find((hero) => hero.id === heroId)?.groupId ?? '';
+    const result = transferPartyHero(this.state, heroId, fromGroupId, toGroupId, this.mode);
     if (!result.ok) {
       this.toast(this.text(result.error));
       return;
@@ -387,7 +415,7 @@ export class Session {
   killLeader(): void {
     const id = leaderId(this.state);
     if (!id) return;
-    this.adopt(killHero(this.state, id));
+    this.adopt(killHero(this.state, id, { hooks: this.partyHooks() }));
   }
 
   async warp(roomId: string): Promise<void> {
@@ -602,6 +630,7 @@ export class Session {
       rng: Rng.fromState(this.state.rngState),
       god: this.god,
       signatureOf: (heroId) => signatureOf(this.content, heroId),
+      hooks: this.partyHooks(),
     }, this.io());
     this.adopt(next);
   }
@@ -726,24 +755,65 @@ export class Session {
     this.refresh();
     const outcome = result.outcome;
     if (outcome === 'groupWipe' && state.groups.length > 1) this.toast(this.text('battle.wipe'));
-    return { outcome, state: applyBattleResult(state, result, this.content) };
+    return {
+      outcome,
+      state: applyBattleResult(state, result, this.content, {
+        hooks: this.partyHooks(),
+        roomId: activeGroup(state)?.roomId,
+      }),
+    };
+  }
+
+  private partyHooks(): PartyHooks {
+    return {
+      onGroupWipe: (info) => {
+        this.pendingWipe = info;
+      },
+      onBecomeActive: (info) => {
+        this.pendingActive = info;
+      },
+    };
+  }
+
+  private async reenterActiveRoom(): Promise<void> {
+    if (this.ended) return;
+    const group = activeGroup(this.state);
+    if (!group) return;
+    const room = this.content.rooms.find((entry) => entry.id === group.roomId);
+    if (!room?.onEnter) return;
+    await this.occupy(async () => {
+      await this.runEventId(room.onEnter as string);
+    });
   }
 
   private adopt(next: GameState): void {
     const before = new Set(this.state.heroes.filter((hero) => hero.alive).map((hero) => hero.id));
+    const beforeRoom = activeGroup(this.state)?.roomId;
     this.state = next;
     const died = next.heroes.some((hero) => before.has(hero.id) && !hero.alive);
+    const wipe = this.pendingWipe;
+    this.pendingWipe = null;
     if (died) {
       try {
         writeAutosave(localStorage, this.state, this.label(), this.saveContext());
       } catch {
         /* ignore quota */
       }
-      this.toast(this.text('save.death'));
     }
+    if (wipe) this.toast(this.text('party.wiped', { id: this.groupLabel(wipe.groupId) }));
+    else if (died) this.toast(this.text('save.death'));
+    const activated = this.pendingActive;
+    this.pendingActive = null;
+    const afterRoom = activeGroup(this.state)?.roomId;
+    if (afterRoom && afterRoom !== beforeRoom) this.bus.emit('explore:room', { roomId: afterRoom });
     this.bus.emit('state:changed', undefined);
     this.refresh();
     if (!this.ended && this.state.groups.length === 0) this.goEnding();
+    if (activated && !this.ended) {
+      queueMicrotask(() => {
+        if (!this.ended) void this.reenterActiveRoom();
+      });
+    }
   }
 
   private goEnding(): void {

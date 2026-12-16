@@ -1,6 +1,6 @@
 # Архитектура
 
-Актуализировано под прототип Z1–Z3 (состояние `main` после #18). Правила игры живут в TypeScript-модулях `src/core`, `src/systems`, `src/battle`, которые не импортируют Phaser (это проверяет `tests/core/noEngine.test.ts`). Сцены только рисуют состояние и пробрасывают ввод. `Session` — единственный объект, который владеет `GameState` и запускает сцены/режимы.
+Актуализировано под прототип Z1–Z3 (состояние после #40). Правила игры живут в TypeScript-модулях `src/core`, `src/systems`, `src/battle`, которые не импортируют Phaser (это проверяет `tests/core/noEngine.test.ts`). Сцены только рисуют состояние и пробрасывают ввод. `Session` — единственный объект, который владеет `GameState` и запускает сцены/режимы.
 
 Случайность — детерминированный mulberry32 (`src/core/Rng.ts`), состояние `rngState` хранится в `GameState` и сохраняется. Порядок обращений к RNG в бою, событиях и встречах фиксирован; `Math.random()` в правилах не используется.
 
@@ -111,7 +111,7 @@ interface GameState {
 - `migrateLegacyIfNeeded`: одноразовый перенос legacy-контейнера в v2-ключи. Существующие v2-ключи приоритетнее; несовместимый/повреждённый legacy не блокирует чтение/запись v2 и остаётся в `localStorage` резервом (удаляется только после успешной миграции всех записей); нечитаемый v2-ключ также сохраняет legacy-резерв. При ошибке записи (например, `QuotaExceededError`) частично записанные в этом проходе ключи откатываются.
 - `migrate(input, context)`: версии 0/1 → 2. Добавляет `storyBag`, `counters` с дефолтами `truth_count`/`encounter_cooldown`, `timers`, `repaint`, `finalChoice`, нормализует `notesFound`/`roomsVisited`/`flags`; конвертирует `floorItems` (плоский массив `{ itemId, roomId, x, y }` или строковые элементы) в `Record<roomId, FloorItem[]>` (строки кладутся на тайл входа комнаты из `saveContextFor`); удаляет устаревшие поля v1 (заряды предметов и счётчик шагов до встречи); приводит группы к каноническим `group_a`/`group_b` для мигрированных сохранений.
 - `normalizeState`: проверяет инварианты партии, отклоняет сохранения с неизвестными текущему контенту id героев (`SaveError`, `SAVE_REJECTED_MESSAGE = 'Сохранение повреждено или создано другой версией'`), поднимает/исправляет группы и `activeGroupId`.
-- `saveContextFor(content)` строит `knownHeroIds` и `roomEntry`; `saveErrorMessage(error)` отдаёт текст для UI. API: `saveToSlot`/`loadSlot`, `autosave`/`loadAutosave`, `readStore`, `emptyStore`, `migrate`, `SaveError`.
+- `saveContextFor(content)` строит `knownHeroIds` и `roomEntry`; `saveErrorMessage(error)` отдаёт текст для UI. Экспорт/импорт/удаление: `exportSaveText(storage, target)` возвращает JSON слота/автосейва как есть; `importSaveText(text, slot, storage, context)` принимает blob `{savedAt,label,state}` или сырой `GameState` v1/v2, валидирует `schemaVersion`, мигрирует v1→v2, пишет только в ручной слот 1–3 (автосейв не затрагивается) и бросает `SaveError` с кодами `save.import.format/version/write`; `deleteSaveSlot(storage, slot)` удаляет ручной слот; `saveKeyFor(target)` возвращает ключ слота/автосейва. API: `saveToSlot`/`loadSlot`, `autosave`/`loadAutosave`, `exportSaveText`, `importSaveText`, `deleteSaveSlot`, `saveKeyFor`, `readStore`, `emptyStore`, `migrate`, `SaveError`.
 
 ### `EndingSystem.ts`
 
@@ -132,10 +132,10 @@ interface GameState {
 
 `Session.mode`: `title | explore | dialog | doc | qte | longAction | battle | menu | inventory | groups | journal | map | save | pause | settings | prototypeEnd | ending`. Модальные экраны открываются/закрываются только через `Session` (`openScreen`/`closeScreen`/`startScreen`), сцены не меняют `GameState` и `mode` (проверяется `tests/scenes/scenesContract.test.ts`).
 
-Сцены (зарегистрированы в `src/main.ts`, ключи — в `src/scenes/flow.ts`): `Boot`, `Title`, `Explore`, `UI`, `Battle`, `QTE`, `Document`, `Map`, `Journal`, `Group`, `Inventory`, `Save`, `Pause`, `Settings`, `PrototypeEnd`, `Ending`. Отдельной сцены предупреждения 18+ и модулей `ui/tutorial.ts`/`ui/settings.ts` пока нет (это W6/#36).
+Сцены (зарегистрированы в `src/main.ts`, ключи — в `src/scenes/flow.ts`): `Boot`, `Warning`, `Title`, `Explore`, `UI`, `Battle`, `QTE`, `Document`, `Map`, `Journal`, `Group`, `Inventory`, `Save`, `Pause`, `Settings`, `PrototypeEnd`, `Ending`. Модули W6/#36 на месте: `src/ui/tutorial.ts` (каталог подсказок, `ui_tut_*` вне `GameState`), `src/ui/settings.ts` (настройки доступности/звука/текста/QTE в `freska.settings.v1`), `src/scenes/WarningScene.ts` (18+).
 
-- `BootScene` грузит ассеты и карты по `MAP_IDS`, контент через `ContentLoader`, аудио, валидирует контент (`validateContent` с `fileExists: () => true`, `mode: content.manifest.mode`), подписывает тач-кнопки и debug-панель, затем запускает `Title`.
-- `TitleScene`: «Новая игра», «Продолжить» (только при наличии автосохранения), «Загрузить» (слоты 1–3 + автосейв), «Настройки», «Управление». Экспорт/импорт и удаление слотов в текущем коде отсутствуют.
+- `BootScene` грузит ассеты и карты по `MAP_IDS`, контент через `ContentLoader`, аудио, валидирует контент (`validateContent` с `fileExists: () => true`, `mode: content.manifest.mode`), подписывает тач-кнопки, текст портретной заглушки (`ui.rotate`) и debug-панель; затем через `consumeWarning(settings, sessionStorage)` запускает `Warning` (18+ до `Title`, один раз за сессию при отключённой настройке) или сразу `Title`. В `main.ts` `mountOrientation` включает портретную заглушку и паузу `game.loop` вне QTE; в QTE заглушка скрыта CSS и таймер идёт.
+- `TitleScene` — тонкий рендерер поверх чистого `ui/titleController.ts` (`TitleController`) и `ui/titleLayout.ts`; логика и раскладка покрыты тестами без Phaser. Потоки: «Новая игра» (при любом сейве — подтверждение `menu.confirm_new`), «Продолжить» (только при наличии `game.save.v2.auto`), «Загрузить» (карточки трёх слотов и автосейва: дата/время, время игры `мм:сс`, состав активной связки; страница слота: «Загрузить» с подтверждением `menu.confirm_load`, «Удалить» с подтверждением для ручных слотов, «Экспортировать» JSON, «Импортировать»), «Импортировать сохранение» (выбор слота 1–3, файл `.json`, v1→v2, ошибки `menu.error_import_format/version/write`, автосейв не затрагивается), «Настройки», «Управление». Экспорт скачивает `lastfresco-save-<slot|auto>-<YYYYMMDD-HHMM>.json` (`ui/saveFiles.ts`), внизу — предупреждение о `localStorage`; `Esc/X` возвращает на уровень назад.
 - `ExploreScene` + `UIScene`: карта/объекты/герои/предметы/маркеры, вспышка и затемнение по `fx`, HUD (связка, зона/комната, карточки героев, чип `Tab`, чипы `I`/`J`, контекстное действие), тосты, диалог, полоса `longAction`. Ввод HUD идёт в `Session.handleKey`/`holdMove`.
 - `BattleScene`: команды «Атака»/«Предмет»/«Молитва»/«Бегство» (бегство скрыто при `noFlee`/боссе), выбор цели/союзника/предмета, лог, плашка статусов; `Esc/X` в бою — назад по фазе или пауза боя; `Enter/Z` — подтверждение.
 - `QTEScene`: оверлей с таймером по `performance.now()`, окно из `qteSpec` (`qte_plaster` 1500 мс, `qte_chandelier` 1200 мс), клавиши `Space`/`Enter`: любая другая клавиша — провал; на тач — кнопка «Нажать!»; баннер успеха/провала 250 мс; результат возвращается в `EventRunner`, урон наносится `onFail`-действиями события.
@@ -144,9 +144,11 @@ interface GameState {
 - `JournalScene`: вкладки «Записки», «Фрески», «Кассеты» (заглушка полной версии), «Правда: X / 3», открытие документа в режиме повторного чтения.
 - `GroupScene`: карточки связок, потери, операции «Сделать активной», «Передать героя», «Разделить», «Слить группы» (через `Session`/`PartySystem`).
 - `InventoryScene`: вкладки «Герои» (уникальный предмет и 2 слота, применение `medkit`) и «Сюжетный мешок».
-- `SaveScene`: три ручных слота, подтверждение перезаписи, `Esc/X` — закрыть; ошибки `localStorage` показываются тостом, игра продолжается.
+- `SaveScene`: три ручных слота, подтверждение перезаписи, `Esc/X` — закрыть; ошибки `localStorage` показываются тостом, игра продолжается. Автосейв пишется `Session` после босса, гибели/`GroupWipe` и перед экраном конца прототипа; загрузка — с титула, `EndingScene` и `PrototypeEndScene`.
 - `PauseScene`: «Продолжить», «Инвентарь», «Журнал», «Карта» (если открыта), «Настройки», «Управление», «Выйти в меню» с подтверждением; в бою — сокращённое меню; прямой записи сохранения нет.
-- `SettingsScene`: пока ограниченная заглушка — переключатель общего звука и язык-заглушка «русский»; настройки доступности/текста/QTE и их сохранение — #36.
+- `SettingsScene`: полный экран настроек из `ui/settings.ts` — громкости (общая/музыка/SFX/эмбиент), скорость текста, подсказки и их сброс, окно QTE +50% (2250/1800 мс), «Уменьшить вспышки/анимации», тряска, контрастный фокус, предупреждение при запуске, язык-заглушка «русский», сброс настроек (не трогает сейвы и `ui_tut_*`). Доступен с титула, из предупреждения 18+ и паузы; в бою — только настройки/управление.
+- `WarningScene`: заголовок `18+`, текст о хорроре/вспышках, «Продолжить» и «Настройки доступности»; `Esc/X` не закрывает.
+- `UIScene` HUD: активная связка, `Tab · A/B` только при двух живых связках и `intro_vestibule_seen`, HP; при HP < 30% полоса цветом 13, число HP цветом текста и мигающая иконка `!` (не чаще раза в 1.2 с; при «Уменьшить анимации» — статично), тосты, диалог, полоса `longAction`.
 - `PrototypeEndScene`: «Конец прототипа», статистика (`prototypeEndModel`), «В меню», «Загрузить сохранение».
 - `EndingScene`: `ending_0` со статистикой, «В меню», «Загрузить сохранение».
 - `flow.ts`: `SCENE_KEYS`, `SCREEN_SCENES` (соответствие `ScreenMode` → ключ сцены), `showTitle`/`showEnding`/`showPrototypeEnd`.
@@ -198,7 +200,7 @@ interface GameState {
 - `tests/systems` — схемы, `GameFactory`, `SaveSystem`, `PartySystem`, `InventorySystem`, `EventRunner`, `EncounterSystem`, `MovementSystem`, `EndingSystem`.
 - `tests/battle` — движок, формулы, масштабирование, предметы.
 - `tests/content` — валидатор (включая 31 подмножество), генераторы/карты, i18n, контент прототипа, `playthrough.test.ts` (smoke-проверка дерева и старта игры + сценарный проход критического пути Z1–Z3, воспроизводимость по seed и альтернативные ветки).
-- `tests/scenes`, `tests/ui` — контракты сцен 480×270, ввод, тема, тач, представления (`ui/views.ts`), аудио, debug-панель.
+- `tests/scenes`, `tests/ui` — контракты сцен 480×270, ввод, тема, тач, представления (`ui/views.ts`), аудио, debug-панель, настройки/подсказки, потоки титула (`titleController`/`titleLayout`), экспорт/импорт/удаление слотов, портретная заглушка (`orientation`), HUD-хелперы низкого HP.
 - `tests/tools` — CLI валидатора и генераторы.
 
 Команды (Windows PowerShell — `npm.cmd`): `npm.cmd run dev`, `npm.cmd run build` (`tsc --noEmit && vite build`), `npm.cmd test` (`vitest run`), `npm.cmd run lint` (`eslint .`), `npm.cmd run validate-content`, `npm.cmd run validate-content:full`, `npm.cmd run build:maps`, `npm.cmd run gen:assets`, `npm.cmd run preview`. `.github/workflows/pages.yml` — только определение публикации (вручную, `workflow_dispatch`), из репозитория ничего не публикуется.
@@ -206,8 +208,8 @@ interface GameState {
 ## Известные остатки (открытые Issues)
 
 - W5: `PlanSchema`, загрузка `content/plan.json` в `ContentLoader`/`ContentDB.plan` и проверка валидатором — #35. До этого `MapScene` рисует сетку-заглушку из `ui/views.ts`.
-- W6: `WarningScene` (18+), `src/ui/tutorial.ts` (каталог и UI-флаги подсказок), `src/ui/settings.ts` (настройки доступности/текста/QTE) — #36; сейчас `SettingsScene` показывает только общий звук и заглушку языка, `HINT_IDS` содержит 16 id.
-- W7: тесты адаптивных веток — #39; финальный прогон и ручной чек-лист — #40. Сценарный тест `playthrough.test.ts` влит (#37).
+- W6/W7 закрыты и влиты: #18, #36 (`WarningScene`, `tutorial.ts`, `settings.ts`), #37 (`playthrough.test.ts`), #38 (документация), #39 (тесты адаптивных веток), #40 (финальный прогон и `docs/CHECKLIST.md`).
 - Арт-библия: палитра — #31; анимации гибели, трупы и декали крови — #32; портреты 48×48 и три выражения — #33; шкаф в гардеробной — #34.
+- UI-полировка по 03 §2/§8.2 — #41: подключить Pixelify Sans/Press Start 2P/PT Serif, 9-slice панелей, целочисленный масштаб ×2/×3/×4 и зоны чипов ≥44 CSS px.
 
 Двери, предметы и головоломки — это флаги и события в контенте. Исходные игровые файлы не содержат названий, персонажей или мест из сторонних игр; валидатор отклоняет запрещённые слова.

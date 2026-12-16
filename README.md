@@ -129,4 +129,5 @@ npm.cmd exec -- tsx tools/validate-content.ts --mode prototype --root public
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — устройство кода, состояние v2, системы, бой, сцены, генераторы и валидатор.
 - [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) — границы прототипа Z1–Z3 и ссылки на исходные документы 01–03.
+- [`docs/CHECKLIST.md`](docs/CHECKLIST.md) — финальный прогон и чек-лист критериев 01 §8 / 03 §9.1–9.2 (#40).
 - [`PLAN.md`](PLAN.md) — архитектурный план и статус волн W1–W7.

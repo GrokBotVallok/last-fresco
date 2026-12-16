@@ -7,6 +7,7 @@ import { SCREEN_H, SCREEN_W } from './core/constants';
 import { AudioBus } from './ui/audio';
 import { mountDebug } from './ui/debugPanel';
 import { InputAdapter } from './ui/InputAdapter';
+import { mountOrientation } from './ui/orientation';
 import { mountTouch } from './ui/touchControls';
 import { BattleScene } from './scenes/BattleScene';
 import { BootScene } from './scenes/BootScene';
@@ -74,6 +75,7 @@ const game = new Phaser.Game({
 
 mountTouch(input, () => audio.unlock(), game);
 mountDebug(game);
+mountOrientation(game, input);
 
 game.events.once('ready', () => {
   game.canvas.tabIndex = 0;
@@ -81,4 +83,5 @@ game.events.once('ready', () => {
     audio.unlock();
     game.canvas.focus();
   });
+  game.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 });

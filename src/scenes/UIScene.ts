@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { activeGroup, heroById } from '../core/state';
 import { inputOf, sessionMaybe, sessionOf } from '../ui/registry';
+import { isLowHp, lowHpWarningVisible } from '../ui/hud';
 import { revealText, textSpeedCps } from '../ui/settings';
 import { HUD_H } from '../core/constants';
 import { DANGER, GOLD, HUD_Y, INK, MUTED, SCREEN_W } from '../ui/theme';
@@ -29,6 +30,7 @@ export class UIScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private lastLongDraw = 0;
   private lastDialogDraw = 0;
+  private lowHpVisible = true;
   private dialogDoneLine: Session['line'] = null;
   private bindings: { offRefresh: () => void; offEnding: () => void } | null = null;
 
@@ -59,6 +61,20 @@ export class UIScene extends Phaser.Scene {
     for (const code of inputOf(this).drain()) session.handleKey(code);
     session.holdMove(delta);
     session.expireToast();
+    if (session.mode === 'explore') {
+      const group = activeGroup(session.state);
+      const hasLow = group?.members.some((id) => {
+        const hero = heroById(session.state, id);
+        return hero.alive && isLowHp(hero.hp, hero.maxHp);
+      });
+      if (hasLow) {
+        const visible = lowHpWarningVisible(Date.now(), !session.settings.reduceAnimations);
+        if (visible !== this.lowHpVisible) {
+          this.lowHpVisible = visible;
+          this.redraw();
+        }
+      }
+    }
     if (session.mode === 'longAction' && Date.now() - this.lastLongDraw >= 100) {
       this.lastLongDraw = Date.now();
       this.redraw();
@@ -140,11 +156,17 @@ export class UIScene extends Phaser.Scene {
       const label = this.draw.text(x + 21, y - 1, name, { size: 8, color: INK });
       label.setDepth(10);
       const ratio = hero.maxHp === 0 ? 0 : hero.hp / hero.maxHp;
-      const low = ratio < 0.3;
+      const low = isLowHp(hero.hp, hero.maxHp);
       const color = low ? 0xd9433a : 0x9aa394;
       bar(g, x + 21, y + 10, 24, 3, ratio, color);
-      const hp = this.draw.text(x + 48, y + 8, `${hero.hp}`, { size: 8, color: low ? DANGER : INK });
+      const hp = this.draw.text(x + 48, y + 8, `${hero.hp}`, { size: 8, color: INK });
       hp.setDepth(10);
+      if (low && this.lowHpVisible) {
+        // 03 §3.2: low HP is not colour-only — a blinking warning icon sits beside the number.
+        const warning = this.draw.text(x + 78, y + 7, '!', { size: 9, color: DANGER });
+        warning.setOrigin(0.5, 0);
+        warning.setDepth(10);
+      }
     });
 
     const groups = this.livingGroups(session);

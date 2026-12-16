@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { loadContent } from '../core/ContentLoader';
+import { t } from '../core/i18n';
 import { MAP_IDS } from '../core/mapIds';
 import { validateContent } from '../systems/ContentValidate';
 import { audioOf } from '../ui/registry';
@@ -65,6 +66,8 @@ export class BootScene extends Phaser.Scene {
       this.registry.set('content', content);
       this.registry.set('i18n', content.i18n);
       labelTouch(content.i18n);
+      const rotate = document.getElementById('portrait-text');
+      if (rotate) rotate.textContent = t(content.i18n, 'ui.rotate');
       bindDebug(content, content.i18n);
       if (typeof window !== 'undefined') window.__FRESKA__ = { session: null, ready: true };
       const settings = loadSettings();

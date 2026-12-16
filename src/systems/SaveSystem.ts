@@ -514,3 +514,67 @@ export function loadAutosave(storage: Storage, context: SaveContext): GameState 
   migrateLegacyIfNeeded(storage, context);
   return decodeKey(storage, SAVE_AUTO_KEY, context)?.state ?? null;
 }
+
+export type SaveSlot = 0 | 1 | 2;
+export type SaveTarget = SaveSlot | 'auto';
+
+export function saveKeyFor(target: SaveTarget): string {
+  return target === 'auto' ? SAVE_AUTO_KEY : SAVE_SLOT_KEYS[target];
+}
+
+/** Raw JSON stored for a slot/autosave, exactly as kept in `localStorage`. */
+export function exportSaveText(storage: Storage, target: SaveTarget): string | null {
+  return storage.getItem(saveKeyFor(target));
+}
+
+/** Manual slot deletion; the autosave cannot be deleted from the UI (03 §4.1). */
+export function deleteSaveSlot(storage: Storage, target: SaveSlot): void {
+  storage.removeItem(SAVE_SLOT_KEYS[target]);
+}
+
+/**
+ * Parses an exported save file (blob `{savedAt,label,state}` or raw v1/v2
+ * `GameState`), migrates v1 -> v2 and writes it into a manual slot 1-3.
+ * The autosave is never touched. Throws `SaveError` with `save.import.*` codes
+ * for malformed files, unsupported versions and storage write failures.
+ */
+export function importSaveText(
+  text: string,
+  slot: SaveSlot,
+  storage: Storage,
+  context: SaveContext,
+  now = new Date(),
+): SaveBlob {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch {
+    throw new SaveError('save.import.format');
+  }
+  if (!isRecord(parsed)) throw new SaveError('save.import.format');
+  const rawState = isRecord(parsed.state) ? parsed.state : parsed;
+  if (!('schemaVersion' in rawState)) throw new SaveError('save.import.format');
+  const version = Number(rawState.schemaVersion);
+  if (version !== 1 && version !== 2) throw new SaveError('save.import.version');
+  let state: GameState;
+  try {
+    state = migrate(rawState, context);
+  } catch (error) {
+    if (error instanceof SaveError && error.code.startsWith('save.schema:')) {
+      throw new SaveError('save.import.version');
+    }
+    throw new SaveError('save.import.format');
+  }
+  const blob: SaveBlob = {
+    savedAt: typeof parsed.savedAt === 'string' && parsed.savedAt ? parsed.savedAt : now.toISOString(),
+    label: typeof parsed.label === 'string' ? parsed.label : '',
+    state,
+  };
+  try {
+    migrateLegacyIfNeeded(storage, context);
+    storage.setItem(SAVE_SLOT_KEYS[slot], JSON.stringify(blob));
+  } catch {
+    throw new SaveError('save.import.write');
+  }
+  return blob;
+}

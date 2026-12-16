@@ -1322,11 +1322,6 @@ export class Session {
     if (this.game.scene.isPaused('Explore')) this.game.scene.resume('Explore');
     if (this.mode === 'battle') this.mode = 'explore';
     this.syncAmbience(activeGroup(this.state)?.roomId ?? this.content.manifest.startRoom);
-    this.markHintSeen('ui_tut_battle_basic');
-    this.markHintSeen('ui_tut_battle_after_first');
-    this.markHintSeen('ui_tut_boss_no_kit');
-    this.markHintSeen('ui_tut_boss_seams');
-    if (result.outcome === 'victory') this.markHintSeen('ui_tut_flee');
     if (encounterId === 'enc_tutorial_shadow' && result.outcome === 'victory') {
       this.hintEvent = 'tutorial_battle_won';
     }

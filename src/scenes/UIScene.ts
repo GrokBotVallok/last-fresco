@@ -29,6 +29,7 @@ export class UIScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private lastLongDraw = 0;
   private lastDialogDraw = 0;
+  private dialogDoneLine: Session['line'] = null;
   private bindings: { offRefresh: () => void; offEnding: () => void } | null = null;
 
   constructor() {
@@ -65,9 +66,16 @@ export class UIScene extends Phaser.Scene {
     if (session.mode === 'dialog' && session.line) {
       const cps = textSpeedCps(session.settings);
       if (cps > 0) {
-        const shown = revealText(session.line.text, Date.now() - session.lineStartedAt, cps);
-        if (shown.length < session.line.text.length && Date.now() - this.lastDialogDraw >= 50) {
-          this.lastDialogDraw = Date.now();
+        const now = Date.now();
+        const shown = revealText(session.line.text, now - session.lineStartedAt, cps);
+        if (shown.length >= session.line.text.length) {
+          // Always paint the completed line once, even if the last tick already revealed it.
+          if (this.dialogDoneLine !== session.line) {
+            this.dialogDoneLine = session.line;
+            this.redraw();
+          }
+        } else if (now - this.lastDialogDraw >= 50) {
+          this.lastDialogDraw = now;
           this.redraw();
         }
       }

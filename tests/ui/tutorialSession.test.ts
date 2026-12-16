@@ -5,6 +5,7 @@ import type { RoomRuntime, MapObject } from '../../src/core/roomRuntime';
 import type { EventDef, GameState, RoomDef } from '../../src/core/schemas';
 import { Session, type GameLike } from '../../src/core/Session';
 import { createNewGame } from '../../src/systems/GameFactory';
+import type { BattleResult } from '../../src/battle/types';
 import type { AudioBus } from '../../src/ui/audio';
 import { InputAdapter } from '../../src/ui/InputAdapter';
 import type { StorageLike } from '../../src/ui/settings';
@@ -343,6 +344,44 @@ describe('Session tutorial hint integration', () => {
       session.closeScreen();
       await groupsPromise;
       spy.mockRestore();
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('does not mark battle hints seen after an unrelated battle without ackHint', async () => {
+    const { session, storage } = await setup();
+    try {
+      const privatePlay = (
+        session as unknown as {
+          playBattle: (state: GameState, encounterId: string) => Promise<{ outcome: string; state: GameState }>;
+        }
+      ).playBattle.bind(session);
+      const promise = privatePlay(session.state, 'enc_porch_shadow');
+      expect(session.mode).toBe('battle');
+      expect(session.peekHint()?.id).toBe('ui_tut_battle_basic');
+      const result: BattleResult = {
+        outcome: 'victory',
+        encounterId: 'enc_porch_shadow',
+        noFlee: false,
+        heroes: [],
+        log: [],
+        rngState: session.state.rngState,
+        consumedFromBag: [],
+      };
+      session.resolveBattle(result);
+      await promise;
+      expect(session.mode).toBe('explore');
+      for (const id of [
+        'ui_tut_battle_basic',
+        'ui_tut_battle_after_first',
+        'ui_tut_flee',
+        'ui_tut_boss_intro',
+        'ui_tut_boss_no_kit',
+        'ui_tut_boss_seams',
+      ]) {
+        expect(isHintSeen(id, storage), id).toBe(false);
+      }
     } finally {
       session.destroy();
     }

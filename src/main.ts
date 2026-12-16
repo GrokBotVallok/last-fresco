@@ -24,6 +24,7 @@ import { SaveScene } from './scenes/SaveScene';
 import { SettingsScene } from './scenes/SettingsScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
+import { WarningScene } from './scenes/WarningScene';
 import './styles.css';
 
 const input = new InputAdapter();
@@ -46,6 +47,7 @@ const game = new Phaser.Game({
   },
   scene: [
     BootScene,
+    WarningScene,
     TitleScene,
     ExploreScene,
     UIScene,

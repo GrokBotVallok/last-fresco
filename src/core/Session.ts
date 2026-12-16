@@ -9,6 +9,22 @@ import type { Dir, GameState, I18nTree } from './schemas';
 import { activeGroup, survivors } from './state';
 import { ambienceForRoom, type AudioBus } from '../ui/audio';
 import type { InputAdapter } from '../ui/InputAdapter';
+import {
+  applyAudioSettings,
+  loadSettings,
+  patchSettings,
+  qteWindowMs,
+  resetSettings as defaultSettings,
+  saveSettings,
+  type SettingsData,
+} from '../ui/settings';
+import {
+  markHintSeen as persistHintSeen,
+  pickHint,
+  resetHints as clearHintFlags,
+  syncObsoleteHints,
+  type HintContext,
+} from '../ui/tutorial';
 import { DIRS, DIR_VEC } from './dir';
 import { isCancel, isConfirm } from '../ui/widgets';
 import { SCREEN_SCENES, showEnding, showPrototypeEnd, showTitle, type ScreenMode } from '../scenes/flow';
@@ -152,6 +168,8 @@ export class Session {
   docKey: ((code: string) => void) | null = null;
   menuKey: ((code: string) => void) | null = null;
   longAction: LongActionRuntime | null = null;
+  settings: SettingsData;
+  hint: { id: string; textKey: string; text: string } | null = null;
 
   private booted = false;
   private ended = false;
@@ -173,6 +191,7 @@ export class Session {
   private pendingActiveRecheck = false;
   private longActionCancel: (() => void) | null = null;
   private busyToastAt = 0;
+  private hintEvent: string | null = null;
 
   constructor(
     private game: GameLike,
@@ -182,6 +201,8 @@ export class Session {
     private input: InputAdapter,
   ) {
     this.state = createNewGame(content, 1);
+    this.settings = loadSettings();
+    applyAudioSettings(this.audio, this.settings);
     this.bus.on('explore:room', ({ roomId }) => this.syncAmbience(roomId));
     this.timer = setInterval(() => {
       if (this.ended || this.mode === 'title') return;
@@ -202,6 +223,7 @@ export class Session {
   }
 
   newGame(seed: number): void {
+    clearHintFlags();
     this.assume(createNewGame(this.content, seed >>> 0));
   }
 
@@ -220,6 +242,69 @@ export class Session {
     this.pendingActiveRecheck = false;
     this.pauseOrigin = 'explore';
     this.docFromJournal = false;
+    this.hint = null;
+    this.hintEvent = null;
+    this.recomputeHint();
+  }
+
+  /** Updates settings in memory and in dedicated storage (never in saves). */
+  updateSettings(patch: Partial<SettingsData>): void {
+    this.settings = patchSettings(this.settings, patch);
+    saveSettings(this.settings);
+    applyAudioSettings(this.audio, this.settings);
+    this.refresh();
+  }
+
+  /** Restores default settings; saves and tutorial flags stay untouched. */
+  resetSettings(): void {
+    this.settings = defaultSettings();
+    applyAudioSettings(this.audio, this.settings);
+    this.refresh();
+  }
+
+  /** Clears all `ui_tut_*` flags (new game / "show hints again"). */
+  resetHints(): void {
+    clearHintFlags();
+    this.hint = null;
+    this.hintEvent = null;
+    this.recomputeHint();
+    this.refresh();
+  }
+
+  markHintSeen(id: string): void {
+    persistHintSeen(id);
+    if (this.hint?.id === id) this.hint = null;
+  }
+
+  /** Signals a discrete tutorial trigger and recomputes the active hint. */
+  signalHint(event: string): void {
+    this.hintEvent = event;
+    this.recomputeHint();
+    this.refresh();
+  }
+
+  /** Current tutorial hint (non-blocking advice strip), if any. */
+  peekHint(): { id: string; textKey: string; text: string } | null {
+    return this.hint;
+  }
+
+  private recomputeHint(): void {
+    const ctx: HintContext = {
+      state: this.state,
+      content: this.content,
+      settings: { showHints: this.settings.showHints },
+      mode: this.mode,
+      event: this.hintEvent ?? undefined,
+    };
+    this.hintEvent = null;
+    syncObsoleteHints(ctx);
+    const pick = pickHint(ctx);
+    if (!pick) {
+      this.hint = null;
+      return;
+    }
+    this.hint = { id: pick.id, textKey: pick.textKey, text: this.text(pick.textKey) };
+    if (pick.oneShot) persistHintSeen(pick.id);
   }
 
   async bootRoom(): Promise<void> {
@@ -301,6 +386,7 @@ export class Session {
     if (this.state.flags.map_opened !== true) {
       this.audio.play('sfx_ui_deny');
       this.toast(this.text('ui.map_unavailable'));
+      this.signalHint('map_denied');
       return;
     }
     void this.openScreen('map');
@@ -313,6 +399,7 @@ export class Session {
       this.toast(this.text('ui.groups_unavailable'));
       return;
     }
+    this.markHintSeen('ui_tut_group_switch');
     void this.openScreen('groups');
   }
 
@@ -353,6 +440,16 @@ export class Session {
   /** Opens a modal screen scene and resolves when the screen closes. */
   openScreen(mode: ScreenMode): Promise<void> {
     this.startScreen(mode);
+    if (mode === 'journal') {
+      if (this.state.notesFound.length === 0) {
+        this.hintEvent = 'journal_empty';
+        this.recomputeHint();
+        this.refresh();
+      } else {
+        this.markHintSeen('ui_tut_truth');
+      }
+    }
+    if (mode === 'inventory') this.markHintSeen('ui_tut_inventory');
     return new Promise((resolve) => {
       this.screenResolve = resolve;
     });
@@ -360,12 +457,17 @@ export class Session {
 
   closeScreen(): void {
     const key = this.currentScreenKey();
+    const previousMode = this.mode;
     if (key && this.game.scene.isActive(key)) this.game.scene.stop(key);
+    if (previousMode === 'save') this.markHintSeen('ui_tut_save');
+    if (previousMode === 'groups') this.markHintSeen('ui_tut_group_switch');
+    if (previousMode === 'inventory') this.markHintSeen('ui_tut_inventory');
     if (this.mode === 'pause' && this.pauseOrigin === 'battle') {
       this.mode = 'battle';
       if (this.game.scene.isPaused('Battle')) this.game.scene.resume('Battle');
       this.pauseOrigin = 'explore';
       this.settleScreen();
+      this.recomputeHint();
       this.refresh();
       return;
     }
@@ -373,6 +475,7 @@ export class Session {
     if (isScreenMode(this.mode)) this.mode = 'explore';
     this.pauseOrigin = 'explore';
     this.settleScreen();
+    this.recomputeHint();
     this.refresh();
     if (wasGroups && this.pendingActiveRecheck) {
       this.pendingActiveRecheck = false;
@@ -399,6 +502,7 @@ export class Session {
     this.settleScreen();
     this.mode = mode;
     this.audio.play('sfx_ui_confirm');
+    this.recomputeHint();
     this.refresh();
     if (this.game.scene.isActive(target)) this.game.scene.stop(target);
     this.game.scene.start(target);
@@ -420,6 +524,7 @@ export class Session {
     this.line = null;
     if (this.mode === 'dialog') this.mode = 'explore';
     resolve();
+    this.recomputeHint();
     this.refresh();
   }
 
@@ -435,6 +540,7 @@ export class Session {
       const plan = planMove(this.state, this.content, dir, rng, { encounters: !this.noEncounters });
       this.adopt(plan.state);
       if (plan.blocked || !plan.moved || this.ended) return;
+      this.markHintSeen('ui_tut_move');
       for (const id of plan.picked) this.toast(this.text('item.picked', { name: this.itemName(id) }));
       if (plan.full) this.toast(this.text('item.full'));
       if (plan.exit) {
@@ -456,6 +562,7 @@ export class Session {
     await this.occupy(async () => {
       const found = findInteract(this.state, this.content);
       if (!found) return;
+      this.markHintSeen('ui_tut_interact_far');
       if (found.floor) {
         const group = activeGroup(this.state);
         if (group) this.takeFloor(group.roomId, found.floor.x, found.floor.y);
@@ -500,6 +607,7 @@ export class Session {
     }
     const activeInfo = onBecomeActive(result.state, beforeGroup?.id);
     this.adopt(activeInfo.state);
+    this.markHintSeen('ui_tut_group_switch');
     const after = activeGroup(this.state)?.roomId;
     if (after && after !== before) this.bus.emit('explore:room', { roomId: after });
     if (this.mode === 'groups') {
@@ -540,6 +648,7 @@ export class Session {
       this.toast(this.text(result.error));
       return;
     }
+    this.markHintSeen('ui_tut_exchange');
     this.adopt(result.state);
   }
 
@@ -557,6 +666,7 @@ export class Session {
       this.toast(this.text(result.error));
       return;
     }
+    if (itemId === 'medkit') this.markHintSeen('ui_tut_inventory');
     if (result.textKey) {
       this.audio.play('sfx_heal');
       this.toast(this.text(result.textKey, { ...result.vars, name: this.heroName(targetId) }));
@@ -593,6 +703,7 @@ export class Session {
   saveTo(slot: 0 | 1 | 2): boolean {
     try {
       saveToSlot(localStorage, slot, this.state, this.label(), this.saveContext());
+      this.markHintSeen('ui_tut_save');
       this.toast(this.text('ui.saved'));
       return true;
     } catch (error) {
@@ -625,6 +736,7 @@ export class Session {
     const roomId = activeGroup(next)?.roomId ?? this.content.manifest.startRoom;
     this.bus.emit('state:changed', undefined);
     this.bus.emit('explore:room', { roomId });
+    this.recomputeHint();
     this.refresh();
     return true;
   }
@@ -763,7 +875,9 @@ export class Session {
     if (this.game.scene.isActive('QTE')) this.game.scene.stop('QTE');
     this.qteSpec = null;
     if (this.mode === 'qte') this.mode = 'explore';
+    if (!ok) this.hintEvent = 'qte_failed';
     resolve(ok);
+    this.recomputeHint();
     this.refresh();
   }
 
@@ -776,7 +890,9 @@ export class Session {
     const back = this.docFromJournal;
     this.docFromJournal = false;
     if (this.mode === 'doc') this.mode = 'explore';
+    this.markHintSeen('ui_tut_doc_read');
     resolve();
+    this.recomputeHint();
     this.refresh();
     if (back && !this.ended && activeGroup(this.state)) {
       queueMicrotask(() => {
@@ -950,11 +1066,14 @@ export class Session {
       interruptOnEncounter: spec.interruptOnEncounter === true,
     };
     this.audio.play('sfx_ui_confirm');
+    this.recomputeHint();
     this.refresh();
     this.bus.emit('longAction:start', { id: spec.id, durationMs, labelKey: spec.labelKey });
     if (this.autoplay) {
       this.longAction = null;
       this.mode = 'explore';
+      this.markHintSeen('ui_tut_longaction');
+      this.recomputeHint();
       this.refresh();
       return Promise.resolve('done');
     }
@@ -970,7 +1089,9 @@ export class Session {
         this.longAction = null;
         this.longActionCancel = null;
         if (this.mode === 'longAction') this.mode = 'explore';
+        this.markHintSeen('ui_tut_longaction');
         this.bus.emit('longAction:end', { id: spec.id });
+        this.recomputeHint();
         this.refresh();
         resolve(outcome);
       };
@@ -1070,9 +1191,11 @@ export class Session {
   }
 
   private qte(spec: QteSpec): Promise<boolean> {
-    this.qteSpec = spec;
+    // 03 §4.11/§8.1: the +50% accessibility setting stretches the reaction window only.
+    this.qteSpec = { ...spec, windowMs: qteWindowMs(spec.windowMs, this.settings) };
     this.mode = 'qte';
     this.audio.play('sfx_ui_confirm');
+    this.recomputeHint();
     this.refresh();
     if (this.game.scene.isActive('QTE')) this.game.scene.stop('QTE');
     this.game.scene.start('QTE');
@@ -1121,6 +1244,8 @@ export class Session {
     this.battleConfig = config;
     this.mode = 'battle';
     this.audio.loopPlay('battle');
+    this.hintEvent = encounterId === 'enc_butler' ? 'boss_intro' : 'battle_command';
+    this.recomputeHint();
     this.refresh();
     if (this.game.scene.isActive('Explore')) this.game.scene.pause('Explore');
     const result = await new Promise<BattleResult>((resolve) => {
@@ -1133,6 +1258,12 @@ export class Session {
     if (this.game.scene.isPaused('Explore')) this.game.scene.resume('Explore');
     if (this.mode === 'battle') this.mode = 'explore';
     this.syncAmbience(activeGroup(this.state)?.roomId ?? this.content.manifest.startRoom);
+    this.markHintSeen('ui_tut_battle_basic');
+    this.markHintSeen('ui_tut_battle_after_first');
+    if (encounterId === 'enc_tutorial_shadow' && result.outcome === 'victory') {
+      this.hintEvent = 'tutorial_battle_won';
+    }
+    this.recomputeHint();
     this.refresh();
     const outcome = result.outcome;
     if (outcome === 'groupWipe' && state.groups.length > 1) this.toast(this.text('battle.wipe'));
@@ -1193,6 +1324,7 @@ export class Session {
     const afterRoom = activeGroup(this.state)?.roomId;
     if (afterRoom && afterRoom !== beforeRoom) this.bus.emit('explore:room', { roomId: afterRoom });
     this.bus.emit('state:changed', undefined);
+    this.recomputeHint();
     this.refresh();
     if (!this.ended && this.state.groups.length === 0) this.goEnding();
     if (activated && !this.ended) {
@@ -1208,6 +1340,7 @@ export class Session {
     this.mode = 'ending';
     this.endingId = resolveEnding(this.content.endings, this.state).id;
     this.audio.stop();
+    this.recomputeHint();
     this.refresh();
     this.bus.emit('ending', { id: this.endingId });
     showEnding(this.game);

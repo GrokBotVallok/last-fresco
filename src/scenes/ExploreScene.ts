@@ -4,6 +4,7 @@ import { DIR_FRAME } from '../core/dir';
 import type { RoomRuntime } from '../core/roomRuntime';
 import { activeGroup, heroById } from '../core/state';
 import { sessionOf } from '../ui/registry';
+import { fxPlan, transitionMs } from '../ui/settings';
 import { BACKDROP, GOLD, MUTED } from '../ui/theme';
 import { DrawList } from '../ui/widgets';
 import { takeShot } from './shot';
@@ -62,18 +63,17 @@ export class ExploreScene extends Phaser.Scene {
           this.map = map;
         }
       }
-      this.cameras.main.fadeIn(250, 14, 17, 22);
+      this.cameras.main.fadeIn(transitionMs(250, sessionOf(this).settings), 14, 17, 22);
     }
     this.redrawActors();
   }
 
   private playFx(spec: { kind: 'flash' | 'fade'; durationMs?: number }): void {
-    const duration = Math.max(60, spec.durationMs ?? (spec.kind === 'flash' ? 60 : 250));
-    const color = spec.kind === 'flash' ? 0xffffff : 0x0e1116;
-    const alpha = spec.kind === 'flash' ? 0.8 : 0.65;
-    const overlay = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, color, alpha);
+    const session = sessionOf(this);
+    const plan = fxPlan(spec.kind, spec.durationMs, session.settings);
+    const overlay = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, plan.color, plan.alpha);
     overlay.setDepth(900);
-    this.time.delayedCall(duration, () => overlay.destroy());
+    this.time.delayedCall(plan.durationMs, () => overlay.destroy());
   }
 
   private redrawActors(): void {

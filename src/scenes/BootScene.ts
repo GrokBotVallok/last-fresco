@@ -5,6 +5,7 @@ import { validateContent } from '../systems/ContentValidate';
 import { audioOf } from '../ui/registry';
 import { bindDebug } from '../ui/debugPanel';
 import { labelTouch } from '../ui/touchControls';
+import { consumeWarning, loadSettings } from '../ui/settings';
 import { FONT } from '../ui/theme';
 
 export class BootScene extends Phaser.Scene {
@@ -66,7 +67,10 @@ export class BootScene extends Phaser.Scene {
       labelTouch(content.i18n);
       bindDebug(content, content.i18n);
       if (typeof window !== 'undefined') window.__FRESKA__ = { session: null, ready: true };
-      this.scene.start('Title');
+      const settings = loadSettings();
+      const session = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+      if (consumeWarning(settings, session)) this.scene.start('Warning');
+      else this.scene.start('Title');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'boot';
       this.showError(message);

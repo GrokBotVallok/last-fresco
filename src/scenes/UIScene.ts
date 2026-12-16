@@ -168,6 +168,13 @@ export class UIScene extends Phaser.Scene {
     if (explore) {
       this.draw.zone(4, HUD_Y + 2, 306, 26, () => session.handleKey('Enter'));
     }
+    if (explore) {
+      const hint = session.peekHint();
+      if (hint) {
+        const line = this.draw.text(8, HUD_Y + 23, hint.text, { size: 8, color: GOLD, width: 318 });
+        line.setDepth(10);
+      }
+    }
     const invChip = this.draw.text(SCREEN_W - 150, HUD_Y + 22, `I ${session.text('ui.inventory')}`, {
       size: 8,
       color: MUTED,

@@ -1,31 +1,68 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { audioOf, i18nOf, inputOf, sessionMaybe } from '../ui/registry';
+import {
+  applyAudioSettings,
+  loadSettings,
+  nextTextSpeed,
+  patchSettings,
+  resetSettings as resetStoredSettings,
+  saveSettings,
+  type SettingsData,
+} from '../ui/settings';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { resetHints } from '../ui/tutorial';
 
-interface SettingsData {
-  returnTo?: 'Title' | 'Game';
+interface SettingsSceneData {
+  returnTo?: 'Title' | 'Game' | 'Warning';
 }
 
-/**
- * Deliberately limited stub for #18: only the existing global sound toggle and
- * the language placeholder are shown. Accessibility/text/QTE settings and
- * persistence belong to #36 (`src/ui/settings.ts`). Do not present the remaining
- * toggles as working until #36 lands.
- */
+type RowKind =
+  | { type: 'volume'; key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume'; label: string }
+  | { type: 'speed'; label: string }
+  | { type: 'toggle'; key: 'showHints' | 'qteWindowPlus' | 'reduceFlashes' | 'reduceAnimations' | 'screenShake' | 'contrastFocus' | 'showWarning'; label: string }
+  | { type: 'action'; action: 'hintsReset' | 'reset' | 'back'; label: string }
+  | { type: 'static'; label: string; valueKey: string };
+
+function rows(): RowKind[] {
+  return [
+    { type: 'volume', key: 'masterVolume', label: 'settings.volume_master' },
+    { type: 'volume', key: 'musicVolume', label: 'settings.volume_music' },
+    { type: 'volume', key: 'sfxVolume', label: 'settings.volume_sfx' },
+    { type: 'volume', key: 'ambientVolume', label: 'settings.volume_ambient' },
+    { type: 'speed', label: 'settings.text_speed' },
+    { type: 'toggle', key: 'showHints', label: 'settings.hints' },
+    { type: 'action', action: 'hintsReset', label: 'settings.hints_reset' },
+    { type: 'toggle', key: 'qteWindowPlus', label: 'settings.qte_window' },
+    { type: 'toggle', key: 'reduceFlashes', label: 'settings.reduce_flashes' },
+    { type: 'toggle', key: 'reduceAnimations', label: 'settings.reduce_animations' },
+    { type: 'toggle', key: 'screenShake', label: 'settings.screen_shake' },
+    { type: 'toggle', key: 'contrastFocus', label: 'settings.contrast_focus' },
+    { type: 'toggle', key: 'showWarning', label: 'settings.show_warning' },
+    { type: 'static', label: 'settings.language', valueKey: 'settings.language_value' },
+    { type: 'action', action: 'reset', label: 'settings.reset' },
+    { type: 'action', action: 'back', label: 'settings.back' },
+  ];
+}
+
+/** Settings screen shared by the title, warning screen and pause menu (03 §8.1). */
 export class SettingsScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private cursor = 0;
   private session: Session | null = null;
+  private local: SettingsData = loadSettings();
+  private returnTo: 'Title' | 'Game' | 'Warning' = 'Title';
 
   constructor() {
     super('Settings');
   }
 
-  create(_data?: SettingsData): void {
+  create(data?: SettingsSceneData): void {
     this.cursor = 0;
     this.session = sessionMaybe(this);
+    this.returnTo = data?.returnTo ?? (this.session ? 'Game' : 'Title');
+    this.local = this.session ? this.session.settings : loadSettings();
     this.cameras.main.setBackgroundColor('#0e1116');
     const handler = (code: string) => this.onKey(code);
     const session = this.session;
@@ -42,30 +79,132 @@ export class SettingsScene extends Phaser.Scene {
     for (const code of inputOf(this).drain()) this.onKey(code);
   }
 
-  private rows(): { labelKey: string; kind: 'sound' | 'static' | 'back'; staticKey?: string }[] {
-    return [
-      { labelKey: 'settings.volume_master', kind: 'sound' },
-      { labelKey: 'settings.language', kind: 'static', staticKey: 'settings.language_value' },
-      { labelKey: 'settings.back', kind: 'back' },
-    ];
+  private current(): SettingsData {
+    return this.session ? this.session.settings : this.local;
+  }
+
+  private apply(patch: Partial<SettingsData>): void {
+    if (this.session) {
+      this.session.updateSettings(patch);
+    } else {
+      this.local = patchSettings(this.local, patch);
+      saveSettings(this.local);
+      applyAudioSettings(audioOf(this), this.local);
+    }
+  }
+
+  private text(key: string, vars?: Record<string, string | number>): string {
+    if (this.session) return this.session.text(key, vars);
+    const tree = i18nOf(this);
+    const parts = key.split('.');
+    let node: string | Record<string, unknown> = tree as Record<string, unknown>;
+    for (const part of parts) {
+      if (typeof node !== 'object' || node === null) return key;
+      node = node[part] as string | Record<string, unknown>;
+    }
+    return typeof node === 'string' ? node : key;
   }
 
   private onKey(code: string): void {
-    const rows = this.rows();
+    const list = rows();
     const dir = menuDir(code);
-    if (dir === 'up' && rows.length > 0) this.cursor = (this.cursor - 1 + rows.length) % rows.length;
-    else if (dir === 'down' && rows.length > 0) this.cursor = (this.cursor + 1) % rows.length;
-    else if (isCancel(code)) this.back();
-    else if (isConfirm(code) || code === 'KeyE') {
-      const row = rows[this.cursor];
-      if (!row) return;
-      if (row.kind === 'back') this.back();
-      else if (row.kind === 'sound') audioOf(this).toggle();
+    if (dir === 'up' && list.length > 0) {
+      this.cursor = (this.cursor - 1 + list.length) % list.length;
+      audioOf(this).play('sfx_ui_move');
+    } else if (dir === 'down' && list.length > 0) {
+      this.cursor = (this.cursor + 1) % list.length;
+      audioOf(this).play('sfx_ui_move');
+    } else if (dir === 'left' || dir === 'right') {
+      this.adjust(this.cursor, dir === 'right' ? 1 : -1);
+    } else if (isCancel(code)) {
+      this.back();
+      return;
+    } else if (isConfirm(code) || code === 'KeyE') {
+      this.activate(this.cursor);
     }
     if (this.scene.isActive()) this.redraw();
   }
 
+  private adjust(index: number, delta: 1 | -1): void {
+    const row = rows()[index];
+    if (!row) return;
+    const current = this.current();
+    if (row.type === 'volume') {
+      const value = Math.max(0, Math.min(100, current[row.key] + delta * 10));
+      this.apply({ [row.key]: value } as Partial<SettingsData>);
+      audioOf(this).play('sfx_ui_move');
+      return;
+    }
+    if (row.type === 'speed') {
+      this.apply({ textSpeed: nextTextSpeed(current.textSpeed, delta) });
+      return;
+    }
+    if (row.type === 'toggle') {
+      if (row.key === 'screenShake' && current.reduceAnimations) {
+        audioOf(this).play('sfx_ui_deny');
+        return;
+      }
+      this.toggle(row.key);
+    }
+  }
+
+  private toggle(key: Extract<RowKind, { type: 'toggle' }>['key']): void {
+    const current = this.current();
+    this.apply({ [key]: !current[key] } as Partial<SettingsData>);
+    audioOf(this).play('sfx_ui_confirm');
+  }
+
+  private activate(index: number): void {
+    const row = rows()[index];
+    if (!row) return;
+    if (row.type === 'toggle') {
+      if (row.key === 'screenShake' && this.current().reduceAnimations) {
+        audioOf(this).play('sfx_ui_deny');
+        return;
+      }
+      this.toggle(row.key);
+      return;
+    }
+    if (row.type === 'speed') {
+      this.apply({ textSpeed: nextTextSpeed(this.current().textSpeed, 1) });
+      audioOf(this).play('sfx_ui_confirm');
+      return;
+    }
+    if (row.type === 'volume') {
+      audioOf(this).play('sfx_ui_confirm');
+      return;
+    }
+    if (row.type === 'action') {
+      if (row.action === 'back') {
+        this.back();
+        return;
+      }
+      if (row.action === 'hintsReset') {
+        if (this.session) this.session.resetHints();
+        else resetHints();
+        audioOf(this).play('sfx_ui_confirm');
+        return;
+      }
+      if (row.action === 'reset') {
+        if (this.session) this.session.resetSettings();
+        else {
+          this.local = resetStoredSettings();
+          applyAudioSettings(audioOf(this), this.local);
+        }
+        audioOf(this).play('sfx_ui_confirm');
+      }
+    }
+  }
+
   private back(): void {
+    if (this.returnTo === 'Warning') {
+      this.scene.start('Warning');
+      return;
+    }
+    if (this.returnTo === 'Title') {
+      this.scene.start('Title');
+      return;
+    }
     if (this.session) {
       this.session.closeSettings();
       return;
@@ -73,48 +212,60 @@ export class SettingsScene extends Phaser.Scene {
     this.scene.start('Title');
   }
 
+  private rowValue(row: RowKind, settings: SettingsData): string {
+    if (row.type === 'volume') return `${this.text(row.label)}: ${settings[row.key]}%`;
+    if (row.type === 'speed') {
+      const key = `settings.text_speed_${settings.textSpeed}`;
+      return `${this.text(row.label)}: ${this.text(key)}`;
+    }
+    if (row.type === 'toggle') {
+      if (row.key === 'qteWindowPlus') {
+        const value = settings.qteWindowPlus ? this.text('settings.qte_window_plus') : this.text('settings.off');
+        return `${this.text(row.label)}: ${value}`;
+      }
+      if (row.key === 'screenShake' && settings.reduceAnimations) {
+        return `${this.text(row.label)}: ${this.text('settings.disabled')}`;
+      }
+      return `${this.text(row.label)}: ${this.text(settings[row.key] ? 'settings.on' : 'settings.off')}`;
+    }
+    if (row.type === 'static') return `${this.text(row.label)}: ${this.text(row.valueKey)}`;
+    return this.text(row.label);
+  }
+
   private redraw(): void {
     this.draw.clear();
-    const tree = i18nOf(this);
-    const text = (key: string, vars?: Record<string, string | number>) => {
-      if (this.session) return this.session.text(key, vars);
-      const parts = key.split('.');
-      let node: string | Record<string, unknown> = tree as Record<string, unknown>;
-      for (const part of parts) {
-        if (typeof node !== 'object' || node === null) return key;
-        node = node[part] as string | Record<string, unknown>;
-      }
-      return typeof node === 'string' ? node : key;
-    };
+    const settings = this.current();
+    const list = rows();
+    if (this.cursor >= list.length) this.cursor = 0;
     const g = this.draw.gfx();
     g.fillStyle(0x0e1116, 1);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 40, 10, SCREEN_W - 80, SCREEN_H - 20, 0x1c232b, 0.98);
-    const title = this.draw.text(SCREEN_W / 2, 20, text('settings.title'), { size: 14, color: GOLD });
+    panel(g, 30, 6, SCREEN_W - 60, SCREEN_H - 12, 0x1c232b, 0.98);
+    const title = this.draw.text(SCREEN_W / 2, 12, this.text('settings.title'), { size: 12, color: GOLD });
     title.setOrigin(0.5, 0);
-    this.draw.text(SCREEN_W / 2, 44, text('settings.stub'), {
-      size: 8,
-      color: MUTED,
-      align: 'center',
-      width: SCREEN_W - 120,
-    }).setOrigin(0.5, 0);
-    const rows = this.rows();
-    if (this.cursor >= rows.length) this.cursor = 0;
-    rows.forEach((row, index) => {
-      let label = text(row.labelKey);
-      if (row.kind === 'sound') label = `${label}: ${text(audioOf(this).muted ? 'settings.off' : 'settings.on')}`;
-      else if (row.kind === 'static' && row.staticKey) label = `${label}: ${text(row.staticKey)}`;
-      const y = 78 + index * 22;
-      this.draw.text(62, y, label, {
-        size: 9,
-        color: index === this.cursor ? GOLD : INK,
-        width: SCREEN_W - 124,
+    list.forEach((row, index) => {
+      const y = 32 + index * 12;
+      const selected = index === this.cursor;
+      const label = this.rowValue(row, settings);
+      const marker = selected && settings.contrastFocus ? '› ' : selected ? ' ' : '  ';
+      this.draw.text(44, y, `${marker}${label}`, {
+        size: 8,
+        color: selected ? GOLD : row.type === 'toggle' && row.key === 'screenShake' && settings.reduceAnimations ? MUTED : INK,
+        width: SCREEN_W - 88,
       });
-      this.draw.zone(52, y - 2, SCREEN_W - 104, 19, () => {
+      if (selected) {
+        g.lineStyle(settings.contrastFocus ? 2 : 1, 0xe2b14a, 0.9);
+        g.strokeRect(40.5, y - 1.5, SCREEN_W - 81, 11);
+      }
+      this.draw.zone(38, y - 2, SCREEN_W - 76, 12, () => {
         this.cursor = index;
         this.onKey('Enter');
       });
     });
-    this.draw.text(SCREEN_W / 2, SCREEN_H - 18, text('ui.close_hint'), { size: 8, color: MUTED }).setOrigin(0.5, 0);
+    const hint = this.draw.text(SCREEN_W / 2, SCREEN_H - 16, this.text('ui.close_hint'), {
+      size: 8,
+      color: MUTED,
+    });
+    hint.setOrigin(0.5, 0);
   }
 }

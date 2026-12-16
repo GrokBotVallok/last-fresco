@@ -1,4 +1,5 @@
 import { ROOM_ZONES } from '../systems/PrototypeSpec';
+import { DEFAULT_SETTINGS, effectiveGain, type AudioChannel, type SettingsData } from './settings';
 
 /** Canonical Z1–Z3 audio set (PLAN §3.5 / PrototypeSpec.ASSETS). */
 export const AUDIO_NAMES = [
@@ -38,6 +39,13 @@ export function ambienceForRoom(roomId: string | undefined): AudioClip {
 
 const MUTE_KEY = 'freska-mute';
 
+/** Which volume slider controls a clip (03 §8.1: UI sounds belong to SFX). */
+export function audioChannelOf(name: string): AudioChannel {
+  if (name.startsWith('amb_')) return 'ambient';
+  if (name.startsWith('sfx_')) return name === 'sfx_ui_move' || name === 'sfx_ui_confirm' || name === 'sfx_ui_deny' ? 'ui' : 'sfx';
+  return 'music';
+}
+
 /** Procedural wavs from public/audio. Playback starts on the first gesture. */
 export class AudioBus {
   muted = false;
@@ -49,6 +57,12 @@ export class AudioBus {
   private loopName = '';
   private wanted = '';
   private decoding = new Set<string>();
+  private volumes: Pick<SettingsData, 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume'> = {
+    masterVolume: DEFAULT_SETTINGS.masterVolume,
+    musicVolume: DEFAULT_SETTINGS.musicVolume,
+    sfxVolume: DEFAULT_SETTINGS.sfxVolume,
+    ambientVolume: DEFAULT_SETTINGS.ambientVolume,
+  };
 
   constructor() {
     try {
@@ -120,19 +134,52 @@ export class AudioBus {
     return this.muted;
   }
 
+  /** Applies the volume sliders from settings (03 §8.1). */
+  applySettings(settings: Pick<SettingsData, 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume'>): void {
+    this.volumes = {
+      masterVolume: settings.masterVolume,
+      musicVolume: settings.musicVolume,
+      sfxVolume: settings.sfxVolume,
+      ambientVolume: settings.ambientVolume,
+    };
+    const wanted = this.wanted;
+    this.stopLoop();
+    if (wanted && !this.muted) this.loopPlay(wanted);
+  }
+
+  /** Effective gain for a clip with the current volume sliders and mute flag. */
+  gainFor(name: string): number {
+    return this.muted ? 0 : effectiveGain(this.volumes, audioChannelOf(name));
+  }
+
+  private connect(node: AudioBufferSourceNode, name: string): void {
+    if (!this.ctx) return;
+    const gain = this.gainFor(name);
+    const withGain = this.ctx as AudioContext & { createGain?: () => GainNode };
+    if (typeof withGain.createGain === 'function') {
+      const nodeGain = withGain.createGain();
+      nodeGain.gain.value = gain;
+      node.connect(nodeGain);
+      nodeGain.connect(this.ctx.destination);
+      return;
+    }
+    node.connect(this.ctx.destination);
+  }
+
   play(name: Clip | string): void {
-    if (this.muted) return;
+    if (this.muted || this.gainFor(name) <= 0) return;
     const buffer = this.buffer(name);
     if (!buffer || !this.ctx) return;
     const node = this.ctx.createBufferSource();
     node.buffer = buffer;
-    node.connect(this.ctx.destination);
+    this.connect(node, name);
     node.start();
   }
 
   loopPlay(name: Clip | string): void {
     this.wanted = name;
     if (this.muted || !this.ctx) return;
+    if (this.gainFor(name) <= 0) return;
     if (!this.has(name)) return;
     if (this.loopName === name && this.loop) return;
     const buffer = this.buffer(name);
@@ -141,7 +188,7 @@ export class AudioBus {
     const node = this.ctx.createBufferSource();
     node.buffer = buffer;
     node.loop = true;
-    node.connect(this.ctx.destination);
+    this.connect(node, name);
     node.start();
     this.loop = node;
     this.loopName = name;

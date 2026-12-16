@@ -43,6 +43,7 @@ describe('480x270 screen contract', () => {
 describe('prototype scenes registration', () => {
   it('declares and registers every prototype scene key', () => {
     const expected: Record<string, string> = {
+      warning: 'WarningScene.ts',
       map: 'MapScene.ts',
       journal: 'JournalScene.ts',
       group: 'GroupScene.ts',
@@ -99,10 +100,16 @@ describe('prototype scenes registration', () => {
     expect(ui).toContain('this.draw.zone(');
   });
 
-  it('marks SettingsScene as a #36 stub and limits battle pause menu', () => {
+  it('implements full settings (no #36 stub) and limits battle pause menu', () => {
     const settings = source('SettingsScene.ts');
-    expect(settings).toContain('#36');
-    expect(settings).toContain('settings.stub');
+    expect(settings).not.toContain('settings.stub');
+    expect(settings).toContain('settings.hints');
+    expect(settings).toContain('settings.reset');
+    expect(settings).toContain('settings.qte_window');
+    const warning = source('WarningScene.ts');
+    expect(warning).toContain('warning.title');
+    expect(warning).toContain('warning.accessibility');
+    expect(warning).toContain("start('Settings'");
     const pause = source('PauseScene.ts');
     expect(pause).toContain('isBattlePause');
   });

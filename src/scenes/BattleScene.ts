@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BattleEngine } from '../battle/BattleEngine';
 import type { BattleItem, Command, EngineStatus } from '../battle/types';
 import { audioOf, sessionOf } from '../ui/registry';
+import { effectiveShake, fxPlan } from '../ui/settings';
 import { DANGER, GOLD, GOOD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, bar, isConfirm, menuDir, panel } from '../ui/widgets';
 
@@ -193,6 +194,9 @@ export class BattleScene extends Phaser.Scene {
     this.engine.submit(command);
     this.phase = 'command';
     this.cmd = 0;
+    const session = sessionOf(this);
+    session.markHintSeen('ui_tut_battle_basic');
+    session.markHintSeen('ui_tut_boss_intro');
   }
 
   private present(): void {
@@ -203,6 +207,17 @@ export class BattleScene extends Phaser.Scene {
       this.waiting = true;
       const sfx = status.anim.sfx === 'hit' ? 'sfx_hit' : status.anim.sfx === 'heal' ? 'sfx_heal' : 'sfx_ui_confirm';
       audioOf(this).play(sfx);
+      if (status.anim.sfx === 'hit') {
+        if (effectiveShake(session.settings) && typeof this.cameras.main.shake === 'function') {
+          this.cameras.main.shake(80, 0.006);
+        }
+        const plan = fxPlan('flash', 60, session.settings);
+        if (typeof this.add.rectangle === 'function') {
+          const flash = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, plan.color, plan.alpha);
+          flash.setDepth(800);
+          this.time.delayedCall(plan.durationMs, () => flash.destroy());
+        }
+      }
       const ack = () => {
         this.waiting = false;
         if (!this.scene.isActive()) return;
@@ -334,8 +349,20 @@ export class BattleScene extends Phaser.Scene {
     // Battle log.
     panel(g, 8, 146, 286, 42, 0x0e1116, 0.94);
     this.recent().forEach((line, index) => {
-      this.draw.text(14, 151 + index * 15, line, { size: 9, color: INK, width: 274 });
+      this.draw.text(14, 151 + index * 14, line, { size: 9, color: INK, width: 274 });
     });
+    const hint = session.peekHint();
+    if (
+      hint &&
+      (hint.id === 'ui_tut_battle_basic' ||
+        hint.id === 'ui_tut_battle_after_first' ||
+        hint.id === 'ui_tut_flee' ||
+        hint.id === 'ui_tut_boss_intro' ||
+        hint.id === 'ui_tut_boss_no_kit' ||
+        hint.id === 'ui_tut_boss_seams')
+    ) {
+      this.draw.text(14, 174, hint.text, { size: 8, color: GOLD, width: 274 });
+    }
     if (status.kind === 'input') {
       this.draw.text(8, 192, session.text('battle.your', { name: this.nameOf(status.heroId) }), {
         size: 8,
@@ -395,10 +422,15 @@ export class BattleScene extends Phaser.Scene {
     }
     this.commands().forEach((key, index) => {
       const y = 156 + index * 20;
+      const selected = this.phase === 'command' && index === this.cmd;
       this.draw.text(312, y, session.text(key), {
         size: 10,
-        color: this.phase === 'command' && index === this.cmd ? GOLD : INK,
+        color: selected ? GOLD : INK,
       });
+      if (selected && session.settings.contrastFocus) {
+        g.lineStyle(2, 0xe2b14a, 0.9);
+        g.strokeRect(306, y - 1, 158, 16);
+      }
       this.draw.zone(304, y, 160, 18, () => {
         this.phase = 'command';
         this.cmd = index;

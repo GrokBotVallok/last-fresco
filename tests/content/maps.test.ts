@@ -152,8 +152,9 @@ describe('prototype Z1-Z3 maps', () => {
         const committed = readFileSync(path.join(publicRoot, 'maps', `${id}.tmj`), 'utf8');
         expect(generated, id).toBe(committed);
       }
-      const generatedMapIds = readFileSync(mapIdsOut, 'utf8');
-      const committedMapIds = readFileSync(path.join(repoRoot, 'src', 'core', 'mapIds.ts'), 'utf8');
+      const normalizeEol = (text: string) => text.replace(/\r\n/g, '\n');
+      const generatedMapIds = normalizeEol(readFileSync(mapIdsOut, 'utf8'));
+      const committedMapIds = normalizeEol(readFileSync(path.join(repoRoot, 'src', 'core', 'mapIds.ts'), 'utf8'));
       expect(generatedMapIds).toBe(committedMapIds);
     } finally {
       rmSync(out, { recursive: true, force: true });

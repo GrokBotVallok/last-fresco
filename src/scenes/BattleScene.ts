@@ -184,7 +184,7 @@ export class BattleScene extends Phaser.Scene {
     const session = sessionOf(this);
     if (status.kind === 'anim' && !this.waiting) {
       this.waiting = true;
-      const sfx = status.anim.sfx === 'hit' || status.anim.sfx === 'heal' ? status.anim.sfx : 'ui';
+      const sfx = status.anim.sfx === 'hit' ? 'sfx_hit' : status.anim.sfx === 'heal' ? 'sfx_heal' : 'sfx_ui_confirm';
       audioOf(this).play(sfx);
       const ack = () => {
         this.waiting = false;

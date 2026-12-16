@@ -61,7 +61,7 @@ export class QTEScene extends Phaser.Scene {
     if (this.finished) return;
     this.finished = true;
     const session = sessionOf(this);
-    audioOf(this).play(ok ? 'ui' : 'hit');
+    audioOf(this).play(ok ? 'sfx_ui_confirm' : 'sfx_ui_deny');
     this.draw.text(60, 198, session.text(ok ? 'qte.ok' : 'qte.fail'), { size: 16, color: ok ? GOLD : MUTED });
     this.time.delayedCall(320, () => {
       session.completeQte(ok);

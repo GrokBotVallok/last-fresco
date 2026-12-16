@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { Rng } from './Rng';
 import type { Dir, GameState, I18nTree } from './schemas';
 import { activeGroup, survivors } from './state';
-import type { AudioBus } from '../ui/audio';
+import { ambienceForRoom, type AudioBus } from '../ui/audio';
 import type { InputAdapter } from '../ui/InputAdapter';
 import { DIRS, DIR_VEC } from './dir';
 import { isConfirm } from '../ui/widgets';
@@ -129,6 +129,7 @@ export class Session {
     private input: InputAdapter,
   ) {
     this.state = createNewGame(content, 1);
+    this.bus.on('explore:room', ({ roomId }) => this.syncAmbience(roomId));
     this.timer = setInterval(() => {
       if (this.ended || this.mode === 'title') return;
       this.state = { ...this.state, playTimeSec: this.state.playTimeSec + 1 };
@@ -168,8 +169,14 @@ export class Session {
     if (this.booted || this.ended) return;
     this.booted = true;
     this.audio.unlock();
-    this.audio.loopPlay('explore');
+    this.syncAmbience(activeGroup(this.state)?.roomId ?? this.content.manifest.startRoom);
     await this.occupy(() => this.enterCurrent());
+  }
+
+  /** Switch the looping ambience to the active room's zone unless a battle/ending owns the loop. */
+  private syncAmbience(roomId: string | undefined): void {
+    if (this.ended || this.mode === 'battle' || this.mode === 'title' || this.mode === 'ending') return;
+    this.audio.loopPlay(ambienceForRoom(roomId ?? activeGroup(this.state)?.roomId ?? this.content.manifest.startRoom));
   }
 
   holdMove(dt: number): void {
@@ -353,7 +360,7 @@ export class Session {
       return;
     }
     if (result.textKey) {
-      this.audio.play('heal');
+      this.audio.play('sfx_heal');
       this.toast(this.text(result.textKey, { ...result.vars, name: this.heroName(targetId) }));
     }
   }
@@ -610,7 +617,7 @@ export class Session {
 
   private openMode(mode: 'inventory' | 'party' | 'notes' | 'menu'): void {
     this.mode = mode;
-    this.audio.play('ui');
+    this.audio.play('sfx_ui_confirm');
     this.refresh();
   }
 
@@ -704,6 +711,7 @@ export class Session {
         this.bus.emit('ui:openSave', undefined);
       },
       fx: (spec) => {
+        if (spec.kind === 'flash') this.audio.play('sfx_camera');
         this.bus.emit('fx', spec);
       },
       longAction: (spec) => {
@@ -721,7 +729,7 @@ export class Session {
   }
 
   private say(speaker: string, textKey: string, opts?: SayOptions): Promise<void> {
-    this.audio.play('ui');
+    this.audio.play('sfx_ui_move');
     this.line = { speaker: this.speakerName(speaker), text: this.text(textKey) };
     this.mode = 'dialog';
     this.refresh();
@@ -764,7 +772,7 @@ export class Session {
   private qte(spec: QteSpec): Promise<boolean> {
     this.qteSpec = spec;
     this.mode = 'qte';
-    this.audio.play('ui');
+    this.audio.play('sfx_ui_confirm');
     this.refresh();
     if (this.game.scene.isActive('QTE')) this.game.scene.stop('QTE');
     this.game.scene.start('QTE');
@@ -822,8 +830,8 @@ export class Session {
     });
     if (this.game.scene.isActive('Battle')) this.game.scene.stop('Battle');
     if (this.game.scene.isPaused('Explore')) this.game.scene.resume('Explore');
-    this.audio.loopPlay('explore');
     if (this.mode === 'battle') this.mode = 'explore';
+    this.syncAmbience(activeGroup(this.state)?.roomId ?? this.content.manifest.startRoom);
     this.refresh();
     const outcome = result.outcome;
     if (outcome === 'groupWipe' && state.groups.length > 1) this.toast(this.text('battle.wipe'));
@@ -861,8 +869,10 @@ export class Session {
   private adopt(next: GameState): void {
     const before = new Set(this.state.heroes.filter((hero) => hero.alive).map((hero) => hero.id));
     const beforeRoom = activeGroup(this.state)?.roomId;
+    const beforeTruth = this.state.counters.truth_count ?? 0;
     this.state = next;
     const died = next.heroes.some((hero) => before.has(hero.id) && !hero.alive);
+    const gainedTruth = (next.counters.truth_count ?? 0) > beforeTruth;
     const wipe = this.pendingWipe;
     this.pendingWipe = null;
     if (died) {
@@ -872,6 +882,8 @@ export class Session {
         /* ignore quota */
       }
     }
+    if (died) this.audio.play('sfx_death');
+    else if (gainedTruth) this.audio.play('sfx_truth');
     if (wipe) this.toast(this.text('party.wiped', { id: this.groupLabel(wipe.groupId) }));
     else if (died) this.toast(this.text('save.death'));
     const activated = this.pendingActive;

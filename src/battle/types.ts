@@ -1,4 +1,6 @@
-export type BattleOutcome = 'victory' | 'flee' | 'retreat' | 'groupWipe';
+import type { MonsterPattern } from '../core/schemas';
+
+export type BattleOutcome = 'victory' | 'flee' | 'groupWipe';
 
 export type ItemKind = 'none' | 'heal' | 'burn' | 'flash' | 'jab' | 'suck' | 'lockDown' | 'dictaphone';
 
@@ -7,8 +9,6 @@ export interface BattleItem {
   kind: ItemKind;
   power: number;
   consume: boolean;
-  /** Undefined means the item is not charge-limited. */
-  charges?: number;
   lockAmount?: number;
   prayerBonus?: number;
 }
@@ -35,7 +35,7 @@ export interface EngineEnemy {
   def: number;
   spd: number;
   boss: boolean;
-  ai: 'basic' | 'boss';
+  pattern: MonsterPattern;
 }
 
 export interface EngineConfig {
@@ -76,7 +76,7 @@ export interface Combatant {
   prayer: number;
   alive: boolean;
   boss: boolean;
-  ai: 'basic' | 'boss';
+  pattern: MonsterPattern;
   stun: number;
   defBuff: number;
   items: BattleItem[];
@@ -92,7 +92,7 @@ export interface BattleHeroResult {
   hp: number;
   prayer: number;
   alive: boolean;
-  items: { id: string; charges?: number }[];
+  items: { id: string }[];
 }
 
 export interface BattleResult {

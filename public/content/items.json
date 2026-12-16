@@ -1,55 +1,10 @@
 [
   {
-    "id": "lighter",
-    "nameKey": "item.lighter.name",
-    "descKey": "item.lighter.desc",
+    "id": "thermal_lamp",
+    "nameKey": "item.thermal_lamp.name",
+    "descKey": "item.thermal_lamp.desc",
     "icon": 0,
     "category": "unique",
-    "battle": "burn",
-    "power": 10
-  },
-  {
-    "id": "medkit",
-    "nameKey": "item.medkit.name",
-    "descKey": "item.medkit.desc",
-    "icon": 1,
-    "category": "normal",
-    "consume": true,
-    "battleEffect": { "type": "heal", "power": 36, "targets": "ally" }
-  },
-  {
-    "id": "camera",
-    "nameKey": "item.camera.name",
-    "descKey": "item.camera.desc",
-    "icon": 2,
-    "category": "unique",
-    "battleEffect": { "type": "flash", "targets": "enemy" }
-  },
-  {
-    "id": "lockpick",
-    "nameKey": "item.lockpick.name",
-    "descKey": "item.lockpick.desc",
-    "icon": 3,
-    "category": "unique",
-    "battle": "jab",
-    "power": 6
-  },
-  {
-    "id": "vacuum",
-    "nameKey": "item.vacuum.name",
-    "descKey": "item.vacuum.desc",
-    "icon": 4,
-    "category": "unique",
-    "battle": "suck",
-    "power": 6
-  },
-  {
-    "id": "bandage",
-    "nameKey": "item.bandage.name",
-    "descKey": "item.bandage.desc",
-    "icon": 5,
-    "category": "normal",
-    "consume": true,
-    "battleEffect": { "type": "heal", "power": 22, "targets": "ally" }
+    "passive": { "revealsWeakness": true }
   }
 ]

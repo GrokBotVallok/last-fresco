@@ -62,8 +62,8 @@ describe('GameFactory', () => {
     const fixture: ContentDB = {
       ...db,
       heroes: db.heroes.map((hero) => {
-        if (hero.id === 'lev') return { ...hero, startSlots: ['bandage', 'medkit'] };
-        if (hero.id === 'nina') return { ...hero, startSlots: ['lighter'] };
+        if (hero.id === 'gleb') return { ...hero, startSlots: ['medkit', 'key_parlor'] };
+        if (hero.id === 'sonya') return { ...hero, startSlots: ['thermal_lamp'] };
         return hero;
       }),
     };
@@ -82,9 +82,9 @@ describe('GameFactory', () => {
       expect(hero.alive).toBe(true);
       expect(hero.uniqueItem).toBe(def.uniqueItem);
     }
-    expect(state.heroes.find((hero) => hero.id === 'lev')?.slots).toEqual(['bandage', 'medkit']);
-    expect(state.heroes.find((hero) => hero.id === 'nina')?.slots).toEqual(['lighter', null]);
-    expect(state.heroes.find((hero) => hero.id === 'asya')?.slots).toEqual([null, null]);
+    expect(state.heroes.find((hero) => hero.id === 'gleb')?.slots).toEqual(['medkit', 'key_parlor']);
+    expect(state.heroes.find((hero) => hero.id === 'sonya')?.slots).toEqual(['thermal_lamp', null]);
+    expect(state.heroes.find((hero) => hero.id === 'lera')?.slots).toEqual([null, null]);
     expect(GameStateSchema.safeParse(state).success).toBe(true);
   });
 
@@ -134,7 +134,7 @@ describe('GameFactory', () => {
 
     const unknownHero: ContentDB = {
       ...db,
-      manifest: { ...db.manifest, groups: [{ ...first, members: ['lev', 'nobody'] }] },
+      manifest: { ...db.manifest, groups: [{ ...first, members: ['gleb', 'nobody'] }] },
     };
     expect(() => createNewGame(unknownHero, 1)).toThrow('hero:nobody');
 
@@ -142,10 +142,10 @@ describe('GameFactory', () => {
       ...db,
       manifest: {
         ...db.manifest,
-        groups: [first, { ...(db.manifest.groups[1] ?? first), members: ['lev'] }],
+        groups: [first, { ...(db.manifest.groups[1] ?? first), members: ['gleb'] }],
       },
     };
-    expect(() => createNewGame(duplicatedHero, 1)).toThrow('hero:lev');
+    expect(() => createNewGame(duplicatedHero, 1)).toThrow('hero:gleb');
 
     const tooManyGroups: ContentDB = {
       ...db,

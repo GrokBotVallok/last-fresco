@@ -82,7 +82,7 @@ export class ExploreScene extends Phaser.Scene {
       icon.setDepth(item.y * 10 + 2);
     });
     const glass = runtime.objects.find((obj) => obj.name === 'glass');
-    if (glass && session.state.flags.hall_glass_cleared !== true) {
+    if (glass && (!glass.untilFlag || session.state.flags[glass.untilFlag] !== true)) {
       const sprite = this.draw.image(MAP_OX + glass.x * TILE + 8, MAP_OY + glass.y * TILE + 12, 'glass');
       sprite.setDepth(glass.y * 10 + 1);
     }

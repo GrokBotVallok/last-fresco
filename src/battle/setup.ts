@@ -60,7 +60,7 @@ export function buildBattle(state: GameState, content: ContentDB, monsterIds: st
       def: def.def,
       spd: def.spd,
       boss: boss || def.boss === true,
-      ai: def.pattern === 'butler' ? 'boss' : 'basic',
+      pattern: def.pattern,
     };
   });
   return {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { I18nTree } from '../../src/core/schemas';
 import { TOUCH_ACTIONS, touchLabels } from '../../src/ui/touchControls';
-import { content } from '../helpers';
+import { shippedContent } from '../helpers';
 
 describe('touchControls prototype layout', () => {
   it('maps the new action buttons to the prototype keys', () => {
@@ -52,7 +52,7 @@ describe('touchControls prototype layout', () => {
   });
 
   it('ships the prototype captions in the current ru.json', async () => {
-    const db = await content();
+    const db = await shippedContent();
     expect(touchLabels(db.i18n)).toEqual({
       action: 'Действие',
       party: 'Связка',

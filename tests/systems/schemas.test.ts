@@ -31,14 +31,14 @@ describe('schemas v2 contracts', () => {
     expect(
       GameStateSchema.safeParse({
         ...state,
-        floorItems: { hall: [{ itemId: 'medkit', x: 1, y: 2 }] },
+        floorItems: { z1_porch: [{ itemId: 'medkit', x: 1, y: 2 }] },
       }).success,
     ).toBe(true);
     // Old v1 fields are gone from the v2 state contract.
     expect(GameStateSchema.safeParse({ ...state, charges: { medkit: 2 } }).success).toBe(false);
     expect(GameStateSchema.safeParse({ ...state, stepsSinceEncounter: 0 }).success).toBe(false);
     expect(GameStateSchema.safeParse({ ...state, floorItems: [] }).success).toBe(false);
-    expect(GameStateSchema.safeParse({ ...state, floorItems: { hall: [{ itemId: 'x', roomId: 'hall', x: 0, y: 0 }] } }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, floorItems: { z1_porch: [{ itemId: 'x', roomId: 'z1_porch', x: 0, y: 0 }] } }).success).toBe(false);
   });
 
   it('parses new Condition variants recursively', () => {
@@ -71,7 +71,7 @@ describe('schemas v2 contracts', () => {
       { damage: { target: 'firstAlive', amount: 10 } },
     ];
     for (const action of actions) expect(ActionSchema.safeParse(action).success).toBe(true);
-    expect(ActionSchema.safeParse({ startBattle: { monsters: ['soot'], boss: false } }).success).toBe(false);
+    expect(ActionSchema.safeParse({ startBattle: { monsters: ['wet_shadow'], boss: false } }).success).toBe(false);
   });
 
   it('parses updated Item, Monster, Encounter, Room, Note and Manifest contracts', () => {

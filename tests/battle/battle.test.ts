@@ -6,16 +6,16 @@ import type { Command, EngineConfig } from '../../src/battle/types';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { content } from '../helpers';
 
-function sootFight(rngState: number): EngineConfig {
+function shadowFight(rngState: number): EngineConfig {
   return {
     rngState,
     flags: {},
     heroes: [
-      { id: 'lev', nameKey: 'hero.lev.name', hp: 64, maxHp: 64, atk: 14, def: 6, spd: 8, prayer: 3, items: [] },
-      { id: 'nina', nameKey: 'hero.nina.name', hp: 58, maxHp: 58, atk: 8, def: 5, spd: 11, prayer: 2, items: [] },
+      { id: 'gleb', nameKey: 'hero.gleb.name', hp: 64, maxHp: 64, atk: 14, def: 6, spd: 8, prayer: 3, items: [] },
+      { id: 'sonya', nameKey: 'hero.sonya.name', hp: 58, maxHp: 58, atk: 8, def: 5, spd: 11, prayer: 2, items: [] },
     ],
     enemies: [
-      { id: 'soot', defId: 'soot', nameKey: 'monster.soot.name', hp: 18, maxHp: 18, atk: 8, def: 2, spd: 7, boss: false, ai: 'basic' },
+      { id: 'wet_shadow', defId: 'wet_shadow', nameKey: 'monster.wet_shadow.name', hp: 18, maxHp: 18, atk: 8, def: 2, spd: 7, boss: false, pattern: 'basic' },
     ],
   };
 }
@@ -34,32 +34,30 @@ function digest(config: EngineConfig, policy: (engine: BattleEngine) => Command)
 
 describe('BattleEngine', () => {
   it('replays a seeded fight exactly', () => {
-    const first = digest(sootFight(42), attack);
-    const second = digest(sootFight(42), attack);
+    const first = digest(shadowFight(42), attack);
+    const second = digest(shadowFight(42), attack);
     expect(first).toBe(second);
-    expect(digest(sootFight(43), attack)).not.toBe(first);
+    expect(digest(shadowFight(43), attack)).not.toBe(first);
     expect(first.startsWith('victory|')).toBe(true);
-    expect(first).toContain('battle.die:soot');
+    expect(first).toContain('battle.die:wet_shadow');
   });
 
-  it('retreats from the boss until the fresco is read, and will not flee afterwards', () => {
+  it('lets a boss fight start immediately and refuses to flee', () => {
     const boss = {
-      id: 'walled',
-      defId: 'walled',
-      nameKey: 'monster.walled.name',
+      id: 'boss_butler',
+      defId: 'boss_butler',
+      nameKey: 'monster.boss_butler.name',
       hp: 92,
       maxHp: 92,
       atk: 13,
       def: 4,
       spd: 8,
       boss: true,
-      ai: 'boss' as const,
+      pattern: 'butler' as const,
     };
-    const hero = sootFight(3).heroes[0];
+    const hero = shadowFight(3).heroes[0];
     if (!hero) throw new Error('hero');
-    const closed = playBattle({ rngState: 3, flags: {}, heroes: [hero], enemies: [boss] }, attack);
-    expect(closed.outcome).toBe('retreat');
-    const engine = new BattleEngine({ rngState: 3, flags: { fresco_truth_seen: true }, heroes: [{ ...hero, hp: 64 }], enemies: [{ ...boss, hp: 40 }] });
+    const engine = new BattleEngine({ rngState: 3, flags: {}, heroes: [{ ...hero, hp: 64 }], enemies: [{ ...boss, hp: 40 }] });
     expect(engine.status().kind).toBe('input');
     engine.submit({ type: 'flee' });
     const anim = engine.status();
@@ -72,25 +70,25 @@ describe('BattleEngine', () => {
 
   it('prays, heals, and can wipe a group', () => {
     const hero = {
-      id: 'nina',
-      nameKey: 'hero.nina.name',
+      id: 'sonya',
+      nameKey: 'hero.sonya.name',
       hp: 20,
       maxHp: 58,
       atk: 8,
       def: 5,
       spd: 9,
       prayer: 2,
-      items: [{ id: 'medkit', kind: 'heal' as const, power: 36, consume: false, charges: 2 }],
+      items: [{ id: 'medkit', kind: 'heal' as const, power: 36, consume: true }],
     };
     const engine = new BattleEngine({
       rngState: 1,
       flags: {},
       heroes: [hero],
-      enemies: [{ id: 'draft', defId: 'draft', nameKey: 'monster.draft.name', hp: 40, maxHp: 40, atk: 4, def: 0, spd: 1, boss: false, ai: 'basic' }],
+      enemies: [{ id: 'mold_rat', defId: 'mold_rat', nameKey: 'monster.mold_rat.name', hp: 40, maxHp: 40, atk: 4, def: 0, spd: 1, boss: false, pattern: 'basic' }],
     });
     engine.submit({ type: 'pray' });
-    expect(engine.combatant('nina').prayer).toBe(1);
-    expect(engine.combatant('nina').hp).toBe(32);
+    expect(engine.combatant('sonya').prayer).toBe(1);
+    expect(engine.combatant('sonya').hp).toBe(32);
     engine.ack();
     const status = engine.status();
     expect(status.kind === 'input' || status.kind === 'anim').toBe(true);
@@ -99,57 +97,47 @@ describe('BattleEngine', () => {
         rngState: 2,
         flags: {},
         heroes: [{ ...hero, hp: 10, prayer: 0 }],
-        enemies: [{ id: 'draft', defId: 'draft', nameKey: 'monster.draft.name', hp: 80, maxHp: 80, atk: 1, def: 0, spd: 1, boss: false, ai: 'basic' }],
+        enemies: [{ id: 'mold_rat', defId: 'mold_rat', nameKey: 'monster.mold_rat.name', hp: 80, maxHp: 80, atk: 1, def: 0, spd: 1, boss: false, pattern: 'basic' }],
       },
       (engine) => {
         const status = engine.status();
         if (status.kind !== 'input') throw new Error(status.kind);
-        const kit = engine.combatant(status.heroId).items.find((item) => (item.charges ?? 1) > 0);
+        const kit = engine.combatant(status.heroId).items.find((item) => item.kind === 'heal');
         if (kit) return { type: 'item', itemId: kit.id, targetIndex: 0 };
         return { type: 'attack', targetIndex: 0 };
       },
     );
     expect(healed.outcome).toBe('victory');
     expect(healed.heroes[0]?.hp).toBeGreaterThan(10);
-    expect(healed.heroes[0]?.items[0]?.charges).toBe(0);
+    expect(healed.heroes[0]?.items).toHaveLength(0);
 
     const wiped = playBattle(
       {
         rngState: 1,
         flags: {},
         heroes: [{ ...hero, hp: 5, maxHp: 5, prayer: 0, items: [], def: 0 }],
-        enemies: [{ id: 'soot', defId: 'soot', nameKey: 'monster.soot.name', hp: 40, maxHp: 40, atk: 50, def: 0, spd: 1, boss: false, ai: 'basic' }],
+        enemies: [{ id: 'wet_shadow', defId: 'wet_shadow', nameKey: 'monster.wet_shadow.name', hp: 40, maxHp: 40, atk: 50, def: 0, spd: 1, boss: false, pattern: 'basic' }],
       },
       attack,
     );
     expect(wiped.outcome).toBe('groupWipe');
   });
 
-  it('builds the active group into a boss that falls when the name is known', async () => {
+  it('builds the active group into a boss fight deterministically', async () => {
     const db = await content();
     const state = createNewGame(db, 11);
-    state.flags.fresco_truth_seen = true;
-    const config = buildBattle(state, db, ['walled'], true);
-    expect(config.heroes.map((hero) => hero.id)).toEqual(['lev', 'asya', 'nina']);
-    const result = playBattle(config, (engine) => {
+    const config = buildBattle(state, db, ['boss_butler'], true);
+    expect(config.heroes.map((hero) => hero.id)).toEqual(['gleb', 'lera', 'sonya']);
+    const policy = (engine: BattleEngine): Command => {
       const status = engine.status();
       if (status.kind !== 'input') throw new Error(status.kind);
       const hero = engine.combatant(status.heroId);
-      const kit = hero.items.find((item) => item.kind === 'heal' && (item.charges == null || item.charges > 0));
-      if (hero.hp <= hero.maxHp * 0.55 && kit) return { type: 'item', itemId: kit.id, targetIndex: engine.heroIndex(hero.id) };
       if (hero.prayer > 0 && hero.hp <= hero.maxHp * 0.8) return { type: 'pray' };
       return { type: 'attack', targetIndex: 0 };
-    });
+    };
+    const result = playBattle(config, policy);
     expect(result.outcome).toBe('victory');
-    expect(playBattle(config, (engine) => {
-      const status = engine.status();
-      if (status.kind !== 'input') throw new Error(status.kind);
-      const hero = engine.combatant(status.heroId);
-      const kit = hero.items.find((item) => item.kind === 'heal' && (item.charges == null || item.charges > 0));
-      if (hero.hp <= hero.maxHp * 0.55 && kit) return { type: 'item', itemId: kit.id, targetIndex: engine.heroIndex(hero.id) };
-      if (hero.prayer > 0 && hero.hp <= hero.maxHp * 0.8) return { type: 'pray' };
-      return { type: 'attack', targetIndex: 0 };
-    }).log).toEqual(result.log);
+    expect(playBattle(config, policy).log).toEqual(result.log);
   });
 
   it('passes hooks and the battle room to killHero in applyBattleResult', async () => {
@@ -170,13 +158,13 @@ describe('BattleEngine', () => {
       state,
       { outcome: 'groupWipe', heroes, log: [], rngState: state.rngState },
       db,
-      { hooks: { onGroupWipe, onBecomeActive }, roomId: 'gallery' },
+      { hooks: { onGroupWipe, onBecomeActive }, roomId: 'z1_vestibule' },
     );
     expect(next.groups.map((entry) => entry.id)).toEqual(['group_b']);
     expect(next.activeGroupId).toBe('group_b');
     expect(next.counters.encounter_cooldown).toBe(20);
-    expect(next.floorItems.gallery?.map((item) => item.itemId).sort()).toEqual(
-      ['lighter', 'medkit', 'vacuum'].sort(),
+    expect(next.floorItems.z1_vestibule?.map((item) => item.itemId).sort()).toEqual(
+      ['thermal_lamp', 'flash_camera', 'lockpicks'].sort(),
     );
     expect(next.floorItems[group.roomId]).toBeUndefined();
     expect(onGroupWipe).toHaveBeenCalledWith(

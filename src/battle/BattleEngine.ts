@@ -30,7 +30,6 @@ export class BattleEngine {
   private rng: Rng;
   private heroes: Combatant[];
   private enemies: Combatant[];
-  private flags: Record<string, boolean>;
   private god: boolean;
   private phase: Phase = 'select';
   private selectCursor = 0;
@@ -44,7 +43,6 @@ export class BattleEngine {
 
   constructor(config: EngineConfig) {
     this.rng = new Rng(config.rngState);
-    this.flags = { ...config.flags };
     this.god = config.god === true;
     this.heroes = config.heroes.map((hero) => ({
       id: hero.id,
@@ -59,7 +57,7 @@ export class BattleEngine {
       prayer: hero.prayer,
       alive: hero.hp > 0,
       boss: false,
-      ai: 'basic',
+      pattern: 'basic',
       stun: 0,
       defBuff: 0,
       items: hero.items.map((item) => ({ ...item })),
@@ -77,17 +75,11 @@ export class BattleEngine {
       prayer: 0,
       alive: enemy.hp > 0,
       boss: enemy.boss,
-      ai: enemy.ai,
+      pattern: enemy.pattern,
       stun: 0,
       defBuff: 0,
       items: [],
     }));
-    if (this.enemies.some((enemy) => enemy.boss) && this.flags.fresco_truth_seen !== true) {
-      this.log.push({ key: 'battle.retreat', actorId: 'ghost' });
-      this.outcome = 'retreat';
-      this.phase = 'over';
-      return;
-    }
     this.beginSelect();
   }
 
@@ -157,7 +149,7 @@ export class BattleEngine {
         hp: hero.hp,
         prayer: hero.prayer,
         alive: hero.alive,
-        items: hero.items.map((item) => ({ id: item.id, charges: item.charges })),
+        items: hero.items.map((item) => ({ id: item.id })),
       })),
       log: this.log.map((entry) => ({ ...entry })),
       rngState: this.rng.getState(),
@@ -226,7 +218,7 @@ export class BattleEngine {
         const order = this.orderPlans(living.map((enemy) => ({ id: enemy.id, cmd: { type: 'attack', targetIndex: 0 } })));
         this.enemyPlan = order.map((planned) => {
           const enemy = this.combatant(planned.id);
-          return { id: enemy.id, cmd: chooseEnemyAction(enemy, this.heroes, this.rng) };
+          return { id: enemy.id, cmd: chooseEnemyAction(enemy, this.heroes) };
         });
         this.execIndex = 0;
         this.queueNext();
@@ -283,17 +275,9 @@ export class BattleEngine {
     return dealt;
   }
 
-  private immune(target: Combatant): boolean {
-    return target.boss && this.flags.fresco_truth_seen !== true;
-  }
-
   private apply(actor: Combatant, command: Command): AnimEvent {
     if (command.type === 'flee') {
-      if (actor.side === 'enemy') {
-        actor.alive = false;
-        actor.hp = 0;
-        return this.push({ key: 'battle.enemy_flee', actorId: actor.id, sfx: 'ui' });
-      }
+      if (actor.side === 'enemy') return this.push({ key: 'battle.flee_fail', actorId: actor.id, sfx: 'ui' });
       if (this.enemies.some((enemy) => enemy.alive && enemy.boss)) {
         return this.push({ key: 'battle.noflee', actorId: actor.id, sfx: 'ui' });
       }
@@ -314,7 +298,7 @@ export class BattleEngine {
       actor.hp += healed;
       actor.defBuff += 3;
       const boss = this.livingEnemies().find((enemy) => enemy.boss);
-      if (boss && this.flags.fresco_truth_seen === true) {
+      if (boss) {
         const smite = Math.max(1, 16 + ((this.rng.nextU32() % 5) - 2));
         const dealt = this.hurt(boss, smite, false);
         this.push({ key: 'battle.pray', actorId: actor.id, targetId: actor.id, amount: healed, sfx: 'heal' });
@@ -326,12 +310,10 @@ export class BattleEngine {
       const index = actor.items.findIndex((item) => item.id === command.itemId);
       const item = index >= 0 ? actor.items[index] : undefined;
       if (!item || item.kind === 'none') return this.push({ key: 'battle.item_fail', actorId: actor.id, sfx: 'ui' });
-      if (item.charges != null && item.charges <= 0) return this.push({ key: 'item.empty', actorId: actor.id, sfx: 'ui' });
       if (item.kind === 'heal') {
         const target = this.livingTarget(this.heroes, command.targetIndex) ?? actor;
         const gained = Math.min(target.maxHp - target.hp, item.power);
         target.hp += gained;
-        if (item.charges != null) item.charges -= 1;
         if (item.consume) actor.items.splice(index, 1);
         return this.push({ key: 'battle.heal', actorId: actor.id, targetId: target.id, amount: gained, sfx: 'heal' });
       }
@@ -344,9 +326,9 @@ export class BattleEngine {
       const target = this.livingTarget(this.enemies, command.targetIndex);
       if (!target) return this.push({ key: 'battle.item_fail', actorId: actor.id, sfx: 'ui' });
       if (item.kind === 'flash') {
-        if (!this.immune(target)) target.stun += 1;
+        target.stun += 1;
         return this.push({
-          key: this.immune(target) ? 'battle.immune' : 'battle.flash',
+          key: 'battle.flash',
           actorId: actor.id,
           targetId: target.id,
           sfx: 'ui',
@@ -368,11 +350,10 @@ export class BattleEngine {
         });
       }
       const bonus = item.kind === 'burn' ? item.power : item.kind === 'jab' || item.kind === 'suck' ? item.power : 0;
-      const dealt = this.hurt(target, this.immune(target) ? 0 : physicalDamage(bonus, target.def, this.rng), this.immune(target));
+      const dealt = this.hurt(target, physicalDamage(bonus, target.def, this.rng), false);
       if (item.consume) actor.items.splice(index, 1);
-      if (item.charges != null) item.charges -= 1;
       return this.push({
-        key: this.immune(target) ? 'battle.immune' : 'battle.hit',
+        key: 'battle.hit',
         actorId: actor.id,
         targetId: target.id,
         amount: dealt,
@@ -382,15 +363,13 @@ export class BattleEngine {
     const foes = actor.side === 'player' ? this.enemies : this.heroes;
     const target = this.livingTarget(foes, command.targetIndex);
     if (!target) return this.push({ key: 'battle.item_fail', actorId: actor.id, sfx: 'ui' });
-    const immune = this.immune(target);
-    const dealt = immune ? 0 : this.hurt(target, physicalDamage(actor.atk, target.def + target.defBuff, this.rng), false);
-    if (immune) this.hurt(target, 0, true);
+    const dealt = this.hurt(target, physicalDamage(actor.atk, target.def + target.defBuff, this.rng), false);
     if (!target.alive) {
       this.push({ key: 'battle.hit', actorId: actor.id, targetId: target.id, amount: dealt, sfx: 'hit' });
       return this.push({ key: 'battle.die', actorId: target.id, sfx: 'hit' });
     }
     return this.push({
-      key: immune ? 'battle.immune' : 'battle.hit',
+      key: 'battle.hit',
       actorId: actor.id,
       targetId: target.id,
       amount: dealt,

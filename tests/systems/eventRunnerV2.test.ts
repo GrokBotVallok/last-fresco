@@ -109,22 +109,22 @@ describe('EventRunner v2 contracts', () => {
     let groupState = createNewGame(db, 1);
     groupState = await runEvent(
       groupState,
-      event('ev_rm_group', [{ removeItem: { item: 'lighter', from: 'group' } }]),
+      event('ev_rm_group', [{ removeItem: { item: 'thermal_lamp', from: 'group' } }]),
       ctx(groupState, db),
       makeIo(),
     );
-    expect(heroById(groupState, 'lev').uniqueItem).toBeNull();
+    expect(heroById(groupState, 'gleb').uniqueItem).toBeNull();
 
     const baseline = createNewGame(db, 1);
     const group = activeGroup(baseline);
     if (!group) throw new Error('group');
     let floorState: GameState = {
       ...baseline,
-      floorItems: { [group.roomId]: [{ itemId: 'bandage', x: group.x, y: group.y }] },
+      floorItems: { [group.roomId]: [{ itemId: 'medkit', x: group.x, y: group.y }] },
     };
     floorState = await runEvent(
       floorState,
-      event('ev_rm_floor', [{ removeItem: { item: 'bandage', from: 'floor' } }]),
+      event('ev_rm_floor', [{ removeItem: { item: 'medkit', from: 'floor' } }]),
       ctx(floorState, db),
       makeIo(),
     );
@@ -135,13 +135,13 @@ describe('EventRunner v2 contracts', () => {
       giveState,
       event('ev_give', [
         { giveItem: { item: 'medkit', to: 'bag' } },
-        { giveItem: { item: 'bandage', to: 'floor', room: 'hall', x: 2, y: 3 } },
+        { giveItem: { item: 'key_parlor', to: 'floor', room: 'z1_porch', x: 2, y: 3 } },
       ]),
       ctx(giveState, db),
       makeIo(),
     );
     expect(giveState.storyBag).toContain('medkit');
-    expect(giveState.floorItems.hall).toContainEqual({ itemId: 'bandage', x: 2, y: 3 });
+    expect(giveState.floorItems.z1_porch).toContainEqual({ itemId: 'key_parlor', x: 2, y: 3 });
   });
 
   it('picks up floor items into bag or slots and stops the branch when nothing is picked', async () => {
@@ -152,18 +152,18 @@ describe('EventRunner v2 contracts', () => {
 
     let bagState: GameState = {
       ...base,
-      floorItems: { [group.roomId]: [{ itemId: 'camera', x: group.x, y: group.y }] },
+      floorItems: { [group.roomId]: [{ itemId: 'key_parlor', x: group.x, y: group.y }] },
     };
     bagState = await runEvent(
       bagState,
       event('ev_pick_story', [
-        { pickupFloor: { x: group.x, y: group.y, item: 'camera' } },
+        { pickupFloor: { x: group.x, y: group.y, item: 'key_parlor' } },
         { setFlag: 'continued' },
       ]),
       ctx(bagState, db),
       makeIo(),
     );
-    expect(bagState.storyBag).toContain('camera');
+    expect(bagState.storyBag).toContain('key_parlor');
     expect(bagState.floorItems[group.roomId]).toBeUndefined();
     expect(bagState.flags.continued).toBe(true);
 
@@ -177,7 +177,7 @@ describe('EventRunner v2 contracts', () => {
       ctx(slotState, db),
       makeIo(),
     );
-    expect(heroById(slotState, 'lev').slots).toContain('medkit');
+    expect(heroById(slotState, 'gleb').slots).toContain('medkit');
     expect(slotState.floorItems[group.roomId]).toBeUndefined();
 
     let emptyState = createNewGame(db, 1);
@@ -259,18 +259,18 @@ describe('EventRunner v2 contracts', () => {
   it('evaluates hasItem scope group against ctx.groupId, and scope any against the whole party', async () => {
     const db = await content();
     const state = createNewGame(db, 1);
-    // camera belongs to gleb, who is in group_b (inactive at start).
+    // dictaphone belongs to mark, who is in group_b (inactive at start).
     const scoped = event('ev_scope', [
       {
         if: {
-          if: [{ hasItem: { item: 'camera', scope: 'group' } }],
+          if: [{ hasItem: { item: 'dictaphone', scope: 'group' } }],
           then: [{ setFlag: 'group_has' }],
           else: [{ setFlag: 'group_missing' }],
         },
       },
       {
         if: {
-          if: [{ hasItem: { item: 'camera', scope: 'any' } }],
+          if: [{ hasItem: { item: 'dictaphone', scope: 'any' } }],
           then: [{ setFlag: 'any_has' }],
         },
       },
@@ -289,8 +289,8 @@ describe('EventRunner v2 contracts', () => {
   it('passes GroupWipe/onBecomeActive hooks to killHero and stops the event on a wipe', async () => {
     const db = await content();
     let state = createNewGame(db, 1);
-    state = killHero(state, 'asya');
-    state = killHero(state, 'nina');
+    state = killHero(state, 'lera');
+    state = killHero(state, 'sonya');
     const onGroupWipe = vi.fn();
     const onBecomeActive = vi.fn();
     const wipeEvent = event('ev_wipe_test', [

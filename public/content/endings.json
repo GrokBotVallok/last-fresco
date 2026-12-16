@@ -1,26 +1,8 @@
 [
   {
-    "id": "ending_five",
-    "titleKey": "ending.five.title",
-    "bodyKeys": ["ending.five.p1", "ending.five.p2"],
-    "when": { "survivors": 5 }
-  },
-  {
-    "id": "ending_one",
-    "titleKey": "ending.one.title",
-    "bodyKeys": ["ending.one.p1", "ending.one.p2"],
-    "when": { "survivors": 1 }
-  },
-  {
-    "id": "ending_none",
-    "titleKey": "ending.none.title",
-    "bodyKeys": ["ending.none.p1", "ending.none.p2"],
+    "id": "ending_0",
+    "titleKey": "ending.fallen",
+    "bodyKeys": ["ending.fallen"],
     "when": { "survivors": 0 }
-  },
-  {
-    "id": "ending_some",
-    "titleKey": "ending.some.title",
-    "bodyKeys": ["ending.some.p1", "ending.some.p2"],
-    "when": { "min": 2, "max": 4 }
   }
 ]

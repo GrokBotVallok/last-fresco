@@ -7,15 +7,24 @@ import { Rng } from '../src/core/Rng';
 import type { Dir, GameState } from '../src/core/schemas';
 import { activeGroup } from '../src/core/state';
 import { planMove, transitionTo } from '../src/systems/MovementSystem';
+import { fixtureContent } from './fixtures';
 
 const root = path.resolve('public');
 let cached: Promise<ContentDB> | null = null;
+let shipped: Promise<ContentDB> | null = null;
 
+/** In-memory content used by unit tests, independent of the shipped JSON files. */
 export function content(): Promise<ContentDB> {
-  if (!cached) {
-    cached = loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
-  }
+  if (!cached) cached = Promise.resolve(fixtureContent());
   return cached;
+}
+
+/** Loads the real `public/` content tree (used by content validation tests). */
+export function shippedContent(): Promise<ContentDB> {
+  if (!shipped) {
+    shipped = loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
+  }
+  return shipped;
 }
 
 export function walkTo(state: GameState, db: ContentDB, tx: number, ty: number): GameState {

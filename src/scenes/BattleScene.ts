@@ -203,7 +203,7 @@ export class BattleScene extends Phaser.Scene {
     try {
       return session.text(this.engine.combatant(id).nameKey);
     } catch {
-      return id === 'ghost' ? session.text('monster.walled.name') : id;
+      return id;
     }
   }
 

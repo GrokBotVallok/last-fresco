@@ -16,14 +16,14 @@ describe('PartySystem', () => {
   it('splits, merges, and refuses a fourth member', async () => {
     const db = await content();
     let state = createNewGame(db, 3);
-    const split = splitGroup(state, 'group_a', ['nina']);
+    const split = splitGroup(state, 'group_a', ['sonya']);
     expect(split.ok).toBe(true);
     if (!split.ok) return;
     state = split.state;
-    expect(state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['lev', 'asya']);
-    const created = state.groups.find((group) => group.members.includes('nina'));
-    expect(created?.members).toEqual(['nina']);
-    expect(splitGroup(state, 'group_a', ['lev', 'asya']).ok).toBe(false);
+    expect(state.groups.find((group) => group.id === 'group_a')?.members).toEqual(['gleb', 'lera']);
+    const created = state.groups.find((group) => group.members.includes('sonya'));
+    expect(created?.members).toEqual(['sonya']);
+    expect(splitGroup(state, 'group_a', ['gleb', 'lera']).ok).toBe(false);
     expect(splitGroup(state, 'group_a', []).ok).toBe(false);
     const merged = mergeGroups(state, 'group_b', created?.id ?? '');
     expect(merged.ok).toBe(true);
@@ -41,7 +41,7 @@ describe('PartySystem', () => {
     let state = createNewGame(db, 3);
     state = {
       ...state,
-      groups: state.groups.map((group) => (group.id === 'group_b' ? { ...group, roomId: 'corridor' } : group)),
+      groups: state.groups.map((group) => (group.id === 'group_b' ? { ...group, roomId: 'z1_vestibule' } : group)),
     };
     const merged = mergeGroups(state, 'group_a', 'group_b');
     expect(merged.ok).toBe(false);
@@ -54,14 +54,14 @@ describe('PartySystem', () => {
     let state = createNewGame(db, 3);
     const group = activeGroup(state);
     if (!group) throw new Error('group');
-    state = killHero(state, 'lev');
-    const lev = heroById(state, 'lev');
-    expect(lev.alive).toBe(false);
-    expect(lev.uniqueItem).toBeNull();
-    expect(state.floorItems.hall).toContainEqual({ itemId: 'lighter', x: group.x, y: group.y });
-    expect(state.groups.find((entry) => entry.id === 'group_a')?.members.includes('lev')).toBe(false);
-    state = killHero(state, 'asya');
-    state = killHero(state, 'nina');
+    state = killHero(state, 'gleb');
+    const gleb = heroById(state, 'gleb');
+    expect(gleb.alive).toBe(false);
+    expect(gleb.uniqueItem).toBeNull();
+    expect(state.floorItems.z1_porch).toContainEqual({ itemId: 'thermal_lamp', x: group.x, y: group.y });
+    expect(state.groups.find((entry) => entry.id === 'group_a')?.members.includes('gleb')).toBe(false);
+    state = killHero(state, 'lera');
+    state = killHero(state, 'sonya');
     expect(state.groups.some((entry) => entry.id === 'group_a')).toBe(false);
     expect(state.activeGroupId).toBe('group_b');
     expect(switchGroup(state, 'group_b').ok).toBe(true);

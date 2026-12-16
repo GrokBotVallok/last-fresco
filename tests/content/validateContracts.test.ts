@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { validateContent } from '../../src/systems/ContentValidate';
-import { content } from '../helpers';
+import { shippedContent } from '../helpers';
 
 function cloneContent(db: ContentDB): ContentDB {
   return JSON.parse(JSON.stringify(db)) as ContentDB;
@@ -9,11 +9,11 @@ function cloneContent(db: ContentDB): ContentDB {
 
 describe('ContentValidate v2 contracts', () => {
   it('treats an event used only through runEvent as used', async () => {
-    const db = await content();
+    const db = await shippedContent();
     const clone = cloneContent(db);
-    const glass = clone.events.find((entry) => entry.id === 'ev_glass');
-    if (!glass) throw new Error('ev_glass');
-    glass.then.push({ runEvent: { event: 'ev_via_run' } });
+    const arrival = clone.events.find((entry) => entry.id === 'ev_arrival');
+    if (!arrival) throw new Error('ev_arrival');
+    arrival.then.push({ runEvent: { event: 'ev_via_run' } });
     clone.events.push({
       id: 'ev_via_run',
       trigger: 'interact',
@@ -23,22 +23,22 @@ describe('ContentValidate v2 contracts', () => {
   });
 
   it('validates nested else actions and new action/condition references', async () => {
-    const db = await content();
+    const db = await shippedContent();
     const clone = cloneContent(db);
-    const glass = clone.events.find((entry) => entry.id === 'ev_glass');
-    if (!glass) throw new Error('ev_glass');
-    glass.else = glass.else ?? [];
-    glass.else.push({
+    const arrival = clone.events.find((entry) => entry.id === 'ev_arrival');
+    if (!arrival) throw new Error('ev_arrival');
+    arrival.else = arrival.else ?? [];
+    arrival.else.push({
       if: {
         if: [{ hasItem: { item: 'missing_cond', scope: 'group' } }],
         then: [{ removeItem: { item: 'missing_remove', from: 'bag' } }],
       },
     });
-    glass.then.push(
+    arrival.then.push(
       { runEvent: { event: 'missing_event' } },
       { pickupFloor: { item: 'missing_pick', x: 1, y: 1 } },
       { removeItem: { item: 'missing_rm2', from: 'floor' } },
-      { teleport: { room: 'hall', spawn: 'party', groups: 'all', otherSpawn: 'missing_spawn' } },
+      { teleport: { room: 'z1_porch', spawn: 'party', groups: 'all', otherSpawn: 'missing_spawn' } },
       { giveItem: { item: 'missing_give', to: 'floor', room: 'missing_room' } },
     );
     const errors = validateContent(clone, { fileExists: () => true });

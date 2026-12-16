@@ -6,36 +6,45 @@ import { createNewGame } from '../../src/systems/GameFactory';
 import { content } from '../helpers';
 
 describe('battleItems contract mapping', () => {
-  it('keeps legacy content battle kinds and maps new battleEffect kinds', async () => {
+  it('maps new battleEffect kinds and keeps legacy battle kinds', async () => {
     const db = await content();
     const state = createNewGame(db, 1);
-    expect(battleItems(state, db, 'lev')[0]).toMatchObject({ id: 'lighter', kind: 'burn', power: 10 });
-    expect(battleItems(state, db, 'asya')[0]).toMatchObject({ id: 'vacuum', kind: 'suck', power: 6 });
-    expect(battleItems(state, db, 'mira')[0]).toMatchObject({ id: 'lockpick', kind: 'jab', power: 6 });
-    expect(battleItems(state, db, 'nina')[0]).toMatchObject({ id: 'medkit', kind: 'heal', power: 36, consume: true });
+    expect(battleItems(state, db, 'lera')[0]).toMatchObject({ id: 'photo_flash', kind: 'flash', power: 0 });
+    expect(battleItems(state, db, 'sonya')[0]).toMatchObject({ id: 'picks', kind: 'lockDown', power: 4, lockAmount: 4 });
+    expect(battleItems(state, db, 'mark')[0]).toMatchObject({ id: 'recorder', kind: 'dictaphone', power: 2, prayerBonus: 2 });
+    expect(battleItems(state, db, 'gleb')[0]).toMatchObject({ id: 'thermal_lamp', kind: 'none', power: 0 });
 
     const lock = ItemSchema.parse({
       id: 'test_lock',
-      nameKey: 'item.lockpick.name',
-      descKey: 'item.lockpick.desc',
+      nameKey: 'item.picks.name',
+      descKey: 'item.picks.desc',
       icon: 0,
       category: 'unique',
       battleEffect: { type: 'lockDown', lockAmount: 4, targets: 'enemy' },
     });
     const dict = ItemSchema.parse({
       id: 'test_dict',
-      nameKey: 'item.camera.name',
-      descKey: 'item.camera.desc',
+      nameKey: 'item.recorder.name',
+      descKey: 'item.recorder.desc',
       icon: 0,
       category: 'unique',
       battleEffect: { type: 'dictaphone', prayerBonus: 2, targets: 'self' },
     });
-    const extended = { ...db, items: [...db.items, lock, dict] };
+    const legacy = ItemSchema.parse({
+      id: 'test_legacy',
+      nameKey: 'item.toolkit.name',
+      descKey: 'item.toolkit.desc',
+      icon: 0,
+      category: 'unique',
+      battle: 'burn',
+      power: 10,
+    });
+    const extended = { ...db, items: [...db.items, lock, dict, legacy] };
     const lockState = {
       ...state,
-      heroes: state.heroes.map((hero) => (hero.id === 'lev' ? { ...hero, uniqueItem: 'test_lock' } : hero)),
+      heroes: state.heroes.map((hero) => (hero.id === 'gleb' ? { ...hero, uniqueItem: 'test_lock' } : hero)),
     };
-    expect(battleItems(lockState, extended, 'lev')[0]).toMatchObject({
+    expect(battleItems(lockState, extended, 'gleb')[0]).toMatchObject({
       id: 'test_lock',
       kind: 'lockDown',
       power: 4,
@@ -43,14 +52,19 @@ describe('battleItems contract mapping', () => {
     });
     const dictState = {
       ...state,
-      heroes: state.heroes.map((hero) => (hero.id === 'lev' ? { ...hero, uniqueItem: 'test_dict' } : hero)),
+      heroes: state.heroes.map((hero) => (hero.id === 'gleb' ? { ...hero, uniqueItem: 'test_dict' } : hero)),
     };
-    expect(battleItems(dictState, extended, 'lev')[0]).toMatchObject({
+    expect(battleItems(dictState, extended, 'gleb')[0]).toMatchObject({
       id: 'test_dict',
       kind: 'dictaphone',
       power: 2,
       prayerBonus: 2,
     });
+    const legacyState = {
+      ...state,
+      heroes: state.heroes.map((hero) => (hero.id === 'gleb' ? { ...hero, uniqueItem: 'test_legacy' } : hero)),
+    };
+    expect(battleItems(legacyState, extended, 'gleb')[0]).toMatchObject({ id: 'test_legacy', kind: 'burn', power: 10 });
   });
 
   it('applies lockDown and dictaphone in the current battle engine', () => {

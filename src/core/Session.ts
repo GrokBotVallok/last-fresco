@@ -14,7 +14,6 @@ import { isConfirm } from '../ui/widgets';
 import { showEnding, showTitle } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
 import { eventById, runEvent, type EventIO } from '../systems/EventRunner';
-import { setFlag } from '../systems/FlagSystem';
 import { createNewGame } from '../systems/GameFactory';
 import { dropItem, pickupAt, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
@@ -142,11 +141,6 @@ export class Session {
     this.line = null;
     this.god = false;
     this.noEncounters = false;
-  }
-
-  /** Skip the opening lines. Used by screenshot hooks, not by a menu. */
-  markIntroSeen(): void {
-    this.state = setFlag(this.state, 'intro_seen', true);
   }
 
   async bootRoom(): Promise<void> {
@@ -408,8 +402,10 @@ export class Session {
 
   async debugBattle(): Promise<void> {
     if (this.busyDepth > 0 || this.mode === 'battle' || this.ended) return;
+    const monsterId = this.content.monsters[0]?.id;
+    if (!monsterId) return;
     await this.occupy(async () => {
-      const fought = await this.playBattle(this.state, ['soot'], false);
+      const fought = await this.playBattle(this.state, [monsterId], false);
       this.adopt(fought.state);
     });
   }
@@ -423,7 +419,9 @@ export class Session {
   }
 
   previewFresco(): Promise<void> {
-    return this.showDoc({ kind: 'fresco', id: 'fresco_gallery', revealed: true });
+    const fresco = this.content.notes.find((entry) => entry.kind === 'fresco');
+    if (!fresco) return Promise.resolve();
+    return this.showDoc({ kind: 'fresco', id: fresco.id, revealed: true });
   }
 
   openNote(id: string): Promise<void> {
@@ -668,7 +666,11 @@ export class Session {
       const id = leaderId(this.state);
       return id ? this.heroName(id) : '';
     }
-    if (speaker === 'ghost') return this.text('monster.walled.name');
+    if (speaker.startsWith('monster:')) {
+      const id = speaker.slice('monster:'.length);
+      const monster = this.content.monsters.find((entry) => entry.id === id);
+      return monster ? this.text(monster.nameKey) : id;
+    }
     return this.heroName(speaker);
   }
 

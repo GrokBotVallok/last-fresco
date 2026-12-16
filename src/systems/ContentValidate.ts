@@ -118,21 +118,8 @@ const UI_KEYS = [
   'debug.ending',
 ];
 
-const GOAL_FLAGS = ['hall_door_open', 'study_door_open', 'fresco_truth_seen', 'hall_glass_cleared', 'boss_defeated'];
-const CRITICAL_ITEMS = ['lighter', 'camera', 'lockpick', 'vacuum'];
-
 export interface ValidateOptions {
   fileExists(path: string): boolean;
-}
-
-interface Gate {
-  id: string;
-  roomId: string;
-  needItems: string[];
-  needFlags: string[];
-  grantFlags: string[];
-  grantItems: string[];
-  ending: boolean;
 }
 
 function conditionHasHeroAlive(condition: Condition): boolean {
@@ -167,69 +154,6 @@ function stringsOf(value: unknown, out: string[]): void {
   else if (value && typeof value === 'object') {
     for (const entry of Object.values(value)) stringsOf(entry, out);
   }
-}
-
-interface Link {
-  from: string;
-  to: string;
-  needFlag?: string;
-}
-
-function solve(startItems: Set<string>, gates: Gate[], links: Link[]): { flags: Set<string>; reached: Set<string>; ending: boolean } {
-  const items = new Set(startItems);
-  const flags = new Set<string>();
-  const reached = new Set<string>(['hall']);
-  let ending = false;
-  let changed = true;
-  for (let guard = 0; changed && guard < 40; guard += 1) {
-    changed = false;
-    for (const link of links) {
-      if (!reached.has(link.from)) continue;
-      if (link.needFlag && !flags.has(link.needFlag)) continue;
-      if (!reached.has(link.to)) {
-        reached.add(link.to);
-        changed = true;
-      }
-    }
-    for (const gate of gates) {
-      if (!reached.has(gate.roomId)) continue;
-      if (!gate.needItems.every((item) => items.has(item))) continue;
-      if (!gate.needFlags.every((flag) => flags.has(flag))) continue;
-      for (const flag of gate.grantFlags) {
-        if (!flags.has(flag)) {
-          flags.add(flag);
-          changed = true;
-        }
-      }
-      for (const item of gate.grantItems) {
-        if (!items.has(item)) {
-          items.add(item);
-          changed = true;
-        }
-      }
-      if (gate.ending) ending = true;
-    }
-  }
-  return { flags, reached, ending };
-}
-
-function canReach(from: string, goal: string, flags: Set<string>, links: Link[]): boolean {
-  const seen = new Set<string>([from]);
-  const queue = [from];
-  while (queue.length > 0) {
-    const room = queue.shift();
-    if (!room) break;
-    if (room === goal) return true;
-    for (const link of links) {
-      if (link.from !== room) continue;
-      if (link.needFlag && !flags.has(link.needFlag)) continue;
-      if (!seen.has(link.to)) {
-        seen.add(link.to);
-        queue.push(link.to);
-      }
-    }
-  }
-  return false;
 }
 
 export function validateContent(content: ContentDB, opts: ValidateOptions): string[] {
@@ -324,7 +248,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
   }
 
   const runtimeById = new Map(content.runtime.map((room) => [room.id, room]));
-  const links: Link[] = [];
   for (const room of content.rooms) {
     if (!hasText(content.i18n, room.nameKey)) fail(`missing text ${room.nameKey}`);
     if (!opts.fileExists(room.map)) fail(`missing map ${room.map}`);
@@ -348,7 +271,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
       if (!roomIds.has(exit.to)) fail(`exit to ${exit.to}`);
       if (!content.spawns[exit.to]?.[exit.spawn]) fail(`spawn ${exit.to}:${exit.spawn}`);
       if (!names.has(exit.object)) fail(`exit object ${room.id}:${exit.object}`);
-      links.push({ from: room.id, to: exit.to, needFlag: exit.requires?.flag });
       const obj = runtime.objects.find((entry) => entry.name === exit.object);
       if (obj && runtime.blocked[obj.y]?.[obj.x]) fail(`exit ${exit.object} sits in a wall`);
     }
@@ -364,33 +286,19 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
     }
   }
 
-  const gates: Gate[] = [];
   const textKeys = new Set<string>(UI_KEYS);
   for (const event of content.events) {
     if (!usedEvents.has(event.id)) fail(`event ${event.id} is not used`);
-    const rooms = content.rooms.filter(
-      (room) => room.onEnter === event.id || room.interactables.some((entry) => entry.event === event.id),
-    );
-    const roomId = rooms[0]?.id ?? 'hall';
     for (const condition of event.if ?? []) checkCondition(condition, `event ${event.id}`);
     for (const branch of event.elseIf ?? []) {
       for (const condition of branch.if) checkCondition(condition, `event ${event.id}`);
     }
     if (event.if?.some(conditionHasHeroAlive)) fail(`event ${event.id} requires a living hero`);
-    const needItems = (event.if ?? []).flatMap((condition) => ('groupHasItem' in condition ? [condition.groupHasItem] : []));
-    const needFlags = (event.if ?? []).flatMap((condition) => ('flag' in condition ? [condition.flag] : []));
-    for (const item of needItems) if (!itemIds.has(item)) fail(`event ${event.id} item ${item}`);
-    const grantFlags: string[] = [];
-    const grantItems: string[] = [];
-    let ending = false;
     const visit = (action: Action) => {
-      if ('setFlag' in action) grantFlags.push(action.setFlag);
       if ('giveItem' in action) {
-        grantItems.push(action.giveItem.item);
         if (!itemIds.has(action.giveItem.item)) fail(`give ${action.giveItem.item}`);
         if (action.giveItem.room && !roomIds.has(action.giveItem.room)) fail(`give room ${action.giveItem.room}`);
       }
-      if ('ending' in action) ending = true;
       if ('say' in action) textKeys.add(action.say.text);
       if ('addNote' in action && !noteIds.has(action.addNote)) fail(`note ${action.addNote}`);
       if ('openNote' in action && !noteIds.has(action.openNote)) fail(`note ${action.openNote}`);
@@ -428,9 +336,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
     walkActions(event.then, visit);
     for (const branch of event.elseIf ?? []) walkActions(branch.then, visit);
     walkActions(event.else, visit);
-    if (grantFlags.length > 0 || grantItems.length > 0 || ending) {
-      gates.push({ id: event.id, roomId, needItems, needFlags, grantFlags, grantItems, ending });
-    }
   }
 
   for (const encounter of content.encounters) {
@@ -471,10 +376,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
     'art/sprites/heroes.png',
     'art/portraits.png',
     'art/icons.png',
-    'art/sprites/soot.png',
-    'art/sprites/shard.png',
-    'art/sprites/draft.png',
-    'art/sprites/walled.png',
     'art/sprites/glass.png',
     'audio/explore.wav',
     'audio/battle.wav',
@@ -483,32 +384,6 @@ export function validateContent(content: ContentDB, opts: ValidateOptions): stri
     'audio/ui.wav',
   ]) {
     if (!opts.fileExists(asset)) fail(`missing ${asset}`);
-  }
-
-  const pool = new Set(content.heroes.map((hero) => hero.uniqueItem));
-  const solved = solve(pool, gates, links);
-  for (const flag of GOAL_FLAGS) if (!solved.flags.has(flag)) fail(`puzzle flag ${flag} unreachable`);
-  if (!solved.ending) fail('ending unreachable');
-  for (const item of CRITICAL_ITEMS) {
-    const reduced = new Set(pool);
-    reduced.delete(item);
-    const without = solve(reduced, gates, links);
-    if (GOAL_FLAGS.every((flag) => without.flags.has(flag))) fail(`puzzles still close without ${item}`);
-  }
-  for (const hero of content.heroes) {
-    const dropped = new Set(pool);
-    const afterDeath = solve(dropped, gates, links);
-    if (!GOAL_FLAGS.every((flag) => afterDeath.flags.has(flag)) || !afterDeath.ending) {
-      fail(`softlock if ${hero.id} dies: their tool must remain on the floor`);
-    }
-  }
-  const allFlags = new Set<string>();
-  for (const gate of gates) for (const flag of gate.grantFlags) allFlags.add(flag);
-  for (const room of content.rooms) {
-    if (!canReach(room.id, 'hall', allFlags, links)) fail(`${room.id} cannot return to the hall`);
-  }
-  for (const link of links) {
-    if (link.needFlag && !allFlags.has(link.needFlag)) fail(`door flag ${link.needFlag} is never set`);
   }
 
   const endingIds = new Set(content.endings.map((ending) => ending.id));

@@ -15,7 +15,7 @@ export function resolveEnding(endings: EndingDef[], state: GameState): EndingDef
     return min >= 0 && max >= 0 && alive >= min && alive <= max;
   });
   if (ranged) return ranged;
-  const fallback = endings.find((ending) => ending.id === 'ending_none') ?? endings[0];
+  const fallback = endings[0];
   if (!fallback) throw new Error('ending:missing');
   return fallback;
 }
@@ -26,7 +26,8 @@ export function materializeTestSave(content: ContentDB, spec: TestSaveDef): Game
   const dead = state.heroes.map((hero) => hero.id).filter((id) => !spec.alive.includes(id));
   for (const id of dead) state = killHero(state, id);
   if (spec.alive.length === 0) return state;
-  const spawn = content.spawns.atelier?.before_exit;
-  if (!spawn) throw new Error('spawn:atelier:before_exit');
-  return regroupAt(state, 'atelier', spawn);
+  const roomId = content.manifest.startRoom;
+  const spawn = Object.values(content.spawns[roomId] ?? {})[0];
+  if (!spawn) return state;
+  return regroupAt(state, roomId, spawn);
 }

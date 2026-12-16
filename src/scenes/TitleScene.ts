@@ -5,7 +5,7 @@ import { Session } from '../core/Session';
 import { t } from '../core/i18n';
 import { DrawList, isConfirm, menuDir, panel } from '../ui/widgets';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { debugFlag, peekShot, querySeed } from './shot';
+import { debugFlag, querySeed } from './shot';
 
 type Page = 'root' | 'load';
 
@@ -119,7 +119,6 @@ export class TitleScene extends Phaser.Scene {
     if (loaded) session.assume(loaded);
     else {
       session.newGame(querySeed());
-      if (peekShot()) session.markIntroSeen();
       if (debugFlag('god')) session.god = true;
       if (debugFlag('noenc')) session.noEncounters = true;
     }

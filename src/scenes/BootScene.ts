@@ -7,7 +7,7 @@ import { labelTouch } from '../ui/touchControls';
 import { FONT } from '../ui/theme';
 
 const MAPS = ['hall', 'corridor', 'gallery', 'study', 'atelier'];
-const SPRITES = ['soot', 'shard', 'draft', 'walled', 'glass'];
+const SPRITES = ['glass'];
 
 export class BootScene extends Phaser.Scene {
   private failed = '';

@@ -1,80 +1,132 @@
 # Последняя фреска
 
-Top-down survival-horror RPG in the browser. A five-person film crew is locked in the abandoned mansion «Янтарная», autumn 1991. The painter Вера Солнцева left frescoes; the house answers when someone reads them aloud.
+Браузерная top-down survival-horror RPG. Прототип первого акта **Z1–Z3**: 2005 год, осыпающийся особняк «Янтарная», бригада из пяти человек и фрески, которые дом слышит, когда их читают вслух.
 
-Original story, names, maps, text, music and pixel art. All in-game text is Russian.
+Оригинальные сюжет, имена, карты, тексты, музыка и пиксельный арт. Весь игровой текст — на русском (`public/i18n/ru.json`), строк в коде сцен нет.
 
-## Run locally
+Стек: Phaser 3.87 + TypeScript 5.7 + Vite 6 + Zod 3.24 + Vitest 3 + ESLint 9 (Node >= 22).
 
-```bash
-npm install
-npm run dev
+## Экран и раскладка
+
+- Холст **480×270**, `pixelArt: true`, `roundPixels: true`, фильтр `NEAREST`, масштаб `Phaser.Scale.FIT`.
+- Карта комнаты **30×14** тайлов по 16 px = **480×224** (`MAP_OX = MAP_OY = 0`); камера не скроллится.
+- Нижняя HUD/диалоговая полоса — **46 px** (`HUD_Y = 224 .. 269`).
+- Десять карт 30×14: девять комнат прототипа (`z1_porch`, `z1_vestibule`, `z1_cloakroom`, `z2_corridor`, `z2_kitchen`, `z2_pantry`, `z3_parlor`, `z3_dining`, `z3_east_hall`) и комната-финал `z4_corridor`.
+
+## Запуск и команды
+
+В Windows PowerShell используйте `npm.cmd` (не `npm`).
+
+```powershell
+# зависимости
+npm.cmd install
+
+# разработка: http://localhost:5173 (слушает 0.0.0.0:5173)
+npm.cmd run dev
+
+# генерация из исходников (после правки content-src/ или tools/)
+npm.cmd run build:maps     # content-src/maps/*.json -> public/maps/*.tmj + src/core/mapIds.ts
+npm.cmd run gen:assets     # тайлсет, спрайты, портреты, иконки, монстры, записки, фрески, аудио
+
+# проверки
+npm.cmd test
+npm.cmd run lint
+npm.cmd run validate-content        # tsx tools/validate-content.ts --mode prototype
+npm.cmd run validate-content:full   # tsx tools/validate-content.ts --mode full
+
+# сборка и предпросмотр
+npm.cmd run build          # tsc --noEmit && vite build -> dist/
+npm.cmd run preview        # http://localhost:4173
 ```
 
-Open http://localhost:5173/. The dev server listens on `0.0.0.0:5173`.
+`validate-content` проверяет контент в режиме `prototype`: Zod-схемы, статические ссылки, тексты, ассеты, правила контента и BFS-проходимость для всех 31 непустых подмножеств живых героев (`src/systems/PrototypeValidator.ts`). `validate-content:full` принимает `--mode full`, но пока выполняет только общие проверки (`validateGeneric`); проверки полной версии ещё не реализованы. Точечный запуск:
 
-```bash
-npm test
-npm run lint
-npm run validate-content
-npm run build
-npm run preview
+```powershell
+npm.cmd exec -- tsx tools/validate-content.ts --mode prototype --root public
 ```
 
-`npm run build` typechecks and writes `dist/`. Vite's base path is `./` unless `VITE_BASE` is set. `.github/workflows/pages.yml` is the GitHub Pages definition (it sets `VITE_BASE` to the repository name). This repository does not publish that site.
+`build` typecheck'ит проект и пишет `dist/`. Базовый путь Vite — `./`, если не задан `VITE_BASE`. `.github/workflows/pages.yml` — определение публикации на GitHub Pages (задаёт `VITE_BASE` по имени репозитория), но из этого репозитория сайт не публикуется.
 
-A fixed seed is `?seed=11`. Without it, a new game draws a seed from the clock. `?touch=1` forces the on-screen pad. `?debug=1` opens a debug toggle (god mode, no random encounters, warp, test endings).
+### Параметры URL
 
-## Controls
+- `?seed=11` — фиксированный seed; без него новый мир берёт seed из часов.
+- `?touch=1` — принудительно показать экранный геймпад (`?touch=0` скрыть; без параметра — автоопределение/сохранённый выбор).
+- `?debug=1` — панель отладки: god mode, без случайных встреч, лечение, «убить лидера», тестовый бой, warp по комнатам, тестовый сейв `ending_0`.
+- `?shot=explore|battle|fresco` — одноразовый хук для снимков экрана (потребляется при первом запуске игры).
 
-| Key | Action |
+## Управление
+
+| Клавиша | Действие |
 | --- | --- |
-| Arrows or WASD | Walk. Hold the key. |
-| E, Enter, Space | Look at what you face, advance text, confirm |
-| I | Inventory: use, drop, give |
-| Q or Tab | Switch to the other group |
-| P | Split or merge the party (at most 3 in a group) |
-| N | Notes |
-| Esc | Menu: save, load, sound, touch, title |
+| Стрелки или WASD | Шаг и поворот (клавиши удерживаются; поворот сам по себе — не шаг) |
+| Enter или Z | Взаимодействие с текущим тайлом / объектом перед героем, подтверждение, пропуск реплики. `E` — дополнительный алиас; вне QTE подтверждает и `Space` |
+| Esc или X | Назад / отмена / закрыть экран; в исследовании — пауза |
+| Tab | Переключить активную связку: только после `intro_vestibule_seen` и при двух живых связках |
+| G | Экран групп (после `intro_vestibule_seen`): активная связка, передача героя, разделение, слияние |
+| I | Инвентарь: герои активной связки и сюжетный мешок |
+| J | Журнал: записки, фрески, «Правда: X / 3» |
+| M | Карта усадьбы (после `map_opened`) |
+| Space или Enter в QTE | Подтвердить QTE в окне; любая другая клавиша — немедленный провал; на тач — кнопка «Нажать!» |
+| В бою | Стрелки/WASD — выбор, Enter/Z — подтвердить, Esc/X — назад / пауза боя |
 
-On a phone, or with `?touch=1`, a d-pad and the same actions sit under the picture. Dead heroes stay dead. Their items fall on the floor of that room and anyone can pick them up.
+На телефоне или с `?touch=1` под картинкой появляются d-pad и кнопки действий: «Действие», «Связка», «Инвентарь», «Журнал», «Карта», «Пауза/Назад», «Нажать!» (показывается в QTE).
 
-Saves: three manual slots plus a separate autosave. The autosave writes at save statues and immediately after a death, and it does not overwrite a manual slot. The store keeps `schemaVersion` and migrates older blobs.
+Взаимодействие (`Enter/Z`) сначала проверяет предметы на текущем тайле, затем объект/дверь/предмет на тайле перед героем. Шагом ничего не подбирается и двери не открываются: двери и переходы — только через взаимодействие.
 
-## Short walkthrough
+### Сохранения
 
-The crew starts in the hall as two groups. Отряд 1 is Лев Сорин (lighter), Ася Кольт (vacuum «Сушь») and Нина Вереск (medkit). Отряд 2 is Глеб Ремезов (camera) and Мира Лель (lockpick).
+- Три ручных слота `game.save.v2.slot1..3` и отдельное автосохранение `game.save.v2.auto`; схема `schemaVersion: 2`.
+- Ручное сохранение — только в точках сохранения (`save_z1` в вестибюле, `save_z3` в гостиной), через экран сохранения; прямой записи из паузы нет.
+- Автосохранение: после победы над боссом, при гибели героя/потере связки (включая полную гибель партии перед `ending_0`), перед экраном конца прототипа (если партия жива); ручные слоты не перезаписываются.
+- Старое хранилище `poslednyaya-freska:v1` читается один раз для миграции формы. Несовместимые данные отклоняются с сообщением, ошибки чтения собираются в `SaveStore.errors`, а legacy-ключ остаётся резервом и не блокирует работу v2-слотов.
 
-1. Face the broken glass and look. Ася's vacuum clears it and leaves a note and a bandage.
-2. Face the scorched north door and look. Лев's lighter takes the paint; press Space before the beam falls.
-3. Press Q, take Отряд 2 through that door into the gallery. Read the fresco with the camera. Press Up when the chandelier drops.
-4. Leave south, then take the east door into the corridor. A soot-stain ambush starts. Attack, items, prayer or flee.
-5. Face the north door. Мира's lockpick opens the study.
-6. Press Q back to Отряд 1 (they carry the medkit). Walk corridor, study, then the east door of the study. It opens only after the gallery fresco has been read.
-7. In the atelier, speak to the figure in the middle. The walled ghost cannot be fled from. Prayer and the medkit keep the group up. After the fight, the stairs at the back end the game.
+## Контент прототипа Z1–Z3
 
-## Puzzles
+### Герои и связки
 
-- **Glass.** Vacuum clears the shards in the hall. Optional for the ending; it gives a note and a bandage.
-- **Scorched door.** Lighter, then a Space QTE (a miss still opens the door and hurts someone).
-- **Chandelier.** Up-arrow QTE on the gallery step.
-- **Gallery fresco.** The camera reveals the name the house was painted to hide. That flag is what lets you reach the atelier and what makes the ghost take damage.
-- **Study door.** Lockpick.
-- **Boss.** «Замурованный» in the atelier. Without the fresco, the fight breaks off. Flee does not work.
+| Герой | Роль | Уникальный предмет | Старт |
+| --- | --- | --- | --- |
+| Глеб (`gleb`) | Руководитель бригады | Тепловизор (`thermal_lamp`) | Связка A, слот: Аптечка (`medkit`) |
+| Лера (`lera`) | Фотограф | Фотоаппарат (`flash_camera`) | Связка A |
+| Соня (`sonya`) | Стажёр-архивист | Отмычки (`lockpicks`) | Связка A |
+| Тимур (`timur`) | Реставратор | Набор реставратора (`restorer_kit`) | Связка B |
+| Марк (`mark`) | Звукорежиссёр | Диктофон (`dictaphone`) | Связка B |
 
-## Endings
+В связке не больше трёх живых героев. Случайный подбор предметов: `unique`/`spare`/`story` уходят в общий `storyBag`; обычные (`medkit`, `galoshes`) — в свободный слот живого героя активной связки. Погибший герой роняет уникальный предмет и содержимое слотов на пол комнаты; запасные предметы не выпадают, `storyBag` сохраняется.
 
-Counted from whoever is still alive when the stairs are taken, or when no group is left.
+### Комнаты
 
-| Survivors | Title |
-| --- | --- |
-| 5 | Последний слой |
-| 2–4 | Имена на плёнке |
-| 1 | Одинокий выход |
-| 0 | Никого |
+- **Z1:** крыльцо (`z1_porch`), вестибюль (`z1_vestibule`), гардеробная (`z1_cloakroom`).
+- **Z2:** коридор первого этажа (`z2_corridor`), кухня (`z2_kitchen`), кладовая (`z2_pantry`).
+- **Z3:** гостиная (`z3_parlor`), столовая (`z3_dining`), восточный холл (`z3_east_hall`).
+- **Финал:** `z4_corridor` — комната-заглушка, вход в неё вызывает экран конца прототипа.
 
-`?debug=1` can show each of these from the test saves in `public/content/test-saves.json`.
+Враги: Мокрая тень (`wet_shadow`), Крыса-плесень (`mold_rat`), Кукла из пакли (`rag_doll`), босс Дворецкий из пакли (`boss_butler`). Предметов в `items.json` 12: 5 уникальных, 3 запасных, 2 сюжетных (`key_parlor`, `kitchen_knife`), 2 обычных (`medkit`, `galoshes`).
 
-## Battle
+### Краткое прохождение
 
-Attack, Item, Pray, Flee. The whole living party acts, then the monsters. Encounters wait for a minimum number of steps, then roll. Seeds replay: the same seed and the same commands produce the same log.
+1. **Крыльцо → вестибюль.** Входная дверь (взаимодействие) переносит обе связки в вестибюль. Там: план на стене (открывает карту по `M`), записка 01 (без «Правды»; после неё открывается дверь коридора), фреска 01 (+1 «Правда»), ящик с аптечкой (и запасной тепловизор, если Глеб мёртв), точка сохранения.
+2. **Учебный бой.** Дверь в коридор после чтения записки 01 запускает сценарий и бой с Мокрой тенью (`enc_tutorial_shadow`); после победы дверь открыта.
+3. **Гардеробная.** Проход из вестибюля; после учебного боя здесь возможны случайные встречи (5%). Зеркало и шкаф — осмотр.
+4. **Коридор Z2.** Вход запускает QTE штукатурки (1500 мс, провал — 6 урона лидеру). Записка 02 даёт +1 «Правда». Завал `=` делит коридор на запад и восток; восточная часть достижима через кухню/кладовую. Крючок даёт запасные отмычки, если Соня мертва.
+5. **Кухня и кладовая.** Стену на кухне можно найти тепловизором сразу или обыском за 5000 мс (с риском встречи) → открывается проход в кладовую. В кладовой — ключ от гостиной; через неё же открывается служебная дверь в восточную часть коридора. Дверь гостиной открывается ключом либо отмычками (взлом 1200 мс).
+6. **Гостиная Z3.** Фреска 02 раскрывается только фотоаппаратом (иначе реплика без записи), даёт +1 «Правда». Записка 03 — без «Правды». Точка сохранения; в ящике — запасной набор реставратора, если Тимур мёртв.
+7. **Столовая.** Нож лежит в буфете. Верёвку люстры режут набором реставратора (600 мс), запасным набором (900 мс) или кухонным ножом (4000 мс, может прерваться встречей), затем QTE «Отскочить!» (1200 мс, провал — 10 урона лидеру). После люстры появляется босс Дворецкий из пакли: бежать нельзя, швы открываются ударами набором реставратора. После победы — галоши на полу, автосохранение, открывается восточная дверь.
+8. **Восточный холл и конец прототипа.** Засов восточной двери открывается флагом `lock_east_open`: окно обслуживания — длительное действие 4000 мс (1200 мс, если вторая связка в той же комнате), после успеха ставит флаг и переносит активную связку в `z4_corridor`; затем работает и восточная дверь. В `z4_corridor` показывается экран «Конец прототипа».
+
+### Бой
+
+Команды: «Атака», «Предмет», «Молитва», «Бегство» (команда скрыта при `noFlee` и у босса). Порядок хода — по убыванию SPD среди всех живых участников (при равенстве герои раньше врагов); после каждого действия проверяется исход. Предметы в бою доступны только действующему герою: его уникальный предмет, его слоты и `storyBag`. Урон врагов масштабируется по числу живых героев связки (`EnemyScaling.ts`). `restorer_kit`/`restorer_kit_spare` пассивно дают бонус к урону по `kitWeak` и открывают/продлевают швы босса; `thermal_lamp` в бою пассивного эффекта не даёт (поле `passive.revealsWeakness` объявлено в схеме, но в коде боя не читается), вне боя помогает сразу найти стену на кухне. Активные (`flash_camera`, `lockpicks`, `dictaphone`, `medkit`) применяются командой «Предмет». Молитва усиливается `truth_count` и диктофоном. Seed детерминирован: одинаковый seed и команды дают одинаковый лог.
+
+Случайные встречи: комнаты с шансом — гардеробная 5% (после учебного боя), кухня и кладовая 8%, столовая 10% (пока люстра не упала). После любого боя — пауза 20 шагов (`counters.encounter_cooldown`). Переход по двери и поворот шагом не считаются. Случайная встреча выбирается по весам из `encounters.json`.
+
+## Концовка и экраны финала
+
+- **`ending_0` «Работа не закончена»** — если не осталось ни одного живого героя (`survivors: 0`); это единственная концовка в `endings.json` прототипа. Тестовый сейв доступен через `?debug=1`.
+- **Экран конца прототипа (`PrototypeEndScene`)** — отдельный экран, не концовка: показывается в `z4_corridor`, если жива хотя бы одна связка. Статистика: время, «Правда: X / 3» (и «в полной игре — X / 11»), найденные записки `n / 5`, выжившие и погибшие, статус босса. Кнопки «В меню» и «Загрузить сохранение».
+
+## Документация
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — устройство кода, состояние v2, системы, бой, сцены, генераторы и валидатор.
+- [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) — границы прототипа Z1–Z3 и ссылки на исходные документы 01–03.
+- [`PLAN.md`](PLAN.md) — архитектурный план и статус волн W1–W7.

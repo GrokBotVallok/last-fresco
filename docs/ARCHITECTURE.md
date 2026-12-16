@@ -1,36 +1,213 @@
-# Architecture
+# Архитектура
 
-Game rules live in TypeScript modules that do not import Phaser. Scenes draw state and forward keys. `Session` is the only object that both owns a `GameState` and starts scenes.
+Актуализировано под прототип Z1–Z3 (состояние `main` после #18). Правила игры живут в TypeScript-модулях `src/core`, `src/systems`, `src/battle`, которые не импортируют Phaser (это проверяет `tests/core/noEngine.test.ts`). Сцены только рисуют состояние и пробрасывают ввод. `Session` — единственный объект, который владеет `GameState` и запускает сцены/режимы.
 
-Randomness is a mulberry32 generator (`src/core/Rng.ts`). The stored `rngState` is a uint32. Battle turn order pre-rolls tie-breaks before sorting, so a sort comparator never draws a number.
+Случайность — детерминированный mulberry32 (`src/core/Rng.ts`), состояние `rngState` хранится в `GameState` и сохраняется. Порядок обращений к RNG в бою, событиях и встречах фиксирован; `Math.random()` в правилах не используется.
 
-## Layout
+## Экран и мир
 
-- `src/core` — state, schemas, content loader, RNG, event bus, `Session`
-- `src/systems` — party, inventory, flags, events, encounters, movement, endings, saves
-- `src/battle` — `BattleEngine` and the damage formulas
-- `src/scenes` — Boot, Title, Explore, UI, Battle, QTE, Document, Ending
-- `src/ui` — input, touch pad, audio, debug panel
-- `public/content` — JSON checked with Zod
-- `public/i18n/ru.json` — every string the player reads
-- `public/maps` — Tiled JSON
-- `tests` — systems, battle, and a scripted walk to the five-survivor ending
-- `tools/validate-content.ts` — dangling ids, and that each puzzle still has a path if any one critical item is removed
+| Константа | Значение | Где |
+| --- | --- | --- |
+| `SCREEN_W × SCREEN_H` | 480×270 | `src/core/constants.ts` |
+| `TILE` | 16 | `src/core/constants.ts` |
+| `MAP_W × MAP_H` | 30×14 (480×224) | `src/core/constants.ts` |
+| `MAP_OX / MAP_OY` | 0 / 0 | `src/core/constants.ts` |
+| `HUD_H`, `HUD_Y` | 46 px, 224 (полоса 224..269) | `src/core/constants.ts` |
+| `SCHEMA_VERSION` | 2 | `src/core/constants.ts` |
 
-Battle flow: Init, then each living hero chooses, the party resolves in speed order, each action plays out, the outcome is checked, then the enemies act, then the outcome is checked again. A wiped group yields to the next living group. No living group ends the game.
+`src/ui/theme.ts` не дублирует геометрию, а реэкспортирует константы из `core/constants.ts`. Phaser создаётся в `src/main.ts` с `width/height = SCREEN_W/SCREEN_H`, `pixelArt: true`, `roundPixels: true`, `antialias: false`, `Phaser.Scale.FIT`, `autoCenter: CENTER_BOTH`; текстурам выставляется `NEAREST`. Карта комнаты не скроллится; HUD занимает нижнюю полосу 46 px.
 
-## Where this build differs from the sketch
+## Состояние (`GameState` v2)
 
-- **Autosave is a fourth blob.** The store is `{ slots: [3], autosave }`. A death writes the autosave and leaves the three manual slots alone.
-- **Extra state fields.** `floorItems`, `stepsSinceEncounter`, and `charges` (the medkit's remaining uses, keyed by item id). Heroes also store `spd` and `maxPrayer`. `uniqueItem` becomes `null` when that item is dropped; the hero definition still names their signature item, and picking it up prefers the unique slot.
-- **`rooms.onEnter`.** The intro and the corridor ambush are enter events, guarded by flags, so loading a save does not repeat them.
-- **`elseIf` on events.** A door can say three different things: locked, just opened, already open.
-- **Two groups at the start.** A group holds at most three people, and there are five. Q and Tab cycle groups. P opens the split and merge screen.
-- **Same-room floor loot counts.** `groupHasItem` is true for an item someone is holding or for an item lying in the room the group is standing in. A dropped lighter still burns the hall door. Carrying is still required to take a tool into another room.
-- **The ghost leaves if the fresco has not been read.** Starting that fight without `fresco_truth_seen` ends it as a retreat, which is not the Flee command. The atelier door checks the same flag, so the unwinnable fight is not the only way forward. Flee against the ghost always fails.
-- **Enemies act after the whole party**, not interleaved by speed. Speed still orders the heroes among themselves and the monsters among themselves.
-- **Movement, endings, and the session are their own modules.** Tile walks, exits and "look" live in `MovementSystem`. Which ending you get lives in `EndingSystem`. Scenes never apply those rules themselves.
-- **Vite base is `./`** unless `VITE_BASE` is set. The Pages workflow sets the repository-name base. It is not run from this project.
-- **Query hooks.** `?seed=`, `?touch=1`, `?debug=1` with `god=1` or `noenc=1`, and `?shot=explore|battle|fresco` (consumed once, so a later new game is a normal game).
+Схемы — Zod в `src/core/schemas.ts`.
 
-Doors and puzzles are flags. Content files do not name Capcom titles, characters or places; the validator rejects those words.
+```ts
+interface GameState {
+  schemaVersion: 2;
+  seed: number;
+  rngState: number;
+  playTimeSec: number;
+  activeGroupId: string;                 // канонически group_a | group_b
+  heroes: HeroState[];                   // id, hp, maxHp, prayer, maxPrayer, atk, def, spd, alive, groupId, uniqueItem, slots[2]
+  groups: GroupState[];                  // 1–2 группы: { id, members[1..3], roomId, x, y, dir }
+  storyBag: string[];                    // общий мешок без лимита; повторов нет; при гибели не теряется
+  floorItems: Record<string, FloorItem[]>; // v2: предметы по комнатам, FloorItem = { itemId, x, y }
+  flags: Record<string, boolean>;
+  counters: Record<string, number>;      // truth_count, encounter_cooldown; старт { truth_count: 0, encounter_cooldown: 0 }
+  notesFound: string[];
+  roomsVisited: string[];
+  timers: unknown[];                     // []
+  repaint: Record<string, unknown>;      // {} — перекраска относится к полной версии
+  finalChoice: null;                     // null
+}
+```
+
+- `counters.truth_count` — число открытых записей правды (в прототипе максимум 3: `fresco_01`, `note_02`, `fresco_02`); `counters.encounter_cooldown` — оставшиеся шаги без случайных встреч.
+- `floorItems` v2 сгруппирован по `roomId`; элемент — `{ itemId, x, y }`. Плоский формат v1 и строковые элементы преобразуются миграцией.
+- `HeroState` больше не хранит заряды предметов. `uniqueItem` становится `null`, если уникальный предмет выброшен/потерян; при подборе уникальный предмет возвращается в слот `uniqueItem`, если он свободен.
+- Инварианты (нормализуются/проверяются `PartySystem` и `SaveSystem`): 1–2 живые группы по 1–3 живых героя, каждый живой герой ровно в одной группе, `hero.groupId` совпадает с группой, мёртвые не в `members`, `activeGroupId` указывает на живую группу, `storyBag` независим от слотов.
+- `src/core/state.ts` — хелперы состояния (`activeGroup`, `heroById`, `survivors`, `mapHero` и др.); `src/core/roomRuntime.ts` — коллизии, слои `walls`/`objects`, `untilFlag`, спавны.
+
+## Системы (`src/systems`)
+
+### `GameFactory.ts`
+
+`GROUP_IDS = ['group_a', 'group_b']`, `START_COUNTERS = { truth_count: 0, encounter_cooldown: 0 }`. `createNewGame(content, seed)` строит стартовое состояние из `manifest`: группы манифеста по порядку получают канонические id `group_a`/`group_b` (более двух групп — ошибка), герои стартуют с полными HP/молитвой, уникальным предметом и `startSlots` в двух слотах, пустыми `storyBag`/`floorItems`, `notesFound`, `roomsVisited: [startRoom]`, `finalChoice: null`. Старт прототипа: `group_a = [gleb, lera, sonya]`, `group_b = [timur, mark]`, комната `z1_porch`, спавны `party_a`/`party_b`; у `gleb` стартовый слот `medkit`. `Session.groupLabel(id)` переводит `group_a`/`group_b` → `A`/`B`, legacy `g<N>` → `N`, прочее — как есть; эта же логика продублирована в `ui/views.ts` (`groupLetter`).
+
+### `PartySystem.ts`
+
+- `switchGroup` — только при `flags.intro_vestibule_seen === true` и двух живых группах; иначе отказ `party.no_second`.
+- `transferHero` — обе группы живы и в одной комнате, в источнике >1 живого, в цели <3; герой добавляется в конец `members`, `hero.groupId` обновляется, позиции и `activeGroupId` не меняются.
+- `splitGroup` — только при одной живой группе и ≥2 живых в ней; новая группа получает свободный id `group_a`/`group_b`, встаёт на тот же тайл/направление, неактивна.
+- `mergeGroups` — обе группы в одной комнате, суммарно ≤3; выживает активная группа (её id/позиция/порядок), вторая удаляется; запрещено до `intro_vestibule_seen`.
+- Операции групп запрещены вне режимов `explore`/`groups`.
+- `killHero` выставляет `flags.hero_<id>_dead`, `alive=false`, `hp=0`, убирает героя из группы, роняет `uniqueItem` и непустые слоты в `floorItems[roomId]` на тайл группы (кроме `*_spare`; `storyBag` не трогается), удаляет опустевшую группу, переключает активную группу и вызывает хуки `onBecomeActive`/`onGroupWipe`; при потере группы ставит `counters.encounter_cooldown = 20`.
+- `onBecomeActive` реализован повторным запуском `onEnter`-события текущей комнаты (события защищены флагами); `regroupAt` используется тест-сейвами.
+
+### `InventorySystem.ts`
+
+- `storyBag`: `bagHasItem`, `bagAdd` (идемпотентно), `bagRemove`.
+- `hasItem(state, itemId, scope, groupId)`:
+  - `bag` — только `storyBag`;
+  - `group` — `storyBag` или `uniqueItem`/`slots` живых героев указанной (по умолчанию активной) группы; **пол комнаты не учитывается**;
+  - `any` — `storyBag` или предметы любого живого героя партии.
+- `groupHasFreeSlot` — есть ли у живого героя группы свободный слот.
+- Подбор с пола (`pickupFloor`/`pickupFloorAction`) выполняется взаимодействием: `unique`/`spare`/`story` → `storyBag`, `normal` → первый живой герой активной группы со свободным слотом; без слота предмет остаётся на полу.
+- Вне боя `useFieldItem`: `medkit` лечит +15 HP живому герою активной группы (не выше `maxHp`) и расходуется; при полном HP — отказ.
+- `dropItem`, `transferItem`, `deathDropItems` (уникальный + слоты, без `*_spare`), `carriedItems`, `grantItem`.
+
+### `Conditions.ts`
+
+Общий вычислитель условий `conditionOk(state, condition, ctx)` / `conditionsOk(state, conditions, ctx)` с контекстом `{ groupId }` (по умолчанию `state.activeGroupId`). Его используют `EventRunner` и `EncounterSystem` (условия комнаты `when`). Поддерживаются `flag`, `flagNot`, `hasItem` (scope `bag|group|any`), `heroAlive`, `heroDead`, `groupHasFreeSlot`, `anyOf`, `allOf`, `not`. Legacy-условие с именем группового предмета трактуется как алиас `hasItem` со scope `group` (пол комнаты и герои неактивной группы не учитываются).
+
+### `EventRunner.ts`
+
+События — data-driven (`public/content/events.json`) с триггерами `interact | step | enter`, ветвлением `if`/`elseIf`/`else`, `autoMs`/`skippable` для сцены. Действия: `say`, `qte`, `longAction`, вложенный `if`, `runEvent`, `setFlag`/`clearFlag`, `incCounter` (с `onceFlag`), `damage`, `heal`, `giveItem` (`slot|bag|floor`), `removeItem` (`bag|group|floor`), `pickupFloor`, `addNote`/`openNote`/`openFresco`, `teleport` (`active|all`), `startBattle { encounter }`, `autosave`, `ending`, `prototypeEnd`, `openMap`, `openSave`, `fx` (`flash|fade`).
+
+`longAction` возвращает `done | interrupted | cancelled`; при неуспехе оставшиеся действия ветки не выполняются. `fastIfSecondGroupInRoom` выбирает `fastDurationMs`, если в комнате активной группы есть вторая живая группа. `pickupFloor` без результата останавливает ветку. Реплики мёртвых героев пропускаются. Если `damage`/`qte.onFail`/`startBattle` приводят к потере активной группы (`GroupWipe`), событие прекращается; критичные флаги (например, `z2_plaster_trap_done`, `z3_chandelier_down`) ставятся в событии до опасного действия. `teleport` запускает `onEnter` целевой комнаты после завершения события.
+
+### `EncounterSystem.ts`
+
+- `ENCOUNTER_COOLDOWN = 20`, `VIRTUAL_STEP_MS = 800`.
+- `rollEncounter(state, encounter, encounters, rng, roomId)`:
+  1. если `counters.encounter_cooldown > 0` — уменьшает его на 1 и не тратит RNG;
+  2. если `chancePercent <= 0` или `when` комнаты ложно (через `conditionsOk`) — RNG не тратится;
+  3. бросок `rng.chance(chancePercent / 100)`; при успехе `pickWeighted` выбирает случайную встречу из пула `kind:'random'` с этой комнатой (вес `weight ?? 1`, порядок пула — порядок `encounters.json`) и ставит `encounter_cooldown = 20`.
+- `virtualSteps(..., elapsedMs, accumulatorMs)` копит реальное время для `longAction` с `interruptOnEncounter`: каждые 800 мс выполняется тот же алгоритм; при срабатывании аккумулятор сбрасывается, `longAction` отменяется с `interrupted` и начинается бой.
+- `randomEncounterPool`, `expandEncounter`, `encounterCooldown`, `resetEncounterCooldown` (20 после любого боя).
+- Поле комнаты `RoomEncounterDef`: `chancePercent`, `when?`, `minSteps?`. `minSteps` — legacy: схема его принимает, логика не читает (счётчика шагов нет).
+
+### `MovementSystem.ts`
+
+- Шаг — только успешный переход на новый проходимый тайл; поворот шагом не считается. Шаг в `Session.holdMove` ограничен интервалом 170 мс (клавиши удерживаются). Автоподбора на шаге и авто-выхода с тайла нет: `planMove` лишь двигает группу, бросает встречу (если включены встречи) и возвращает `stepEvent` для объекта с `trigger: 'step'`.
+- Двери, окна, лестницы — только взаимодействием (`Enter/Z`) с объектом на текущем тайле или тайле перед героем. Приоритет `findInteract`: (1) лежащие предметы на текущем тайле группы; (2) первый не-`step` объект/дверь/предмет на тайле перед героем; (3) не-`step` объекты на текущем тайле. Для объекта-выхода: при выполненном `requires.flag` (или без него) выполняется переход, иначе ищется interact-событие на том же объекте, иначе `locked`.
+- Дверные клетки (`D`) и скрытые проходы (`?`) статично непроходимы; переход выполняется с соседней клетки-подхода.
+- `transitionTo`, `teleportGroup`, `teleportGroups` (в т.ч. `groups:'all'` с поиском ближайшего свободного тайла) обновляют `roomsVisited`; переход комнаты не считается шагом и не меняет `encounter_cooldown`.
+
+### `SaveSystem.ts`
+
+- Ключи: `SAVE_SLOT_KEYS = ['game.save.v2.slot1', 'game.save.v2.slot2', 'game.save.v2.slot3']`, `SAVE_AUTO_KEY = 'game.save.v2.auto'`; blob — `{ savedAt, label, state }`. `SAVE_KEY` из `core/constants.ts` — legacy-ключ `poslednyaya-freska:v1`, реэкспортируется как `LEGACY_SAVE_KEY`.
+- `readStore(storage, context)` возвращает `SaveStore { slots: [3], autosave, errors }`: ошибки чтения/миграции собираются отдельно в `errors`, валидные слоты при этом возвращаются.
+- `migrateLegacyIfNeeded`: одноразовый перенос legacy-контейнера в v2-ключи. Существующие v2-ключи приоритетнее; несовместимый/повреждённый legacy не блокирует чтение/запись v2 и остаётся в `localStorage` резервом (удаляется только после успешной миграции всех записей); нечитаемый v2-ключ также сохраняет legacy-резерв. При ошибке записи (например, `QuotaExceededError`) частично записанные в этом проходе ключи откатываются.
+- `migrate(input, context)`: версии 0/1 → 2. Добавляет `storyBag`, `counters` с дефолтами `truth_count`/`encounter_cooldown`, `timers`, `repaint`, `finalChoice`, нормализует `notesFound`/`roomsVisited`/`flags`; конвертирует `floorItems` (плоский массив `{ itemId, roomId, x, y }` или строковые элементы) в `Record<roomId, FloorItem[]>` (строки кладутся на тайл входа комнаты из `saveContextFor`); удаляет устаревшие поля v1 (заряды предметов и счётчик шагов до встречи); приводит группы к каноническим `group_a`/`group_b` для мигрированных сохранений.
+- `normalizeState`: проверяет инварианты партии, отклоняет сохранения с неизвестными текущему контенту id героев (`SaveError`, `SAVE_REJECTED_MESSAGE = 'Сохранение повреждено или создано другой версией'`), поднимает/исправляет группы и `activeGroupId`.
+- `saveContextFor(content)` строит `knownHeroIds` и `roomEntry`; `saveErrorMessage(error)` отдаёт текст для UI. API: `saveToSlot`/`loadSlot`, `autosave`/`loadAutosave`, `readStore`, `emptyStore`, `migrate`, `SaveError`.
+
+### `EndingSystem.ts`
+
+`resolveEnding` возвращает `ending_0` при `aliveCount === 0` (до матрицы концовок, `truth_count`/`finalChoice` не влияют); иначе ищет точное `survivors`, затем диапазон `min..max`, затем fallback `ending_0`/первую не-legacy концовку/встроенный контракт `ending_0`. Старые id концовок (`ending_five`, `ending_some`, `ending_one`, `ending_none`) отфильтрованы. `PrototypeEndScene` — не концовка и `EndingResolver` его не выбирает. `materializeTestSave` собирает состояние из `test-saves.json`.
+
+## Бой (`src/battle`)
+
+- `types.ts`: `BattleOutcome = 'victory' | 'fled' | 'groupWipe'`, `ItemSource = 'unique' | 'slot' | 'bag'`, поля боевого состояния `stunned`, `lockDown`, `dazed`, `seamsUntilRound`, а также `encounterId`, `noFlee`, `tutorial` в `EngineConfig`/`BattleResult`.
+- `setup.ts` `buildBattle(state, content, encounterId)`: берёт `EncounterDef`, разворачивает врагов, масштабирует их через `EnemyScaling.scaleByGroupSize` (n = число живых героев активной группы; HP/ATK по таблице, DEF/SPD не масштабируются), собирает предметы каждого героя (`uniqueItem` + `slots` + весь `storyBag`) с `source`; `noFlee` берётся из встречи или монстра.
+- Предметы: основной способ описать бой — `ItemDef.battleEffect` (`type: 'heal' | 'flash' | 'lockDown' | 'dictaphone' | 'none'`, `power`/`lockAmount`/`prayerBonus`/`targets`) и `ItemDef.passive` (`kitWeakBonus`, `revealsWeakness`, `opensSeams`). Старый enum `ItemBattle` (`none | heal | burn | flash | jab | suck`) и поля `battle`/`power` оставлены в схеме как `@deprecated` только для миграции старого контента; новый контент их не использует.
+- `BattleEngine.ts`: раунды; инициатива `initiativeOrder()` — сортировка всех живых участников по убыванию SPD (при равенстве герои раньше врагов, внутри героев — порядок `members`, внутри врагов — порядок массива), поэтому враги могут действовать между героями; погибшие и оглушённые пропускаются. Исход проверяется после каждого действия. Групповой бонус диктофона `dictaphoneBonus` (0/1/2, максимум, сбрасывается после боя) хранится в самом `BattleEngine`.
+- `formulas.ts`: атака героя `max(2, ATK + kitBonus + rnd(-2..2) - defEff - (dazed ? 2 : 0))`, крит `10%` → `floor(base * 1.5)`; атака врага `max(2, ATK + rnd(-2..2) - DEF_героя)`, без критов; молитва `6 + prayer + floor(truth_count/2) + dictaphoneBonus + rnd(0..2)`, шанс оглушения `min(95, 40 + 5 * truth_count)%`, при `prayImmune` — ноль и без RNG; побег `clamp(0.5 + 0.05 * (avgSpdHeroes - avgSpdEnemies), 0.2, 0.9)`.
+- Эффекты: `flash_camera` оглушает врага; `lockpicks`/`lockpicks_spare` накладывают `lockDown` (−4/−2 DEF до конца следующего раунда, не на боссах); `dictaphone` даёт группе `+2` к молитве до конца боя (без стака); `restorer_kit`/`restorer_kit_spare` пассивно дают +4/+2 по `kitWeak` и открывают/продлевают швы босса; `medkit` лечит +15 HP (цель только с `hp < maxHp`); `galoshes` боевого эффекта не имеют. У `thermal_lamp` поле `passive.revealsWeakness` объявлено в схеме/типах, но в коде боя и UI не читается и фактического боевого эффекта не даёт; вне боя наличие `thermal_lamp`/`thermal_lamp_spare` позволяет сразу найти стену на кухне (`ev_kitchen_wall`).
+- `monsterAi.ts`: базовая атака и детерминированный цикл `boss_butler` (`pattern: 'butler'`): «Серебряный поднос» → «Пыль в глаза» (`dazed`) → «Замах подносом» (телеграф) → «Скрип швов». `stunned` не сдвигает цикл.
+- `applyBattle.ts` `applyBattleResult`: обновляет HP/молитву/предметы героев, удаляет расходники из `storyBag` (`consumedFromBag`), погибших проводит через `killHero` (дроп предметов в комнате боя, `hero_<id>_dead`, переключение/удаление группы), после любого исхода (`victory`/`fled`/`groupWipe`) ставит `counters.encounter_cooldown = 20`; флаги победы/награды случайные бои не выдают.
+
+## Сцены, режимы и ввод (`src/scenes`, `src/ui`)
+
+`Session.mode`: `title | explore | dialog | doc | qte | longAction | battle | menu | inventory | groups | journal | map | save | pause | settings | prototypeEnd | ending`. Модальные экраны открываются/закрываются только через `Session` (`openScreen`/`closeScreen`/`startScreen`), сцены не меняют `GameState` и `mode` (проверяется `tests/scenes/scenesContract.test.ts`).
+
+Сцены (зарегистрированы в `src/main.ts`, ключи — в `src/scenes/flow.ts`): `Boot`, `Title`, `Explore`, `UI`, `Battle`, `QTE`, `Document`, `Map`, `Journal`, `Group`, `Inventory`, `Save`, `Pause`, `Settings`, `PrototypeEnd`, `Ending`. Отдельной сцены предупреждения 18+ и модулей `ui/tutorial.ts`/`ui/settings.ts` пока нет (это W6/#36).
+
+- `BootScene` грузит ассеты и карты по `MAP_IDS`, контент через `ContentLoader`, аудио, валидирует контент (`validateContent` с `fileExists: () => true`, `mode: content.manifest.mode`), подписывает тач-кнопки и debug-панель, затем запускает `Title`.
+- `TitleScene`: «Новая игра», «Продолжить» (только при наличии автосохранения), «Загрузить» (слоты 1–3 + автосейв), «Настройки», «Управление». Экспорт/импорт и удаление слотов в текущем коде отсутствуют.
+- `ExploreScene` + `UIScene`: карта/объекты/герои/предметы/маркеры, вспышка и затемнение по `fx`, HUD (связка, зона/комната, карточки героев, чип `Tab`, чипы `I`/`J`, контекстное действие), тосты, диалог, полоса `longAction`. Ввод HUD идёт в `Session.handleKey`/`holdMove`.
+- `BattleScene`: команды «Атака»/«Предмет»/«Молитва»/«Бегство» (бегство скрыто при `noFlee`/боссе), выбор цели/союзника/предмета, лог, плашка статусов; `Esc/X` в бою — назад по фазе или пауза боя; `Enter/Z` — подтверждение.
+- `QTEScene`: оверлей с таймером по `performance.now()`, окно из `qteSpec` (`qte_plaster` 1500 мс, `qte_chandelier` 1200 мс), клавиши `Space`/`Enter`: любая другая клавиша — провал; на тач — кнопка «Нажать!»; баннер успеха/провала 250 мс; результат возвращается в `EventRunner`, урон наносится `onFail`-действиями события.
+- `DocumentScene`: записка/фреска, для `fresco_02` используется `fresco_02_revealed` после раскрытия; повторное чтение из журнала без бейджа «Правда +1».
+- `MapScene`: план усадьбы (`content.plan`, пока не загружается `ContentLoader` — используется встроенная сетка-заглушка из `ui/views.ts`, см. #35), посещённые комнаты, текущая комната, маркеры связок, зона тумана «Восточное крыло»; закрытие `Esc/X`/`M`.
+- `JournalScene`: вкладки «Записки», «Фрески», «Кассеты» (заглушка полной версии), «Правда: X / 3», открытие документа в режиме повторного чтения.
+- `GroupScene`: карточки связок, потери, операции «Сделать активной», «Передать героя», «Разделить», «Слить группы» (через `Session`/`PartySystem`).
+- `InventoryScene`: вкладки «Герои» (уникальный предмет и 2 слота, применение `medkit`) и «Сюжетный мешок».
+- `SaveScene`: три ручных слота, подтверждение перезаписи, `Esc/X` — закрыть; ошибки `localStorage` показываются тостом, игра продолжается.
+- `PauseScene`: «Продолжить», «Инвентарь», «Журнал», «Карта» (если открыта), «Настройки», «Управление», «Выйти в меню» с подтверждением; в бою — сокращённое меню; прямой записи сохранения нет.
+- `SettingsScene`: пока ограниченная заглушка — переключатель общего звука и язык-заглушка «русский»; настройки доступности/текста/QTE и их сохранение — #36.
+- `PrototypeEndScene`: «Конец прототипа», статистика (`prototypeEndModel`), «В меню», «Загрузить сохранение».
+- `EndingScene`: `ending_0` со статистикой, «В меню», «Загрузить сохранение».
+- `flow.ts`: `SCENE_KEYS`, `SCREEN_SCENES` (соответствие `ScreenMode` → ключ сцены), `showTitle`/`showEnding`/`showPrototypeEnd`.
+
+### Ввод
+
+`InputAdapter` (`src/ui/InputAdapter.ts`) хранит очередь нажатий и удерживаемые клавиши; раскладка движения — стрелки и WASD. Подтверждение в общем случае — `isConfirm` (`widgets.ts`): `Enter`, `Space`, `NumpadEnter`, `KeyZ`; `E` дополнительно принимается как алиас в `Session` и сценах. Отмена — `isCancel`: `Escape`, `KeyX`. В QTE засчитываются только клавиши из `spec.keys` (`Space`/`Enter`), остальные дают провал. В исследовании `Session.handleKey`: `I` — инвентарь, `G` — группы (гейт `intro_vestibule_seen`), `J` — журнал, `M` — карта (гейт `map_opened`), `Tab` — переключение связки (гейт `intro_vestibule_seen` + две живые связки), `Esc/X` — пауза, `Enter/Z` (и `E`) — взаимодействие. В `longAction` `Esc/X` отменяет, а `G/I/J/M/Tab` показывают тост «занято»; движение и прочий ввод заблокированы. `touchControls.ts` строит экранный d-pad и кнопки с подписями из `ru.json` (`touch.*`/`ui.*`), QTE-кнопка видна только в режиме `qte`.
+
+## Контент и карты
+
+`public/content/*` (Zod-схемы из `src/core/schemas.ts`, загрузка — `src/core/ContentLoader.ts`):
+
+- `manifest.json` — `schemaVersion: 2`, `mode: "prototype"`, `titleKey`, `startRoom: "z1_porch"`, `groups` (`group_a`/`group_b`), `plan: "content/plan.json"`, `files`.
+- `heroes.json` — 5 героев с `uniqueItem`, `startSlots`, `spriteRow`.
+- `items.json` — 12 предметов с `category` (`unique|spare|story|normal`), `battleEffect`/`passive`, `consume`/`consumeOnUse`.
+- `monsters.json` — 4 монстра (`pattern`, `boss`, `ghost`, `kitWeak`, `prayImmune`, `noFlee`).
+- `encounters.json` — плоский список `EncounterDef` (`kind: scripted|boss|random`, `rooms`, `noFlee`, `tutorial?`, `weight?`, `enemies`): `enc_tutorial_shadow`, `enc_butler` и 5 случайных.
+- `rooms.json` — 10 комнат (`zone`, `map`, `onEnter`, `encounter`, `savePoint`, `exits` с `requires.flag`, `interactables`).
+- `events.json` — события Z1–Z3 (41 обязательное событие из `PrototypeSpec.REQUIRED_EVENTS` + служебные).
+- `notes.json` — `note_01..03`, `fresco_01..02`; `truth: 1` у `fresco_01`, `note_02`, `fresco_02`.
+- `endings.json` — только `ending_0`; `test-saves.json` — тест-сейв `ending_0` (alive: []).
+- `plan.json` — раскладка плана усадьбы для `MapScene`; файл есть, но `PlanSchema`/загрузка в `ContentLoader`/проверка валидатором — открытый остаток W5 (#35).
+- `public/i18n/ru.json` — все читаемые строки (UI, события, записки, бой, подсказки).
+- `public/maps/*.tmj` — 10 карт 30×14, генерируются из `content-src/maps/*.json` (ASCII-сетка 14 строк по 30 символов + объекты; легенда — `content-src/map-legend.md`).
+
+Карты: слои `ground`/`walls`/`objects`, тайлсет `mansion` (`firstgid: 1`), тайлы 16×16. Символы `#` (стена), `D`/`?` (дверь/скрытый проход, коллизия + объект), `=` (завал), `T` (мебель), `o` (декор), `S/N/F/I/K/R/B/W/P/M/E` — объекты; `floor` задаёт базовый тайл пола (`wood`/`plaster`/`tile`). Двухклеточная дверь превращается в два объекта с одним именем, ведущих к одному выходу/событию; `allowDisconnectedSpawns` используется в `z2_corridor`, где завал разделяет комнату на две компоненты.
+
+### Генераторы (`tools`)
+
+- `npm.cmd run build:maps` → `tools/build-maps.mjs`: читает `content-src/maps/*.json`, пишет `public/maps/<roomId>.tmj` и `src/core/mapIds.ts` (`MAP_IDS`). Общие таблицы тайлов/объектов и запись `.tmj` — `tools/lib/maps.mjs`.
+- `npm.cmd run gen:assets` → `tools/gen-assets.mjs`: процедурный арт/звук прототипа — `tilesets/mansion.png`, `art/sprites/heroes.png`, `art/portraits.png`, `art/icons.png`, спрайты монстров, записки, фрески, аудио `amb_z*`/`sfx_*`/`ui`/`battle`/`explore`; вспомогательные модули — `tools/lib/{image,hash,audio}.mjs`.
+- `BootScene` загружает карты по списку `MAP_IDS`, а не по жёсткому перечню.
+
+## Валидатор и `PrototypeSpec`
+
+`src/systems/PrototypeSpec.ts` — единый канонический список прототипа: `HERO_IDS`, `HERO_UNIQUE_ITEMS`, `START_GROUPS`, `START_ROOM`, `START_SLOTS`, `PROTOTYPE_ROOMS` (9), `STUB_ROOM_ID` (`z4_corridor`), `ALL_ROOMS`, `UNIQUE_ITEMS`/`SPARE_ITEMS`/`STORY_ITEMS`/`NORMAL_ITEMS`/`PROTOTYPE_ITEMS`, `RESERVED_ITEMS`, `ITEM_CATEGORIES`, `PROTOTYPE_MONSTERS`, `PROTOTYPE_ENCOUNTERS`, `RANDOM_ENCOUNTER_ROOMS`, `ROOM_ENCOUNTER_CHANCES`, `REQUIRED_EVENTS`, `GOAL_FLAGS`, `TRUTH_NOTES`/`NON_TRUTH_NOTES`, `ENDING_IDS`, `SAVE_ROOMS`/`SAVE_EVENTS`, `QTE_EXPECTED`, параметры `longAction` окна обслуживания, `ASSETS`, `HINT_IDS`, `LEGACY_IDS`.
+
+`src/systems/ContentValidate.ts`:
+
+- `validateGeneric` — общие проверки: уникальность id и ссылки, Zod-схемы, карты (30×14, слои/тайлсет, спавны/подходы), тексты в `ru.json` и запрещённые слова, ассеты, встречи, инварианты героев/групп, события/действия.
+- Режим `prototype` (`validatePrototype`) дополнительно требует точный канонический набор героев/предметов/монстров/встреч/комнат/записок, отсутствие legacy-id старого среза, выдачу `truth_count` только для truth-документов, параметры QTE/босса/окна обслуживания/люстры, тексты подсказок `HINT_IDS`, наличие `ASSETS`, и запускает BFS-валидатор `PrototypeValidator.ts` для всех 31 непустого подмножества живых героев (компоненты проходимости комнат + фиксированные правила достижимости фактов; цель — все `GOAL_FLAGS`, все 9 комнат и `z4_corridor`).
+- Режим `full` сейчас выполняет только `validateGeneric`; специфичные проверки полной версии не реализованы.
+- CLI `tools/validate-content.ts`: `--root <dir>` (по умолчанию `public`), `--mode prototype|full` (по умолчанию `manifest.mode`), `--prototype`; `formatSummary` печатает `content ok: ... (mode ...)`; ненулевой exit при ошибках. Скрипты: `validate-content` (`--mode prototype`), `validate-content:full` (`--mode full`).
+- В браузере `BootScene` вызывает `validateContent(content, { fileExists: () => true, mode: content.manifest.mode })` — ассеты уже загружены, их наличие проверяет CLI.
+
+## Тесты и окружение
+
+- `tests/core` — константы/экран 480×270, `Rng`, `EventBus`, `i18n`, `roomRuntime`, `state`, `Session` (без Phaser), изоляция `src/core` от Phaser.
+- `tests/systems` — схемы, `GameFactory`, `SaveSystem`, `PartySystem`, `InventorySystem`, `EventRunner`, `EncounterSystem`, `MovementSystem`, `EndingSystem`.
+- `tests/battle` — движок, формулы, масштабирование, предметы.
+- `tests/content` — валидатор (включая 31 подмножество), генераторы/карты, i18n, контент прототипа, `playthrough.test.ts` (smoke-проверка дерева и старта игры + сценарный проход критического пути Z1–Z3, воспроизводимость по seed и альтернативные ветки).
+- `tests/scenes`, `tests/ui` — контракты сцен 480×270, ввод, тема, тач, представления (`ui/views.ts`), аудио, debug-панель.
+- `tests/tools` — CLI валидатора и генераторы.
+
+Команды (Windows PowerShell — `npm.cmd`): `npm.cmd run dev`, `npm.cmd run build` (`tsc --noEmit && vite build`), `npm.cmd test` (`vitest run`), `npm.cmd run lint` (`eslint .`), `npm.cmd run validate-content`, `npm.cmd run validate-content:full`, `npm.cmd run build:maps`, `npm.cmd run gen:assets`, `npm.cmd run preview`. `.github/workflows/pages.yml` — только определение публикации (вручную, `workflow_dispatch`), из репозитория ничего не публикуется.
+
+## Известные остатки (открытые Issues)
+
+- W5: `PlanSchema`, загрузка `content/plan.json` в `ContentLoader`/`ContentDB.plan` и проверка валидатором — #35. До этого `MapScene` рисует сетку-заглушку из `ui/views.ts`.
+- W6: `WarningScene` (18+), `src/ui/tutorial.ts` (каталог и UI-флаги подсказок), `src/ui/settings.ts` (настройки доступности/текста/QTE) — #36; сейчас `SettingsScene` показывает только общий звук и заглушку языка, `HINT_IDS` содержит 16 id.
+- W7: тесты адаптивных веток — #39; финальный прогон и ручной чек-лист — #40. Сценарный тест `playthrough.test.ts` влит (#37).
+- Арт-библия: палитра — #31; анимации гибели, трупы и декали крови — #32; портреты 48×48 и три выражения — #33; шкаф в гардеробной — #34.
+
+Двери, предметы и головоломки — это флаги и события в контенте. Исходные игровые файлы не содержат названий, персонажей или мест из сторонних игр; валидатор отклоняет запрещённые слова.

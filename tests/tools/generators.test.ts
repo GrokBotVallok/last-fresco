@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
+import { ASSETS } from '../../src/systems/PrototypeSpec';
 
 const repoRoot = path.resolve('.');
 const tempDirs: string[] = [];
@@ -213,7 +215,17 @@ describe('generator entry points', () => {
       'tilesets/mansion.png': [128, 64],
       'art/sprites/heroes.png': [64, 120],
       'art/portraits.png': [160, 40],
-      'art/icons.png': [96, 16],
+      'art/icons.png': [208, 16],
+      'art/sprites/wet_shadow.png': [64, 64],
+      'art/sprites/mold_rat.png': [64, 64],
+      'art/sprites/rag_doll.png': [64, 64],
+      'art/sprites/boss_butler.png': [80, 80],
+      'art/notes/note_01.png': [160, 200],
+      'art/notes/note_02.png': [160, 200],
+      'art/notes/note_03.png': [160, 200],
+      'art/frescoes/fresco_01.png': [320, 180],
+      'art/frescoes/fresco_02.png': [320, 180],
+      'art/frescoes/fresco_02_revealed.png': [320, 180],
     };
     const requiredAudio = [
       'audio/amb_z1.wav',
@@ -260,7 +272,101 @@ describe('generator entry points', () => {
       .sort();
     expect(committedAudio).toEqual(requiredAudio.slice().sort());
   });
+
+  it('ships every prototype art asset referenced by PrototypeSpec and notes.json', () => {
+    const artAssets = ASSETS.filter((asset) => asset.startsWith('art/') || asset.startsWith('tilesets/'));
+    const notes = JSON.parse(readFileSync(path.join(repoRoot, 'public/content/notes.json'), 'utf8')) as Array<{
+      image?: string;
+      revealedImage?: string;
+    }>;
+    const referenced = notes.flatMap((note) => [note.image, note.revealedImage].filter((value): value is string => Boolean(value)));
+    expect(referenced.length).toBeGreaterThan(0);
+    for (const asset of referenced) expect(artAssets).toContain(asset);
+    for (const asset of artAssets) {
+      const file = path.join(repoRoot, 'public', asset);
+      expect(existsSync(file), asset).toBe(true);
+      const png = readFileSync(file);
+      expect(png.subarray(0, 8), asset).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    }
+  });
+
+  it('draws the mansion tileset without the old slice teal floors', () => {
+    const png = decodePng(readFileSync(path.join(repoRoot, 'public/tilesets/mansion.png')));
+    expect(png.width).toBe(128);
+    expect(png.height).toBe(64);
+    const forbidden = new Set(['1b6862', '0e3f3c', '248078', '145650', '2a7d76']);
+    let opaque = 0;
+    for (let i = 0; i < png.pixels.length; i += 4) {
+      const alpha = png.pixels[i + 3];
+      if (alpha === 0) continue;
+      opaque += 1;
+      const hex = [png.pixels[i], png.pixels[i + 1], png.pixels[i + 2]]
+        .map((value) => value.toString(16).padStart(2, '0'))
+        .join('');
+      expect(forbidden.has(hex), hex).toBe(false);
+    }
+    expect(opaque).toBe(128 * 64);
+  });
+
+  it('keeps monster sprites inside their canvas so nothing is clipped at the border', () => {
+    for (const id of ['wet_shadow', 'mold_rat', 'rag_doll', 'boss_butler']) {
+      const png = decodePng(readFileSync(path.join(repoRoot, `public/art/sprites/${id}.png`)));
+      const alphaAt = (x: number, y: number) => png.pixels[(y * png.width + x) * 4 + 3];
+      for (let x = 0; x < png.width; x += 1) {
+        expect(alphaAt(x, 0), `${id} top edge`).toBe(0);
+        expect(alphaAt(x, png.height - 1), `${id} bottom edge`).toBe(0);
+      }
+      for (let y = 0; y < png.height; y += 1) {
+        expect(alphaAt(0, y), `${id} left edge`).toBe(0);
+        expect(alphaAt(png.width - 1, y), `${id} right edge`).toBe(0);
+      }
+      let opaque = 0;
+      for (let i = 3; i < png.pixels.length; i += 4) if (png.pixels[i] > 0) opaque += 1;
+      expect(opaque, `${id} opaque pixels`).toBeGreaterThan(400);
+    }
+  });
+
+  it('uses only full #RRGGBB literals so rgba() never receives malformed colors', () => {
+    const source = readFileSync(path.join(repoRoot, 'tools/gen-assets.mjs'), 'utf8');
+    const literalColors = [...source.matchAll(/['"]#([0-9a-fA-F]+)['"]/g)];
+    const invalid = literalColors.filter((match) => match[1].length !== 6).map((match) => match[0]);
+    expect(invalid).toEqual([]);
+    const rgbaColors = [...source.matchAll(/rgba\('#([0-9a-fA-F]+)'/g)];
+    const badRgba = rgbaColors.filter((match) => match[1].length !== 6).map((match) => match[0]);
+    expect(badRgba).toEqual([]);
+  });
+
+  it('tears the note_01 notebook edge with real transparency', () => {
+    const png = decodePng(readFileSync(path.join(repoRoot, 'public/art/notes/note_01.png')));
+    let transparentEdge = 0;
+    for (let y = 0; y < png.height; y += 1) {
+      if (png.pixels[(y * png.width) * 4 + 3] === 0) transparentEdge += 1;
+    }
+    expect(transparentEdge).toBeGreaterThan(10);
+    // inner part of the sheet stays opaque
+    expect(png.pixels[(100 * png.width + 80) * 4 + 3]).toBe(255);
+  });
 });
+
+function decodePng(buf: Buffer): { width: number; height: number; pixels: Buffer } {
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  let offset = 8;
+  const chunks: Buffer[] = [];
+  while (offset < buf.length) {
+    const length = buf.readUInt32BE(offset);
+    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
+    if (type === 'IDAT') chunks.push(buf.subarray(offset + 8, offset + 8 + length));
+    offset += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const stride = width * 4;
+  const pixels = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    raw.copy(pixels, y * stride, y * (stride + 1) + 1, y * (stride + 1) + 1 + stride);
+  }
+  return { width, height, pixels };
+}
 
 process.on('exit', () => {
   for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });

@@ -23,6 +23,19 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet('heroes', 'art/sprites/heroes.png', { frameWidth: 16, frameHeight: 24 });
     this.load.spritesheet('portraits', 'art/portraits.png', { frameWidth: 32, frameHeight: 40 });
     this.load.spritesheet('icons', 'art/icons.png', { frameWidth: 16, frameHeight: 16 });
+    const images: ReadonlyArray<readonly [string, string]> = [
+      ['wet_shadow', 'art/sprites/wet_shadow.png'],
+      ['mold_rat', 'art/sprites/mold_rat.png'],
+      ['rag_doll', 'art/sprites/rag_doll.png'],
+      ['boss_butler', 'art/sprites/boss_butler.png'],
+      ['note_01', 'art/notes/note_01.png'],
+      ['note_02', 'art/notes/note_02.png'],
+      ['note_03', 'art/notes/note_03.png'],
+      ['fresco_01', 'art/frescoes/fresco_01.png'],
+      ['fresco_02', 'art/frescoes/fresco_02.png'],
+      ['fresco_02_revealed', 'art/frescoes/fresco_02_revealed.png'],
+    ];
+    for (const [key, url] of images) this.load.image(key, url);
     this.load.on('loaderror', (file: { key?: string; url?: string }) => {
       this.failed = `${file.key ?? 'asset'} ${file.url ?? ''}`.trim();
     });

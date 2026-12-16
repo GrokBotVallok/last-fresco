@@ -1,11 +1,10 @@
-import { signatureOf, type ContentDB } from '../core/ContentLoader';
+import type { ContentDB } from '../core/ContentLoader';
 import { DIR_VEC } from '../core/dir';
 import { isTileBlocked, type RoomRuntime } from '../core/roomRuntime';
 import { Rng } from '../core/Rng';
 import type { Dir, ExitDef, GameState } from '../core/schemas';
 import { activeGroup, mapGroup } from '../core/state';
 import { rollEncounter } from './EncounterSystem';
-import { pickupAt } from './InventorySystem';
 
 export interface MovePlan {
   state: GameState;
@@ -76,8 +75,7 @@ export function planMove(
     };
   }
   let next = mapGroup(turned, group.id, (current) => ({ ...current, x: nx, y: ny, dir }));
-  const pickup = pickupAt(next, group.id, group.roomId, nx, ny, (id) => signatureOf(content, id));
-  next = pickup.state;
+  // Floor items are picked up only by interaction (InventorySystem.pickupFloor).
   const exit = exitOnTile(content, group.roomId, nx, ny);
   if (exit && (!exit.requires || next.flags[exit.requires.flag] === true)) {
     return {
@@ -87,8 +85,8 @@ export function planMove(
       exit: { to: exit.to, spawn: exit.spawn },
       encounter: null,
       stepEvent: null,
-      picked: pickup.picked,
-      full: pickup.left.length > 0,
+      picked: [],
+      full: false,
     };
   }
   let encounter: string[] | null = null;
@@ -108,8 +106,8 @@ export function planMove(
     exit: null,
     encounter,
     stepEvent,
-    picked: pickup.picked,
-    full: pickup.left.length > 0,
+    picked: [],
+    full: false,
   };
 }
 

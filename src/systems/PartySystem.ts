@@ -2,6 +2,7 @@ import type { GameState, GroupState } from '../core/schemas';
 import { activeGroup, groupById, heroById, mapHero } from '../core/state';
 import { ENCOUNTER_COOLDOWN } from './EncounterSystem';
 import { GROUP_IDS } from './GameFactory';
+import { deathDropItems, dropItemsAt } from './InventorySystem';
 
 export type PartyResult =
   | { ok: true; state: GameState }
@@ -267,9 +268,7 @@ export function killHero(
     state.groups.find((entry) => entry.id === hero.groupId);
   const hooks = hooksOf(options);
   const deathPoint = deathRoomFor(state, group, heroId, options);
-  const carried = [hero.uniqueItem, hero.slots[0], hero.slots[1]].filter(
-    (id): id is string => typeof id === 'string' && id.length > 0 && !id.endsWith('_spare'),
-  );
+  const carried = deathDropItems(hero);
   let next = mapHero(state, heroId, (entry) => ({
     ...entry,
     alive: false,
@@ -279,17 +278,7 @@ export function killHero(
     groupId: '',
   }));
   if (deathPoint && carried.length > 0) {
-    const list = next.floorItems[deathPoint.roomId] ?? [];
-    next = {
-      ...next,
-      floorItems: {
-        ...next.floorItems,
-        [deathPoint.roomId]: [
-          ...list,
-          ...carried.map((itemId) => ({ itemId, x: deathPoint.x, y: deathPoint.y })),
-        ],
-      },
-    };
+    next = dropItemsAt(next, deathPoint.roomId, deathPoint.x, deathPoint.y, carried);
   }
   next = { ...next, flags: { ...next.flags, [`hero_${heroId}_dead`]: true } };
   if (!group) return next;

@@ -139,6 +139,19 @@ describe('Session owns GameState', () => {
     }
   });
 
+  it('labels canonical group_a/group_b as A/B and legacy g1/g2 as 1/2', async () => {
+    const { session } = await makeSession();
+    try {
+      expect(session.groupLabel('group_a')).toBe('A');
+      expect(session.groupLabel('group_b')).toBe('B');
+      expect(session.groupLabel('g1')).toBe('1');
+      expect(session.groupLabel('g2')).toBe('2');
+      expect(session.groupLabel('solo')).toBe('solo');
+    } finally {
+      session.destroy();
+    }
+  });
+
   it('leaves the session registry entry and returns to Title', async () => {
     const { session, game } = await makeSession();
     game.registry.set('session', session);

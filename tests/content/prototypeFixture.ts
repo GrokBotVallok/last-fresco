@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { spawnIndex, type MapObject, type RoomRuntime } from '../../src/core/roomRuntime';
 import type {
@@ -14,6 +16,7 @@ import type {
   RoomDef,
 } from '../../src/core/schemas';
 import {
+  ASSETS,
   HERO_IDS,
   HINT_IDS,
   PROTOTYPE_ENCOUNTERS,
@@ -1008,4 +1011,97 @@ export function buildPrototypeContent(): ContentDB {
 /** Structured clone of the fixture for mutation tests. */
 export function clonePrototype(): ContentDB {
   return JSON.parse(JSON.stringify(buildPrototypeContent())) as ContentDB;
+}
+
+/**
+ * Synthetic legacy-slice fixture: still structurally valid in `full` mode, but
+ * carries old-slice ids/flags that `prototype` mode must reject. It does not
+ * depend on whatever currently lives under `public/`.
+ */
+export function buildLegacyContent(): ContentDB {
+  const db = clonePrototype();
+  const mark = db.heroes.find((hero) => hero.id === 'mark');
+  if (mark) mark.id = 'lev';
+  for (const group of db.manifest.groups) {
+    group.members = group.members.map((member) => (member === 'mark' ? 'lev' : member));
+  }
+  const wardrobe = db.events.find((event) => event.id === 'ev_cloakroom_wardrobe');
+  if (wardrobe) {
+    wardrobe.if = [{ flag: 'fresco_truth_seen' }];
+    wardrobe.then = [{ setFlag: 'fresco_truth_seen' }, ...wardrobe.then];
+  }
+  return db;
+}
+
+function tmjOf(runtime: RoomRuntime): unknown {
+  const ground: number[] = [];
+  const walls: number[] = [];
+  for (let y = 0; y < runtime.height; y += 1) {
+    for (let x = 0; x < runtime.width; x += 1) {
+      ground.push(1);
+      walls.push(runtime.blocked[y]?.[x] ? 2 : 0);
+    }
+  }
+  return {
+    width: runtime.width,
+    height: runtime.height,
+    tilewidth: runtime.tileWidth,
+    tileheight: runtime.tileHeight,
+    layers: [
+      { type: 'tilelayer', name: 'ground', width: runtime.width, height: runtime.height, data: ground },
+      { type: 'tilelayer', name: 'walls', width: runtime.width, height: runtime.height, data: walls },
+      {
+        type: 'objectgroup',
+        name: 'objects',
+        objects: runtime.objects.map((obj) => ({
+          name: obj.name,
+          type: obj.type,
+          x: obj.x * runtime.tileWidth,
+          y: obj.y * runtime.tileHeight,
+          properties: [
+            { name: 'tileX', type: 'int', value: obj.x },
+            { name: 'tileY', type: 'int', value: obj.y },
+          ],
+        })),
+      },
+    ],
+    tilesets: [
+      {
+        firstgid: 1,
+        name: runtime.tileset ?? 'mansion',
+        tiles: [{ id: 1, properties: [{ name: 'collides', type: 'bool', value: true }] }],
+      },
+    ],
+  };
+}
+
+/** Serializes the prototype fixture (content, i18n, maps, placeholder assets) into a content root. */
+export function writePrototypeRoot(rootDir: string): void {
+  const db = buildPrototypeContent();
+  const write = (relative: string, text: string) => {
+    const target = path.join(rootDir, relative);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, text, 'utf8');
+  };
+  const writeJson = (relative: string, value: unknown) => write(relative, JSON.stringify(value));
+  writeJson('content/manifest.json', db.manifest);
+  writeJson(db.manifest.files.heroes, db.heroes);
+  writeJson(db.manifest.files.items, db.items);
+  writeJson(db.manifest.files.rooms, db.rooms);
+  writeJson(db.manifest.files.events, db.events);
+  writeJson(db.manifest.files.monsters, db.monsters);
+  writeJson(db.manifest.files.encounters, db.encounters);
+  writeJson(db.manifest.files.notes, db.notes);
+  writeJson(db.manifest.files.endings, db.endings);
+  writeJson(db.manifest.files.i18n, db.i18n);
+  writeJson(db.manifest.files.testSaves, db.testSaves);
+  for (const room of db.rooms) {
+    const runtime = db.runtime.find((entry) => entry.id === room.id);
+    if (runtime) writeJson(room.map, tmjOf(runtime));
+  }
+  for (const asset of ASSETS) {
+    const target = path.join(rootDir, asset);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, Buffer.alloc(0));
+  }
 }

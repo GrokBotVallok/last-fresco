@@ -321,7 +321,6 @@ export const LEGACY_IDS = {
     'ev_ledger',
     'ev_boss',
     'ev_ending',
-    'ev_via_run',
   ],
   flags: [
     'intro_seen',

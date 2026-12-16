@@ -176,6 +176,8 @@ interface Facts {
   reachable: Set<string>;
   prototypeEnd: boolean;
   version: number;
+  /** First branch of an event that actually changed facts (prevents branch switching). */
+  appliedBranches: Map<string, number>;
 }
 
 function touch(facts: Facts, changed: boolean): boolean {
@@ -189,15 +191,18 @@ function addSet(set: Set<string>, value: string): boolean {
   return true;
 }
 
-function negate(condition: Condition): Condition {
-  return { not: condition };
-}
-
-/** NOT(all conditions) as a single Condition (used for elseIf/else guards). */
-function notAll(conditions: Condition[]): Condition | null {
-  if (conditions.length === 0) return null;
-  if (conditions.length === 1) return negate(conditions[0]!);
-  return { not: { allOf: conditions } };
+function snapshotFacts(facts: Facts): Facts {
+  return {
+    ...facts,
+    alive: facts.alive,
+    flags: new Set(facts.flags),
+    storyBag: new Set(facts.storyBag),
+    heroItems: new Set(facts.heroItems),
+    floors: new Set(facts.floors),
+    notes: new Set(facts.notes),
+    slotUsed: new Map(facts.slotUsed),
+    slottedItems: new Set(facts.slottedItems),
+  };
 }
 
 function evalCondition(facts: Facts, condition: Condition): boolean {
@@ -291,25 +296,26 @@ function applyEvent(
   depth: number,
 ): void {
   if (depth > MAX_CALL_DEPTH) return;
-  const base = event.if ?? [];
-  const branches: Array<{ conditions: Condition[]; actions: Action[] }> = [];
-  branches.push({ conditions: base, actions: event.then });
-  const previous: Condition[][] = base.length > 0 ? [base] : [];
-  for (const branch of event.elseIf ?? []) {
-    const guards = previous.map((entry) => notAll(entry)).filter((entry): entry is Condition => entry !== null);
-    branches.push({
-      conditions: [...branch.if, ...guards],
-      actions: branch.then,
-    });
-    previous.push(branch.if);
-  }
-  if (event.else) {
-    const guards = previous.map((entry) => notAll(entry)).filter((entry): entry is Condition => entry !== null);
-    branches.push({ conditions: guards, actions: event.else });
-  }
-  for (const branch of branches) {
-    if (!evalConditions(facts, branch.conditions)) continue;
+  // Branch selection uses the facts snapshot taken before the event: a then-branch
+  // that mutates flags/items must not make a later elseIf/else branch of the same
+  // event fire in the same application. Only the first matching branch is applied.
+  const snapshot = snapshotFacts(facts);
+  const branches: Array<{ conditions: Condition[]; actions: Action[] }> = [
+    { conditions: event.if ?? [], actions: event.then },
+    ...(event.elseIf ?? []).map((branch) => ({ conditions: branch.if, actions: branch.then })),
+    ...(event.else ? [{ conditions: [] as Condition[], actions: event.else }] : []),
+  ];
+  const previousBranch = facts.appliedBranches.get(event.id);
+  for (let index = 0; index < branches.length; index += 1) {
+    const branch = branches[index]!;
+    if (!evalConditions(snapshot, branch.conditions)) continue;
+    if (previousBranch !== undefined && previousBranch !== index) break;
+    const beforeVersion = facts.version;
     applyActions(facts, content, analyses, branch.actions, depth + 1);
+    if (previousBranch === undefined && facts.version !== beforeVersion) {
+      facts.appliedBranches.set(event.id, index);
+    }
+    break;
   }
 }
 
@@ -392,6 +398,7 @@ function initialFacts(content: ContentDB, analyses: Map<string, RoomAnalysis>, a
     reachable: new Set<string>(),
     prototypeEnd: false,
     version: 1,
+    appliedBranches: new Map<string, number>(),
   };
   for (const hero of HERO_IDS) {
     if (!alive.has(hero)) {

@@ -1,44 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import type { ContentDB } from '../../src/core/ContentLoader';
 import { validateContent } from '../../src/systems/ContentValidate';
-import { content } from '../helpers';
-
-function cloneContent(db: ContentDB): ContentDB {
-  return JSON.parse(JSON.stringify(db)) as ContentDB;
-}
+import { clonePrototype } from './prototypeFixture';
 
 describe('ContentValidate v2 contracts', () => {
-  it('treats an event used only through runEvent as used', async () => {
-    const db = await content();
-    const clone = cloneContent(db);
-    const glass = clone.events.find((entry) => entry.id === 'ev_glass');
-    if (!glass) throw new Error('ev_glass');
-    glass.then.push({ runEvent: { event: 'ev_via_run' } });
+  it('treats an event used only through runEvent as used', () => {
+    const clone = clonePrototype();
+    const beam = clone.events.find((entry) => entry.id === 'ev_z2_beam');
+    if (!beam) throw new Error('ev_z2_beam');
+    beam.then.push({ runEvent: { event: 'ev_via_run' } });
     clone.events.push({
       id: 'ev_via_run',
       trigger: 'interact',
-      then: [{ say: { speaker: 'narrator', text: 'intro.1' } }],
+      then: [{ say: { speaker: 'narrator', text: 'ev.text' } }],
     });
     expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
   });
 
-  it('validates nested else actions and new action/condition references', async () => {
-    const db = await content();
-    const clone = cloneContent(db);
-    const glass = clone.events.find((entry) => entry.id === 'ev_glass');
-    if (!glass) throw new Error('ev_glass');
-    glass.else = glass.else ?? [];
-    glass.else.push({
+  it('validates nested else actions and new action/condition references', () => {
+    const clone = clonePrototype();
+    const beam = clone.events.find((entry) => entry.id === 'ev_z2_beam');
+    if (!beam) throw new Error('ev_z2_beam');
+    beam.else = beam.else ?? [];
+    beam.else.push({
       if: {
         if: [{ hasItem: { item: 'missing_cond', scope: 'group' } }],
         then: [{ removeItem: { item: 'missing_remove', from: 'bag' } }],
       },
     });
-    glass.then.push(
+    beam.then.push(
       { runEvent: { event: 'missing_event' } },
       { pickupFloor: { item: 'missing_pick', x: 1, y: 1 } },
       { removeItem: { item: 'missing_rm2', from: 'floor' } },
-      { teleport: { room: 'hall', spawn: 'party', groups: 'all', otherSpawn: 'missing_spawn' } },
+      { teleport: { room: 'z1_vestibule', spawn: 'entry', groups: 'all', otherSpawn: 'missing_spawn' } },
       { giveItem: { item: 'missing_give', to: 'floor', room: 'missing_room' } },
     );
     const errors = validateContent(clone, { fileExists: () => true });

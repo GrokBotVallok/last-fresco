@@ -4,8 +4,7 @@ import type { Action, EventDef } from '../../src/core/schemas';
 import { validateContent, validateContentDetailed } from '../../src/systems/ContentValidate';
 import { validatePrototypeBfs, simulateSubset } from '../../src/systems/PrototypeValidator';
 import { ALL_ROOMS, GOAL_FLAGS, HERO_IDS } from '../../src/systems/PrototypeSpec';
-import { content as shippedContent } from '../helpers';
-import { buildPrototypeContent, clonePrototype } from './prototypeFixture';
+import { buildLegacyContent, buildPrototypeContent, clonePrototype } from './prototypeFixture';
 
 const opts = { fileExists: () => true } as const;
 
@@ -33,6 +32,26 @@ function walkEvent(event: EventDef, visit: (action: Action) => void): void {
   walk(event.then, visit);
   for (const branch of event.elseIf ?? []) walk(branch.then, visit);
   walk(event.else, visit);
+}
+
+function failedSubsets(errors: string[]): string[] {
+  return errors
+    .filter((error) => error.startsWith('prototype BFS: subset '))
+    .map((error) => {
+      const match = /^prototype BFS: subset \[(.*?)\]/.exec(error);
+      if (!match) throw new Error(`unparsable BFS error: ${error}`);
+      return match[1] ?? '';
+    })
+    .sort();
+}
+
+function expectedSubsetsWithout(excluded: readonly string[]): string[] {
+  const candidates = HERO_IDS.filter((hero) => !excluded.includes(hero));
+  const subsets: string[] = [];
+  for (let mask = 1; mask < 1 << candidates.length; mask += 1) {
+    subsets.push(candidates.filter((_, index) => (mask & (1 << index)) !== 0).join(','));
+  }
+  return subsets.sort();
 }
 
 function removeActions(db: ContentDB, eventId: string, predicate: (action: Action) => boolean): void {
@@ -78,16 +97,16 @@ describe('ContentValidate v2 — prototype mode', () => {
     }
   });
 
-  it('rejects the old vertical-slice content in prototype mode', async () => {
-    const db = await shippedContent();
-    const clone = JSON.parse(JSON.stringify(db)) as ContentDB;
-    clone.manifest.mode = 'prototype';
-    const errors = validateContent(clone, opts);
-    expect(errors.some((error) => error.includes('prototype: missing hero lera'))).toBe(true);
-    expect(errors.some((error) => error.includes('unexpected hero lev'))).toBe(true);
+  it('rejects a synthetic legacy-slice fixture in prototype mode (and accepts it in full mode)', () => {
+    const legacy = buildLegacyContent();
+    expect(validateContent(legacy, { ...opts, mode: 'full' })).toEqual([]);
+    const errors = validateContent(legacy, opts);
+    expect(errors.some((error) => error.includes('prototype: missing hero mark'))).toBe(true);
+    expect(errors.some((error) => error.includes('prototype: unexpected hero lev'))).toBe(true);
+    expect(errors.some((error) => error.includes('prototype: legacy flag fresco_truth_seen'))).toBe(true);
   });
 
-  it('BFS catches the gleb-dead subset when the spare thermal lamp is removed', () => {
+  it('BFS catches exactly the gleb-dead subsets when the spare thermal lamp is removed', () => {
     const db = clonePrototype();
     removeActions(
       db,
@@ -95,13 +114,11 @@ describe('ContentValidate v2 — prototype mode', () => {
       (action) => 'giveItem' in action && action.giveItem.item === 'thermal_lamp_spare',
     );
     const errors = validateContent(db, opts);
-    const bfs = errors.filter((error) => error.startsWith('prototype BFS: subset'));
-    expect(bfs.length).toBeGreaterThan(0);
-    for (const error of bfs) expect(error).not.toContain('[gleb,');
-    expect(bfs.some((error) => error.includes('thermal_lamp_spare'))).toBe(true);
+    expect(failedSubsets(errors)).toEqual(expectedSubsetsWithout(['gleb']));
+    expect(errors.some((error) => error.includes('thermal_lamp_spare'))).toBe(true);
   });
 
-  it('BFS catches the timur-dead subset when the spare restorer kit is removed', () => {
+  it('BFS catches exactly the timur-dead subsets when the spare restorer kit is removed', () => {
     const db = clonePrototype();
     removeActions(
       db,
@@ -109,13 +126,11 @@ describe('ContentValidate v2 — prototype mode', () => {
       (action) => 'giveItem' in action && action.giveItem.item === 'restorer_kit_spare',
     );
     const errors = validateContent(db, opts);
-    const bfs = errors.filter((error) => error.startsWith('prototype BFS: subset'));
-    expect(bfs.length).toBeGreaterThan(0);
-    for (const error of bfs) expect(error).not.toContain('timur,');
-    expect(bfs.some((error) => error.includes('restorer_kit_spare'))).toBe(true);
+    expect(failedSubsets(errors)).toEqual(expectedSubsetsWithout(['timur']));
+    expect(errors.some((error) => error.includes('restorer_kit_spare'))).toBe(true);
   });
 
-  it('BFS catches the sonya-dead subset when both spare lockpicks and the key are removed', () => {
+  it('BFS catches exactly the sonya-dead subsets when both spare lockpicks and the key are removed', () => {
     const db = clonePrototype();
     removeActions(
       db,
@@ -128,14 +143,25 @@ describe('ContentValidate v2 — prototype mode', () => {
       (action) => 'giveItem' in action && action.giveItem.item === 'key_parlor',
     );
     const errors = validateContent(db, opts);
-    expect(
-      errors.some(
-        (error) =>
-          error.startsWith('prototype BFS: subset') &&
-          !error.includes('sonya,') &&
-          error.includes('lock_parlor_open'),
-      ),
-    ).toBe(true);
+    expect(failedSubsets(errors)).toEqual(expectedSubsetsWithout(['sonya']));
+    expect(errors.some((error) => error.includes('lock_parlor_open'))).toBe(true);
+  });
+
+  it('does not apply then and else of one event in the same application', () => {
+    const db = clonePrototype();
+    const beam = eventOf(db, 'ev_z2_beam');
+    beam.if = [{ flagNot: 'beam_flag' }];
+    beam.then = [{ setFlag: 'beam_flag' }];
+    beam.else = [{ giveItem: { item: 'thermal_lamp_spare', to: 'bag' } }];
+    // Remove the real spare path so only the erroneous else grant could help gleb-less subsets.
+    removeActions(
+      db,
+      'ev_box_equipment',
+      (action) => 'giveItem' in action && action.giveItem.item === 'thermal_lamp_spare',
+    );
+    const errors = validateContent(db, opts);
+    // The else branch must not fire on the same trigger/snapshot as then.
+    expect(errors.some((error) => error.includes('item:thermal_lamp_spare'))).toBe(true);
   });
 
   it('static spec catches a missing canonical item (key_parlor)', () => {
@@ -263,6 +289,8 @@ describe('ContentValidate v2 — prototype mode', () => {
     runtime.width = 24;
     runtime.height = 16;
     const errors = validateContent(db, opts);
-    expect(errors.some((error) => error.includes('prototype: map size z1_porch must be 30x14'))).toBe(true);
+    expect(errors.some((error) => error.includes('map size z1_porch must be 30x14'))).toBe(true);
+    const fullErrors = validateContent(db, { ...opts, mode: 'full' });
+    expect(fullErrors.some((error) => error.includes('map size z1_porch must be 30x14'))).toBe(true);
   });
 });

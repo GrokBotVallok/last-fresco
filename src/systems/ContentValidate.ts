@@ -217,6 +217,12 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
       fail(`runtime ${room.id}`);
       continue;
     }
+    if (runtime.width !== 30 || runtime.height !== 14) fail(`map size ${room.id} must be 30x14`);
+    if (runtime.tileWidth !== 16 || runtime.tileHeight !== 16) fail(`map ${room.id} tiles must be 16px`);
+    for (const layer of ['ground', 'walls', 'objects']) {
+      if (!runtime.layers.includes(layer)) fail(`map ${room.id} missing layer ${layer}`);
+    }
+    if (!runtime.tileset) fail(`map ${room.id} missing tileset`);
     if (
       room.encounter &&
       room.encounter.chancePercent > 0 &&
@@ -519,17 +525,8 @@ function validatePrototype(content: ContentDB, opts: ValidateOptions, errors: st
     }
   }
 
-  // Maps size/layers/tileset (30x14, tiles 16, ground/walls/objects).
-  const runtimeById = new Map(content.runtime.map((runtime) => [runtime.id, runtime]));
+  // Rooms and map metadata: sizes/layers/tileset are checked generically; here only zones.
   for (const room of content.rooms) {
-    const runtime = runtimeById.get(room.id);
-    if (!runtime) continue;
-    if (runtime.width !== 30 || runtime.height !== 14) fail(`prototype: map size ${room.id} must be 30x14`);
-    if (runtime.tileWidth !== 16 || runtime.tileHeight !== 16) fail(`prototype: map ${room.id} tiles must be 16px`);
-    for (const layer of ['ground', 'walls', 'objects']) {
-      if (!runtime.layers.includes(layer)) fail(`prototype: map ${room.id} missing layer ${layer}`);
-    }
-    if (!runtime.tileset) fail(`prototype: map ${room.id} missing tileset`);
     const zone = Spec.ROOM_ZONES[room.id];
     if (room.zone && zone && room.zone !== zone) fail(`prototype: room ${room.id} zone must be ${zone}`);
   }

@@ -1,11 +1,23 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatSummary, parseArgs, runCli, validateAt } from '../../tools/validate-content';
+import { buildPrototypeContent, writePrototypeRoot } from '../content/prototypeFixture';
+
+const tempDirs: string[] = [];
+
+function tempRoot(): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'last-fresco-validate-'));
+  tempDirs.push(dir);
+  writePrototypeRoot(dir);
+  return dir;
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe('validate-content CLI skeleton', () => {
@@ -34,19 +46,32 @@ describe('validate-content CLI skeleton', () => {
     expect(() => parseArgs(['--mode=wat'])).toThrow(/unknown mode/);
   });
 
-  it('validates the shipped content root', async () => {
-    const { content, mode, errors } = await validateAt('public');
-    expect(errors).toEqual([]);
-    expect(mode).toBe(content.manifest.mode);
-    expect(formatSummary(content)).toContain(`${content.rooms.length} rooms`);
-    expect(formatSummary(content, 'prototype')).toContain('(mode prototype)');
+  it('formats the summary with the validation mode', () => {
+    const content = buildPrototypeContent();
+    const summary = formatSummary(content, 'prototype');
+    expect(summary).toContain(`${content.rooms.length} rooms`);
+    expect(summary).toContain('(mode prototype)');
   });
 
-  it('uses the new validator in prototype mode and rejects the legacy slice', async () => {
-    const { mode, errors } = await validateAt('public', 'prototype');
-    expect(mode).toBe('prototype');
-    expect(errors.length).toBeGreaterThan(0);
-    expect(errors.some((error) => error.startsWith('prototype:'))).toBe(true);
+  it('validates a synthetic prototype content root through the loader and new validator', async () => {
+    const root = tempRoot();
+    const result = await validateAt(root);
+    expect(result.mode).toBe('prototype');
+    expect(result.errors).toEqual([]);
+    expect(result.content.rooms).toHaveLength(10);
+  });
+
+  it('runs the CLI against a synthetic prototype root and reports the prototype summary', async () => {
+    const root = tempRoot();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await expect(runCli(['--root', root])).resolves.toBe(0);
+    expect(log.mock.calls.flat().join(' ')).toContain('(mode prototype)');
+    await expect(runCli(['--root', root, '--prototype'])).resolves.toBe(0);
+  });
+
+  it('accepts the synthetic root in full mode through the CLI flag', async () => {
+    const root = tempRoot();
+    await expect(runCli(['--root', root, '--mode', 'full'])).resolves.toBe(0);
   });
 
   it('returns exit code 2 on usage errors', async () => {

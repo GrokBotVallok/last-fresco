@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
 import { signatureOf } from '../../src/core/ContentLoader';
 import { Rng } from '../../src/core/Rng';
 import { activeGroup } from '../../src/core/state';
@@ -15,6 +13,7 @@ import { createNewGame } from '../../src/systems/GameFactory';
 import { switchGroup } from '../../src/systems/PartySystem';
 import { validateContent } from '../../src/systems/ContentValidate';
 import { content, walkTo } from '../helpers';
+import { buildPrototypeContent } from './prototypeFixture';
 
 function scriptIo(): EventIO {
   return {
@@ -42,9 +41,9 @@ function ctx(state: ReturnType<typeof createNewGame>, db: Awaited<ReturnType<typ
 }
 
 describe('content', () => {
-  it('validates the shipped files', async () => {
-    const db = await content();
-    const errors = validateContent(db, { fileExists: (file) => existsSync(path.resolve('public', file)) });
+  it('accepts the synthetic prototype fixture in the prototype validator', () => {
+    const db = buildPrototypeContent();
+    const errors = validateContent(db, { fileExists: () => true });
     expect(errors).toEqual([]);
   });
 

@@ -39,6 +39,13 @@ export class UIScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.lastLongDraw = 0;
+    this.lastDialogDraw = 0;
+    this.lowHpVisible = true;
+    this.dialogDoneLine = null;
+    this.bindings?.offRefresh();
+    this.bindings?.offEnding();
+    this.bindings = null;
     this.cameras.main.transparent = true;
     const session = sessionOf(this);
     const offRefresh = session.bus.on('ui:refresh', () => this.redraw());

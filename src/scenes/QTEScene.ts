@@ -17,25 +17,33 @@ export class QTEScene extends Phaser.Scene {
   private spec: QteSpec | null = null;
   private started = -1;
   private finished = false;
+  /** Bumped on every create so a completion timer from the previous QTE cannot resolve the next one. */
+  private generation = 0;
 
   constructor() {
     super('QTE');
   }
 
   create(): void {
+    this.generation += 1;
     this.cameras.main.setBackgroundColor('#0e1116');
+    this.barGfx?.destroy();
+    this.timerText?.destroy();
+    this.banner?.destroy();
+    this.barGfx = null;
+    this.timerText = null;
+    this.banner = null;
+    this.spec = null;
+    this.started = -1;
+    this.finished = false;
     const session = sessionOf(this);
     const spec = session.qteSpec;
     if (!spec) {
+      session.qteKey = null;
       this.scene.stop();
       return;
     }
     this.spec = spec;
-    this.started = -1;
-    this.finished = false;
-    this.barGfx = null;
-    this.timerText = null;
-    this.banner = null;
     session.qteKey = (code) => {
       if (this.finished) return;
       if (spec.keys.includes(code)) this.finish(true);
@@ -105,6 +113,7 @@ export class QTEScene extends Phaser.Scene {
   private finish(ok: boolean): void {
     if (this.finished) return;
     this.finished = true;
+    const generation = this.generation;
     const session = sessionOf(this);
     audioOf(this).play(ok ? 'sfx_ui_confirm' : 'sfx_ui_deny');
     if (this.banner) this.banner.destroy();
@@ -114,6 +123,7 @@ export class QTEScene extends Phaser.Scene {
     });
     this.banner.setOrigin(0.5, 0);
     this.time.delayedCall(250, () => {
+      if (generation !== this.generation) return;
       session.completeQte(ok);
     });
   }

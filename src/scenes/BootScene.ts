@@ -11,12 +11,19 @@ import { FONT } from '../ui/theme';
 
 export class BootScene extends Phaser.Scene {
   private failed = '';
+  private onLoadError = (file: { key?: string; url?: string }): void => {
+    this.failed = `${file.key ?? 'asset'} ${file.url ?? ''}`.trim();
+  };
 
   constructor() {
     super('Boot');
   }
 
   preload(): void {
+    // preload runs on every entry, before create, so a previous loaderror must not stick.
+    this.failed = '';
+    this.load.off('loaderror', this.onLoadError);
+    this.load.on('loaderror', this.onLoadError);
     const base = import.meta.env.BASE_URL;
     this.load.setBaseURL(base);
     this.load.image('mansion', 'tilesets/mansion.png');
@@ -37,9 +44,6 @@ export class BootScene extends Phaser.Scene {
       ['fresco_02_revealed', 'art/frescoes/fresco_02_revealed.png'],
     ];
     for (const [key, url] of images) this.load.image(key, url);
-    this.load.on('loaderror', (file: { key?: string; url?: string }) => {
-      this.failed = `${file.key ?? 'asset'} ${file.url ?? ''}`.trim();
-    });
   }
 
   async create(): Promise<void> {

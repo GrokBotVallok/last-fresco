@@ -153,6 +153,12 @@ interface GameState {
 - `EndingScene`: `ending_0` со статистикой, «В меню», «Загрузить сохранение».
 - `flow.ts`: `SCENE_KEYS`, `SCREEN_SCENES` (соответствие `ScreenMode` → ключ сцены), `showTitle`/`showEnding`/`showPrototypeEnd`.
 
+### Повторный вход в сцену
+
+Phaser не создаёт объект сцены заново: `scene.start` / `scene.restart` вызывают `shutdown`, затем тот же экземпляр снова входит в `create()`. Конструктор и инициализаторы полей выполняются один раз. Поэтому всё изменяемое состояние сцены — флаги, курсоры и страницы меню, выбранные цели, таймеры и токены отложенных колбэков, подписки на ввод и на шину — сбрасывается в `create()`, а не в конструкторе и не в объявлении полей. Подписка, повешенная в `create()`, снимается в `shutdown`. Исключение — `BootScene`: флаг ошибки загрузки и слушатель `loaderror` живут в фазе `preload`, которая тоже выполняется при каждом входе и идёт раньше `create()`, поэтому они сбрасываются в начале `preload`.
+
+Необработанное исключение (в том числе `battle.unfinished`) не должно оставлять кадр «зависшим»: `installErrorReporting` в `src/main.ts` слушает `window` `error` и `unhandledrejection`, пишет исключение в консоль и показывает текст в `#error-overlay`. Ошибки загрузки ресурсов (картинка/скрипт) этот перехват не дублирует — их показывает `BootScene`.
+
 ### Ввод
 
 `InputAdapter` (`src/ui/InputAdapter.ts`) хранит очередь нажатий и удерживаемые клавиши; раскладка движения — стрелки и WASD. Подтверждение в общем случае — `isConfirm` (`widgets.ts`): `Enter`, `Space`, `NumpadEnter`, `KeyZ`; `E` дополнительно принимается как алиас в `Session` и сценах. Отмена — `isCancel`: `Escape`, `KeyX`. В QTE засчитываются только клавиши из `spec.keys` (`Space`/`Enter`), остальные дают провал. В исследовании `Session.handleKey`: `I` — инвентарь, `G` — группы (гейт `intro_vestibule_seen`), `J` — журнал, `M` — карта (гейт `map_opened`), `Tab` — переключение связки (гейт `intro_vestibule_seen` + две живые связки), `Esc/X` — пауза, `Enter/Z` (и `E`) — взаимодействие. В `longAction` `Esc/X` отменяет, а `G/I/J/M/Tab` показывают тост «занято»; движение и прочий ввод заблокированы. `touchControls.ts` строит экранный d-pad и кнопки с подписями из `ru.json` (`touch.*`/`ui.*`), QTE-кнопка видна только в режиме `qte`.
@@ -200,7 +206,7 @@ interface GameState {
 - `tests/systems` — схемы, `GameFactory`, `SaveSystem`, `PartySystem`, `InventorySystem`, `EventRunner`, `EncounterSystem`, `MovementSystem`, `EndingSystem`.
 - `tests/battle` — движок, формулы, масштабирование, предметы.
 - `tests/content` — валидатор (включая 31 подмножество), генераторы/карты, i18n, контент прототипа, `playthrough.test.ts` (smoke-проверка дерева и старта игры + сценарный проход критического пути Z1–Z3, воспроизводимость по seed и альтернативные ветки).
-- `tests/scenes`, `tests/ui` — контракты сцен 480×270, ввод, тема, тач, представления (`ui/views.ts`), аудио, debug-панель, настройки/подсказки, потоки титула (`titleController`/`titleLayout`), экспорт/импорт/удаление слотов, портретная заглушка (`orientation`), HUD-хелперы низкого HP.
+- `tests/scenes`, `tests/ui` — контракты сцен 480×270, ввод, тема, тач, представления (`ui/views.ts`), аудио, debug-панель, настройки/подсказки, потоки титула (`titleController`/`titleLayout`), экспорт/импорт/удаление слотов, портретная заглушка (`orientation`), HUD-хелперы низкого HP. `tests/scenes/sceneReuse.test.ts` дважды запускает каждую сцену в одном процессе (второй бой `BattleScene` снова двигает курсор по `ArrowDown`). `tests/ui/reportError.test.ts` проверяет, что необработанное исключение попадает в оверлей и в консоль. Отдельного браузерного раннера (Playwright) в репозитории нет: проход «первый бой → второй бой без перезагрузки страницы» записан в ручном чек-листе `docs/CHECKLIST.md` §4; правила боя в одном процессе без Phaser покрывает `tests/content/playthrough.test.ts`.
 - `tests/tools` — CLI валидатора и генераторы.
 
 Команды (Windows PowerShell — `npm.cmd`): `npm.cmd run dev`, `npm.cmd run build` (`tsc --noEmit && vite build`), `npm.cmd test` (`vitest run`), `npm.cmd run lint` (`eslint .`), `npm.cmd run validate-content`, `npm.cmd run validate-content:full`, `npm.cmd run build:maps`, `npm.cmd run gen:assets`, `npm.cmd run preview`. `.github/workflows/pages.yml` — только определение публикации (вручную, `workflow_dispatch`), из репозитория ничего не публикуется.

@@ -103,6 +103,29 @@ describe('prototype Z1-Z3 maps', () => {
     expect(analysis?.approach.get('boss_spawn')?.size).toBeGreaterThan(0);
   });
 
+  it('draws the cloakroom wardrobe as colliding furniture tile 11, not the service window', async () => {
+    const source = JSON.parse(readFileSync(path.join(srcDir, 'z1_cloakroom.json'), 'utf8')) as {
+      rows: string[];
+    };
+    expect(source.rows[1]?.[4]).toBe('C');
+    const tmj = JSON.parse(readFileSync(path.join(publicRoot, 'maps', 'z1_cloakroom.tmj'), 'utf8')) as {
+      layers: Array<{ name: string; data?: number[] }>;
+    };
+    const walls = tmj.layers.find((layer) => layer.name === 'walls');
+    if (!walls?.data) throw new Error('z1_cloakroom walls');
+    expect(walls.data[1 * 30 + 4]).toBe(12);
+    const content = await loadRealContent();
+    const cloakroom = content.runtime.find((room) => room.id === 'z1_cloakroom');
+    if (!cloakroom) throw new Error('z1_cloakroom runtime');
+    expect(cloakroom.blocked[1]?.[4]).toBe(true);
+    expect(cloakroom.objects.find((obj) => obj.name === 'wardrobe')).toMatchObject({ x: 4, y: 1, type: 'interact' });
+    const east = JSON.parse(readFileSync(path.join(publicRoot, 'maps', 'z3_east_hall.tmj'), 'utf8')) as {
+      layers: Array<{ name: string; data?: number[] }>;
+    };
+    const eastWalls = east.layers.find((layer) => layer.name === 'walls');
+    expect(eastWalls?.data?.[14]).toBe(9);
+  });
+
   it('maps floor "wood"/"plaster"/"tile" to distinct ground tiles in the tmj layer', () => {
     const expectedBase: Record<string, number> = { wood: 0, plaster: 4, tile: 20 };
     const values = new Set<number>();

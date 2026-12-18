@@ -221,6 +221,28 @@ describe('generator entry points', () => {
     expect(objects.map((obj) => obj.name)).toEqual(['west', 'east', 'door_w']);
   });
 
+  it('maps wardrobe symbol C to colliding tile 11 and keeps W as the service window', () => {
+    const out = tempDir('maps-wardrobe');
+    const src = tempDir('maps-wardrobe-src');
+    writeSource(src, {
+      id: 'wardrobe_fixture',
+      width: 8,
+      height: 5,
+      rows: ['########', '#C..W..#', '#......#', '#......#', '########'],
+      objects: [{ name: 'party', type: 'spawn', x: 2, y: 2 }],
+    });
+    const result = runTool('build-maps.mjs', ['--src', src, '--out', out]);
+    expect(result.status, result.stderr).toBe(0);
+    const map = JSON.parse(readFileSync(path.join(out, 'maps/wardrobe_fixture.tmj'), 'utf8')) as {
+      layers: Array<{ name: string; data?: number[] }>;
+      tilesets: Array<{ tiles: Array<{ id: number }> }>;
+    };
+    const walls = map.layers.find((layer) => layer.name === 'walls');
+    expect(walls?.data?.[1 * 8 + 1]).toBe(12);
+    expect(walls?.data?.[1 * 8 + 4]).toBe(9);
+    expect(map.tilesets[0]?.tiles.map((tile) => tile.id)).toContain(11);
+  });
+
   it('rejects an interact object without any walkable approach cell', () => {
     const out = tempDir('maps-no-approach');
     const src = tempDir('maps-no-approach-src');
@@ -323,6 +345,30 @@ describe('generator entry points', () => {
       const png = readFileSync(file);
       expect(png.subarray(0, 8), asset).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     }
+  });
+
+  it('draws wardrobe tile 11 as a closed wooden cabinet and leaves the service window glazed', () => {
+    const png = decodePng(readFileSync(path.join(repoRoot, 'public/tilesets/mansion.png')));
+    const hexAt = (id: number, x: number, y: number) => {
+      const ox = (id % 8) * 16 + x;
+      const oy = Math.floor(id / 8) * 16 + y;
+      const i = (oy * png.width + ox) * 4;
+      return [png.pixels[i], png.pixels[i + 1], png.pixels[i + 2]]
+        .map((value) => value.toString(16).padStart(2, '0'))
+        .join('');
+    };
+    expect(hexAt(11, 2, 1)).toBe('c4a15a');
+    expect(hexAt(11, 6, 8)).toBe('e2b14a');
+    expect(hexAt(11, 9, 8)).toBe('e2b14a');
+    expect(hexAt(11, 7, 8)).toBe('3a2618');
+    const glass = new Set(['1a222c', 'd7e2ea', 'aab8c4', '5a6a78']);
+    for (let y = 0; y < 16; y += 1) {
+      for (let x = 0; x < 16; x += 1) {
+        expect(glass.has(hexAt(11, x, y)), `${x},${y}`).toBe(false);
+      }
+    }
+    expect(hexAt(8, 5, 6)).toBe('d7e2ea');
+    expect(hexAt(8, 4, 5)).toBe('1a222c');
   });
 
   it('draws the mansion tileset without the old slice teal floors', () => {

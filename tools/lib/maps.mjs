@@ -17,7 +17,7 @@ import { hash } from './hash.mjs';
 
 export const WALK = new Set(['.', ',', ';', 'w', 'r', 'd', 'x', 'u', 'o', 'E', 'N', 'I', 'K', 'B']);
 export const GROUND = { '.': 0, ',': 1, ';': 2, w: 3, r: 5, d: 12, x: 13, u: 15 };
-export const WALL = { '#': 6, W: 8, F: 16, P: 9, T: 10, S: 17, R: 19, '=': 18, D: 8, '?': 16, M: 16 };
+export const WALL = { '#': 6, W: 8, F: 16, P: 9, T: 10, C: 11, S: 17, R: 19, '=': 18, D: 8, '?': 16, M: 16 };
 export const COLLIDE = [6, 7, 8, 9, 10, 11, 16, 17, 18, 19];
 /** Base ground tile per named floor from the prototype map source. */
 export const FLOOR_TILES = { wood: 0, plaster: 4, tile: 20 };

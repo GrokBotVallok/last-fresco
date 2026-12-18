@@ -174,14 +174,24 @@ function drawTileset(root) {
     for (let i = 2; i < 14; i += 4) tiles.px(x + i, y + 6, '#8a6248');
   });
 
-  // Bookshelf B.
+  // Wardrobe C. Slot 11 was an unbound bookshelf; B is the walkable boss marker.
   tile(tiles, 11, (x, y) => {
-    tiles.rect(x, y, 16, 16, WOOD_DARK);
-    const books = [WINE_LIGHT, '#2a4060', '#6a5a28', '#4a5a2e', '#704060', '#8a6a44'];
-    for (let i = 0; i < 6; i += 1) tiles.rect(x + 2 + i * 2, y + 2, 2, 5, books[i]);
-    for (let i = 0; i < 6; i += 1) tiles.rect(x + 2 + i * 2, y + 9, 2, 5, books[5 - i]);
-    tiles.rect(x, y + 7, 16, 1, '#241812');
-    tiles.rect(x, y + 14, 16, 1, '#241812');
+    tiles.rect(x, y, 16, 16, '#2a1a10');
+    tiles.rect(x + 1, y + 1, 14, 12, '#6b4a2e');
+    tiles.rect(x + 1, y + 1, 14, 2, '#7a5232');
+    tiles.rect(x + 1, y + 1, 14, 1, '#c4a15a');
+    tiles.rect(x + 2, y + 4, 5, 8, '#5a3b24');
+    tiles.rect(x + 9, y + 4, 5, 8, '#5a3b24');
+    tiles.rect(x + 7, y + 3, 2, 10, '#3a2618');
+    tiles.rect(x + 3, y + 5, 3, 3, '#4a301c');
+    tiles.rect(x + 10, y + 5, 3, 3, '#4a301c');
+    tiles.rect(x + 3, y + 9, 3, 2, '#4a301c');
+    tiles.rect(x + 10, y + 9, 3, 2, '#4a301c');
+    tiles.px(x + 6, y + 8, '#e2b14a');
+    tiles.px(x + 9, y + 8, '#e2b14a');
+    tiles.rect(x + 1, y + 13, 14, 2, '#3a2618');
+    tiles.rect(x + 2, y + 15, 2, 1, '#1a120e');
+    tiles.rect(x + 12, y + 15, 2, 1, '#1a120e');
   });
 
   // Door d.

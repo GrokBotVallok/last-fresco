@@ -1,3 +1,4 @@
+import { BOOT_SPRITESHEETS } from '../bootConfig';
 import { MAP_H, MAP_W, TILE, WORLD_SCALE } from '../core/constants';
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
@@ -135,10 +136,20 @@ export const UI_KEYS = [
   'debug.ending',
 ];
 
+export interface ImageDimensions {
+  width: number;
+  height: number;
+}
+
 export interface ValidateOptions {
   fileExists(path: string): boolean;
   /** Optional real pixel size of an image asset (PNG header / loaded texture). */
   imageSize?(path: string): { width: number; height: number } | null;
+  /**
+   * Optional loaded BootScene spritesheet sizes keyed by BOOT_SPRITESHEETS key.
+   * When provided, every sheet must exist and slice into whole frames (#73).
+   */
+  spritesheetSizes?: Readonly<Record<string, ImageDimensions | null>>;
   /** Defaults to `content.manifest.mode`. */
   mode?: ContentMode;
 }
@@ -146,6 +157,34 @@ export interface ValidateOptions {
 export interface ValidateResult {
   mode: ContentMode;
   errors: string[];
+}
+
+/** Checks that every BootScene spritesheet slices into whole frames (#70, #73). */
+export function validateSpritesheets(
+  sizes: Readonly<Record<string, ImageDimensions | null>>,
+): string[] {
+  const errors: string[] = [];
+  for (const [key, sheet] of Object.entries(BOOT_SPRITESHEETS)) {
+    const size = sizes[key];
+    if (!size) {
+      errors.push(`spritesheet ${key} (${sheet.url}) is missing or unreadable as PNG/WebP`);
+      continue;
+    }
+    const columns = Math.floor(size.width / sheet.frameWidth);
+    const rows = Math.floor(size.height / sheet.frameHeight);
+    if (
+      size.width % sheet.frameWidth !== 0 ||
+      size.height % sheet.frameHeight !== 0 ||
+      columns < 1 ||
+      rows < 1
+    ) {
+      errors.push(
+        `spritesheet ${key} (${sheet.url}) is ${size.width}x${size.height}, ` +
+          `does not slice into ${sheet.frameWidth}x${sheet.frameHeight} frames`,
+      );
+    }
+  }
+  return errors;
 }
 
 function conditionHasHeroAlive(condition: Condition): boolean {
@@ -998,6 +1037,7 @@ function conditionsHaveFlag(conditions: Condition[] | undefined, flag: string, n
 export function validateContentDetailed(content: ContentDB, opts: ValidateOptions): ValidateResult {
   const errors: string[] = [];
   const mode: ContentMode = opts.mode ?? content.manifest.mode ?? Spec.PROTOTYPE_MODE;
+  if (opts.spritesheetSizes) errors.push(...validateSpritesheets(opts.spritesheetSizes));
   validateGeneric(content, { ...opts, mode }, errors);
   if (mode === Spec.PROTOTYPE_MODE) validatePrototype(content, opts, errors);
   return { mode, errors };

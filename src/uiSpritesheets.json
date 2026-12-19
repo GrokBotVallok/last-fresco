@@ -1,0 +1,42 @@
+{
+  "worldScale": 16,
+  "screenScale": 4,
+  "sheets": {
+    "heroes": {
+      "url": "art/sprites/heroes.webp",
+      "sourceFrameW": 16,
+      "sourceFrameH": 24,
+      "sourceColumns": 4,
+      "sourceRows": 5,
+      "targetBaseFrameW": 16,
+      "targetBaseFrameH": 24,
+      "targetScale": "world",
+      "targetColumns": 4,
+      "targetRows": 5
+    },
+    "portraits": {
+      "url": "art/portraits.webp",
+      "sourceFrameW": 32,
+      "sourceFrameH": 40,
+      "sourceColumns": 5,
+      "sourceRows": 1,
+      "targetBaseFrameW": 48,
+      "targetBaseFrameH": 48,
+      "targetScale": "screen",
+      "targetColumns": 5,
+      "targetRows": 1
+    },
+    "icons": {
+      "url": "art/icons.webp",
+      "sourceFrameW": 16,
+      "sourceFrameH": 16,
+      "sourceColumns": 13,
+      "sourceRows": 1,
+      "targetBaseFrameW": 16,
+      "targetBaseFrameH": 16,
+      "targetScale": "world",
+      "targetColumns": 4,
+      "targetRows": 4
+    }
+  }
+}

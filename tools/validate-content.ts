@@ -3,7 +3,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BOOT_SPRITESHEETS } from '../src/bootConfig';
 import { loadContent, type ContentDB } from '../src/core/ContentLoader';
-import { validateContentDetailed } from '../src/systems/ContentValidate';
+import {
+  validateContentDetailed,
+  validateSpritesheets as validateSpritesheetSizes,
+  type ImageDimensions,
+} from '../src/systems/ContentValidate';
 import type { ContentMode } from '../src/systems/PrototypeSpec';
 
 export const DEFAULT_CONTENT_ROOT = 'public';
@@ -140,28 +144,14 @@ export function imageSize(file: string): { width: number; height: number } | nul
   }
 }
 
-/** Checks that every committed BootScene spritesheet slices into whole frames (#70). */
+/** Checks that every committed BootScene spritesheet exists and slices into whole frames (#70, #73). */
 export function validateSpritesheets(rootDir: string): string[] {
   const root = path.resolve(rootDir);
-  const errors: string[] = [];
+  const sizes: Record<string, ImageDimensions | null> = {};
   for (const [key, sheet] of Object.entries(BOOT_SPRITESHEETS)) {
-    const size = imageSize(path.join(root, sheet.url));
-    if (!size) continue;
-    const columns = Math.floor(size.width / sheet.frameWidth);
-    const rows = Math.floor(size.height / sheet.frameHeight);
-    if (
-      size.width % sheet.frameWidth !== 0 ||
-      size.height % sheet.frameHeight !== 0 ||
-      columns < 1 ||
-      rows < 1
-    ) {
-      errors.push(
-        `spritesheet ${key} (${sheet.url}) is ${size.width}x${size.height}, ` +
-          `does not slice into ${sheet.frameWidth}x${sheet.frameHeight} frames`,
-      );
-    }
+    sizes[key] = imageSize(path.join(root, sheet.url));
   }
-  return errors;
+  return validateSpritesheetSizes(sizes);
 }
 
 export async function validateAt(

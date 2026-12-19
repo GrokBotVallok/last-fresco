@@ -78,13 +78,62 @@ export function formatSummary(content: ContentDB, mode?: ContentMode): string {
   ].join(', ');
 }
 
-function pngSize(file: string): { width: number; height: number } | null {
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const WEBP_VP8L_SIGNATURE = 0x2f;
+const WEBP_VP8_START_CODE = [0x9d, 0x01, 0x2a] as const;
+const WEBP_VP8X_CHUNK_SIZE = 10;
+const WEBP_VP8L_CHUNK_SIZE = 5;
+const WEBP_VP8_CHUNK_SIZE = 10;
+const VP8_DIMENSION_MASK = 0x3fff;
+const VP8L_DIMENSION_MASK = 0x3fff;
+const VP8L_HEIGHT_SHIFT = 14;
+const RIFF_HEADER_SIZE = 12;
+const CHUNK_HEADER_SIZE = 8;
+
+/** Reads dimensions from a PNG buffer (IHDR at bytes 16/20). */
+export function pngSize(buf: Buffer): { width: number; height: number } | null {
+  if (buf.length < 24 || !buf.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+/** Reads dimensions from a WebP buffer (VP8X extended, VP8L lossless or VP8 lossy). */
+export function webpSize(buf: Buffer): { width: number; height: number } | null {
+  if (buf.length < RIFF_HEADER_SIZE + CHUNK_HEADER_SIZE) return null;
+  if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') return null;
+  let offset = RIFF_HEADER_SIZE;
+  while (offset + CHUNK_HEADER_SIZE <= buf.length) {
+    const type = buf.toString('ascii', offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    const data = offset + CHUNK_HEADER_SIZE;
+    if (data + size > buf.length) return null;
+    if (type === 'VP8X' && size >= WEBP_VP8X_CHUNK_SIZE) {
+      return { width: buf.readUIntLE(data + 4, 3) + 1, height: buf.readUIntLE(data + 7, 3) + 1 };
+    }
+    if (type === 'VP8L' && size >= WEBP_VP8L_CHUNK_SIZE && buf[data] === WEBP_VP8L_SIGNATURE) {
+      const bits = buf.readUInt32LE(data + 1);
+      return {
+        width: (bits & VP8L_DIMENSION_MASK) + 1,
+        height: ((bits >> VP8L_HEIGHT_SHIFT) & VP8L_DIMENSION_MASK) + 1,
+      };
+    }
+    if (type === 'VP8 ' && size >= WEBP_VP8_CHUNK_SIZE) {
+      const start = WEBP_VP8_START_CODE;
+      if (buf[data + 3] !== start[0] || buf[data + 4] !== start[1] || buf[data + 5] !== start[2]) return null;
+      return {
+        width: buf.readUInt16LE(data + 6) & VP8_DIMENSION_MASK,
+        height: buf.readUInt16LE(data + 8) & VP8_DIMENSION_MASK,
+      };
+    }
+    offset = data + size + (size % 2);
+  }
+  return null;
+}
+
+/** Reads dimensions of a committed PNG or WebP image file. */
+export function imageSize(file: string): { width: number; height: number } | null {
   try {
     const buf = readFileSync(file);
-    if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
-      return null;
-    }
-    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+    return pngSize(buf) ?? webpSize(buf);
   } catch {
     return null;
   }
@@ -98,7 +147,7 @@ export async function validateAt(
   const content = await loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
   const result = validateContentDetailed(content, {
     fileExists: (file) => existsSync(path.join(root, file)),
-    imageSize: (file) => pngSize(path.join(root, file)),
+    imageSize: (file) => imageSize(path.join(root, file)),
     mode,
   });
   return { content, mode: result.mode, errors: result.errors };

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { inflateSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import { ASSETS } from '../../src/systems/PrototypeSpec';
 
 const repoRoot = path.resolve('.');
@@ -72,20 +72,20 @@ const canonicalAudio = [
 ];
 
 const paintedArtFiles = [
-  'tilesets/mansion.png',
-  'art/sprites/heroes.png',
-  'art/portraits.png',
-  'art/icons.png',
-  'art/sprites/wet_shadow.png',
-  'art/sprites/mold_rat.png',
-  'art/sprites/rag_doll.png',
-  'art/sprites/boss_butler.png',
-  'art/notes/note_01.png',
-  'art/notes/note_02.png',
-  'art/notes/note_03.png',
-  'art/frescoes/fresco_01.png',
-  'art/frescoes/fresco_02.png',
-  'art/frescoes/fresco_02_revealed.png',
+  'tilesets/mansion.webp',
+  'art/sprites/heroes.webp',
+  'art/portraits.webp',
+  'art/icons.webp',
+  'art/sprites/wet_shadow.webp',
+  'art/sprites/mold_rat.webp',
+  'art/sprites/rag_doll.webp',
+  'art/sprites/boss_butler.webp',
+  'art/notes/note_01.webp',
+  'art/notes/note_02.webp',
+  'art/notes/note_03.webp',
+  'art/frescoes/fresco_01.webp',
+  'art/frescoes/fresco_02.webp',
+  'art/frescoes/fresco_02_revealed.webp',
 ];
 
 describe('generator entry points', () => {
@@ -96,6 +96,7 @@ describe('generator entry points', () => {
     expect(pkg.scripts['build:maps']).toBe('node tools/build-maps.mjs');
     expect(pkg.scripts['build:tileset']).toBe('node tools/build-tileset.mjs');
     expect(pkg.scripts['gen:audio']).toBe('node tools/gen-assets.mjs');
+    expect(pkg.scripts['art:compress']).toBe('node tools/compress-art.mjs');
     expect(pkg.scripts['gen:assets']).toBeUndefined();
   });
 
@@ -103,6 +104,7 @@ describe('generator entry points', () => {
     const workflow = readFileSync(path.join(repoRoot, '.github/workflows/pages.yml'), 'utf8');
     expect(workflow).not.toContain('gen:assets');
     expect(workflow).not.toMatch(/gen-assets|gen:art|gen-art/);
+    expect(workflow).not.toMatch(/compress-art|art:compress/);
   });
 
   it('generates maps only from content-src sources', () => {
@@ -119,7 +121,7 @@ describe('generator entry points', () => {
     expect(map.layers.map((layer: { name: string }) => layer.name)).toEqual(['ground', 'walls', 'objects']);
     expect(map.layers[0].data).toHaveLength(40);
     expect(map.layers[1].data).toHaveLength(40);
-    expect(map.tilesets[0].image).toBe('../tilesets/mansion.png');
+    expect(map.tilesets[0].image).toBe('../tilesets/mansion.webp');
     expect(map.tilesets[0].tiles.map((tile: { id: number }) => tile.id)).toEqual([6, 7, 8, 9, 10, 11, 16, 17, 18, 19]);
 
     const objects = map.layers[2].objects as Array<{
@@ -195,7 +197,7 @@ describe('generator entry points', () => {
       tileheight: 16,
       tilecount: 32,
       columns: 8,
-      image: '../tilesets/mansion.png',
+      image: '../tilesets/mansion.webp',
       imagewidth: 2048,
       imageheight: 1024,
     });
@@ -313,6 +315,7 @@ describe('generator entry points', () => {
     const generatedFiles = listFiles(out);
     expect(generatedFiles).toEqual(canonicalAudio.slice().sort());
     expect(generatedFiles.some((file) => file.endsWith('.png'))).toBe(false);
+    expect(generatedFiles.some((file) => file.endsWith('.webp'))).toBe(false);
     expect(generatedFiles.some((file) => file.endsWith('.tmj'))).toBe(false);
     expect(generatedFiles).not.toContain('audio/hit.wav');
     expect(generatedFiles).not.toContain('audio/heal.wav');
@@ -342,7 +345,7 @@ describe('generator entry points', () => {
     expect(listFiles(out)).toEqual(canonicalAudio.slice().sort());
   });
 
-  it('leaves existing PNG art in tilesets and art untouched when audio is generated', () => {
+  it('leaves existing WebP art in tilesets and art untouched when audio is generated', () => {
     const out = tempDir('audio-keep-art');
     const sentinel = Buffer.from('painted-art-sentinel');
     for (const file of paintedArtFiles) {
@@ -357,8 +360,8 @@ describe('generator entry points', () => {
     for (const file of paintedArtFiles) {
       expect(readFileSync(path.join(out, file)).equals(sentinel), file).toBe(true);
     }
-    const pngs = listFiles(out).filter((file) => file.endsWith('.png'));
-    expect(pngs).toEqual(paintedArtFiles.slice().sort());
+    const webps = listFiles(out).filter((file) => file.endsWith('.webp'));
+    expect(webps).toEqual(paintedArtFiles.slice().sort());
     expect(listFiles(out).filter((file) => file.endsWith('.wav'))).toEqual(canonicalAudio.slice().sort());
   });
 
@@ -368,7 +371,7 @@ describe('generator entry points', () => {
     expect(source).not.toMatch(/generateArt|generateAssets|drawTileset|drawFrescoes|drawSprites|drawPortraits|drawIcons|drawMonsters|drawNotes/);
   });
 
-  it('ships every prototype art asset referenced by PrototypeSpec and notes.json', () => {
+  it('ships every prototype art asset referenced by PrototypeSpec and notes.json as WebP', () => {
     const artAssets = ASSETS.filter((asset) => asset.startsWith('art/') || asset.startsWith('tilesets/'));
     const notes = JSON.parse(readFileSync(path.join(repoRoot, 'public/content/notes.json'), 'utf8')) as Array<{
       image?: string;
@@ -378,23 +381,27 @@ describe('generator entry points', () => {
     expect(referenced.length).toBeGreaterThan(0);
     for (const asset of referenced) expect(artAssets).toContain(asset);
     for (const asset of artAssets) {
+      expect(asset.endsWith('.webp'), asset).toBe(true);
       const file = path.join(repoRoot, 'public', asset);
       expect(existsSync(file), asset).toBe(true);
-      const png = readFileSync(file);
-      expect(png.subarray(0, 8), asset).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+      const webp = readFileSync(file);
+      expect(webp.subarray(0, 4).toString('ascii'), asset).toBe('RIFF');
+      expect(webp.subarray(8, 12).toString('ascii'), asset).toBe('WEBP');
     }
+    const shipped = [...listFiles(path.join(repoRoot, 'public/art')), ...listFiles(path.join(repoRoot, 'public/tilesets'))];
+    expect(shipped.filter((file) => file.endsWith('.png'))).toEqual([]);
   });
 
-  it('draws wardrobe tile 11 as a closed wooden cabinet and leaves the service window glazed', () => {
-    const png = decodePng(readFileSync(path.join(repoRoot, 'public/tilesets/mansion.png')));
+  it('draws wardrobe tile 11 as a closed wooden cabinet and leaves the service window glazed', async () => {
+    const image = await decodeImage(path.join(repoRoot, 'public/tilesets/mansion.webp'));
     const TILE = 256;
     const SCALE = 16;
     const hexAtLogical = (id: number, x: number, y: number) => {
       // The committed x16 sheet maps each 16px source pixel to a 16x16 block.
       const ox = (id % 8) * TILE + x * SCALE;
       const oy = Math.floor(id / 8) * TILE + y * SCALE;
-      const i = (oy * png.width + ox) * 4;
-      return [png.pixels[i], png.pixels[i + 1], png.pixels[i + 2]]
+      const i = (oy * image.width + ox) * 4;
+      return [image.pixels[i], image.pixels[i + 1], image.pixels[i + 2]]
         .map((value) => value.toString(16).padStart(2, '0'))
         .join('');
     };
@@ -412,84 +419,162 @@ describe('generator entry points', () => {
     expect(hexAtLogical(8, 4, 5)).toBe('1a222c');
   });
 
-  it('builds the x16 temporary tileset 2048x1024 deterministically from the 128x64 source', () => {
+  it('builds the x16 temporary tileset 2048x1024 deterministically from the 128x64 source as WebP', async () => {
     const out = tempDir('tileset-out');
-    const target = path.join(out, 'mansion.png');
+    const target = path.join(out, 'mansion.webp');
     const result = runTool('build-tileset.mjs', ['--out', target]);
     expect(result.status, result.stderr).toBe(0);
     const generated = readFileSync(target);
-    const committed = readFileSync(path.join(repoRoot, 'public/tilesets/mansion.png'));
+    expect(generated.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(generated.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    const committed = readFileSync(path.join(repoRoot, 'public/tilesets/mansion.webp'));
     expect(generated.equals(committed)).toBe(true);
-    const png = decodePng(generated);
-    expect([png.width, png.height]).toEqual([2048, 1024]);
+    const image = await decodeImage(target);
+    expect([image.width, image.height]).toEqual([2048, 1024]);
   });
 
-  it('draws the mansion tileset without the old slice teal floors', () => {
-    const png = decodePng(readFileSync(path.join(repoRoot, 'public/tilesets/mansion.png')));
-    expect(png.width).toBe(2048);
-    expect(png.height).toBe(1024);
+  it('draws the mansion tileset without the old slice teal floors', async () => {
+    const image = await decodeImage(path.join(repoRoot, 'public/tilesets/mansion.webp'));
+    expect(image.width).toBe(2048);
+    expect(image.height).toBe(1024);
     const forbidden = new Set([0x1b6862, 0x0e3f3c, 0x248078, 0x145650, 0x2a7d76]);
     let opaque = 0;
     let bad = 0;
-    for (let i = 0; i < png.pixels.length; i += 4) {
-      const alpha = png.pixels[i + 3];
+    for (let i = 0; i < image.pixels.length; i += 4) {
+      const alpha = image.pixels[i + 3];
       if (alpha === 0) continue;
       opaque += 1;
-      const rgb = (png.pixels[i] << 16) | (png.pixels[i + 1] << 8) | png.pixels[i + 2];
+      const rgb = (image.pixels[i] << 16) | (image.pixels[i + 1] << 8) | image.pixels[i + 2];
       if (forbidden.has(rgb)) bad += 1;
     }
     expect(bad).toBe(0);
     expect(opaque).toBe(2048 * 1024);
   });
 
-  it('keeps monster sprites inside their canvas so nothing is clipped at the border', () => {
+  it('keeps monster sprites inside their canvas so nothing is clipped at the border', async () => {
     for (const id of ['wet_shadow', 'mold_rat', 'rag_doll', 'boss_butler']) {
-      const png = decodePng(readFileSync(path.join(repoRoot, `public/art/sprites/${id}.png`)));
-      const alphaAt = (x: number, y: number) => png.pixels[(y * png.width + x) * 4 + 3];
-      for (let x = 0; x < png.width; x += 1) {
+      const image = await decodeImage(path.join(repoRoot, `public/art/sprites/${id}.webp`));
+      const alphaAt = (x: number, y: number) => image.pixels[(y * image.width + x) * 4 + 3];
+      for (let x = 0; x < image.width; x += 1) {
         expect(alphaAt(x, 0), `${id} top edge`).toBe(0);
-        expect(alphaAt(x, png.height - 1), `${id} bottom edge`).toBe(0);
+        expect(alphaAt(x, image.height - 1), `${id} bottom edge`).toBe(0);
       }
-      for (let y = 0; y < png.height; y += 1) {
+      for (let y = 0; y < image.height; y += 1) {
         expect(alphaAt(0, y), `${id} left edge`).toBe(0);
-        expect(alphaAt(png.width - 1, y), `${id} right edge`).toBe(0);
+        expect(alphaAt(image.width - 1, y), `${id} right edge`).toBe(0);
       }
       let opaque = 0;
-      for (let i = 3; i < png.pixels.length; i += 4) if (png.pixels[i] > 0) opaque += 1;
+      for (let i = 3; i < image.pixels.length; i += 4) if (image.pixels[i] > 0) opaque += 1;
       expect(opaque, `${id} opaque pixels`).toBeGreaterThan(400);
     }
   });
 
-  it('tears the note_01 notebook edge with real transparency', () => {
-    const png = decodePng(readFileSync(path.join(repoRoot, 'public/art/notes/note_01.png')));
+  it('tears the note_01 notebook edge with real transparency', async () => {
+    const image = await decodeImage(path.join(repoRoot, 'public/art/notes/note_01.webp'));
     let transparentEdge = 0;
-    for (let y = 0; y < png.height; y += 1) {
-      if (png.pixels[(y * png.width) * 4 + 3] === 0) transparentEdge += 1;
+    for (let y = 0; y < image.height; y += 1) {
+      if (image.pixels[(y * image.width) * 4 + 3] === 0) transparentEdge += 1;
     }
     expect(transparentEdge).toBeGreaterThan(10);
     // inner part of the sheet stays opaque
-    expect(png.pixels[(100 * png.width + 80) * 4 + 3]).toBe(255);
+    expect(image.pixels[(100 * image.width + 80) * 4 + 3]).toBe(255);
+  });
+
+  it('compresses PNG sources to lossless WebP with exact pixels and optional source removal', async () => {
+    const src = tempDir('compress-src');
+    const out = tempDir('compress-out');
+    const sourceFile = path.join(src, 'art', 'swatch.png');
+    mkdirSync(path.dirname(sourceFile), { recursive: true });
+    await sharp({
+      create: { width: 4, height: 4, channels: 4, background: { r: 210, g: 60, b: 30, alpha: 1 } },
+    })
+      .png()
+      .toFile(sourceFile);
+
+    const result = runTool('compress-art.mjs', ['--src', src, '--out', out, '--delete-source']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('art/swatch.png -> art/swatch.webp');
+    expect(existsSync(sourceFile)).toBe(false);
+    const target = path.join(out, 'art', 'swatch.webp');
+    expect(existsSync(target)).toBe(true);
+    const webp = readFileSync(target);
+    expect(webp.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(webp.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    const decoded = await decodeImage(target);
+    expect([decoded.width, decoded.height]).toEqual([4, 4]);
+    expect([...decoded.pixels.subarray(0, 4)]).toEqual([210, 60, 30, 255]);
+  });
+
+  it('compresses deterministically and is a no-op when no PNG remain', async () => {
+    const src = tempDir('compress-determinism-src');
+    const out1 = tempDir('compress-determinism-out1');
+    const out2 = tempDir('compress-determinism-out2');
+    const sourceFile = path.join(src, 'art', 'swatch.png');
+    mkdirSync(path.dirname(sourceFile), { recursive: true });
+    const draw = () =>
+      sharp({
+        create: { width: 4, height: 4, channels: 4, background: { r: 20, g: 140, b: 210, alpha: 0.5 } },
+      })
+        .png()
+        .toFile(sourceFile);
+    await draw();
+
+    const first = runTool('compress-art.mjs', ['--src', src, '--out', out1]);
+    expect(first.status, first.stderr).toBe(0);
+    const firstBytes = readFileSync(path.join(out1, 'art', 'swatch.webp'));
+
+    const second = runTool('compress-art.mjs', ['--src', src, '--out', out2]);
+    expect(second.status, second.stderr).toBe(0);
+    const secondBytes = readFileSync(path.join(out2, 'art', 'swatch.webp'));
+    expect(secondBytes.equals(firstBytes)).toBe(true);
+
+    const cleanup = runTool('compress-art.mjs', ['--src', src, '--out', out1, '--delete-source']);
+    expect(cleanup.status, cleanup.stderr).toBe(0);
+    expect(existsSync(sourceFile)).toBe(false);
+
+    const noop = runTool('compress-art.mjs', ['--src', src, '--out', out1, '--delete-source']);
+    expect(noop.status, noop.stderr).toBe(0);
+    expect(noop.stdout).toContain('art compressed: 0 file(s) to WebP');
+    expect(readFileSync(path.join(out1, 'art', 'swatch.webp')).equals(firstBytes)).toBe(true);
+  });
+
+  it('validates --quality and encodes lossy WebP only when it is given', async () => {
+    const src = tempDir('compress-quality-src');
+    const out = tempDir('compress-quality-out');
+    const sourceFile = path.join(src, 'art', 'swatch.png');
+    mkdirSync(path.dirname(sourceFile), { recursive: true });
+    await sharp({
+      create: { width: 8, height: 8, channels: 4, background: { r: 90, g: 40, b: 160, alpha: 1 } },
+    })
+      .png()
+      .toFile(sourceFile);
+
+    for (const args of [
+      ['--quality', '0'],
+      ['--quality', '101'],
+      ['--quality', 'abc'],
+      ['--quality'],
+    ]) {
+      const bad = runTool('compress-art.mjs', ['--src', src, '--out', out, ...args]);
+      expect(bad.status, args.join(' ')).not.toBe(0);
+      expect(bad.stderr, args.join(' ')).toContain('--quality');
+      expect(existsSync(path.join(out, 'art', 'swatch.webp'))).toBe(false);
+    }
+
+    const ok = runTool('compress-art.mjs', ['--src', src, '--out', out, '--quality', '82']);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain('(quality 82)');
+    const target = path.join(out, 'art', 'swatch.webp');
+    expect(existsSync(target)).toBe(true);
+    const webp = readFileSync(target);
+    expect(webp.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(webp.subarray(8, 12).toString('ascii')).toBe('WEBP');
   });
 });
 
-function decodePng(buf: Buffer): { width: number; height: number; pixels: Buffer } {
-  const width = buf.readUInt32BE(16);
-  const height = buf.readUInt32BE(20);
-  let offset = 8;
-  const chunks: Buffer[] = [];
-  while (offset < buf.length) {
-    const length = buf.readUInt32BE(offset);
-    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
-    if (type === 'IDAT') chunks.push(buf.subarray(offset + 8, offset + 8 + length));
-    offset += 12 + length;
-  }
-  const raw = inflateSync(Buffer.concat(chunks));
-  const stride = width * 4;
-  const pixels = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y += 1) {
-    raw.copy(pixels, y * stride, y * (stride + 1) + 1, y * (stride + 1) + 1 + stride);
-  }
-  return { width, height, pixels };
+async function decodeImage(file: string): Promise<{ width: number; height: number; pixels: Buffer }> {
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, pixels: data };
 }
 
 process.on('exit', () => {

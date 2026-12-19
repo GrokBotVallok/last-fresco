@@ -4,7 +4,18 @@ import {
   BOOT_ERROR_WRAP,
   BOOT_ERROR_X,
   BOOT_ERROR_Y,
+  BOOT_IMAGES,
+  BOOT_PROGRESS_BORDER,
+  BOOT_PROGRESS_FONT_SIZE,
+  BOOT_PROGRESS_H,
+  BOOT_PROGRESS_LABEL_X,
+  BOOT_PROGRESS_LABEL_Y,
+  BOOT_PROGRESS_W,
+  BOOT_PROGRESS_X,
+  BOOT_PROGRESS_Y,
   BOOT_SPRITESHEETS,
+  bootProgressText,
+  clampBootProgress,
 } from '../bootConfig';
 import { loadContent } from '../core/ContentLoader';
 import { t } from '../core/i18n';
@@ -15,12 +26,19 @@ import { audioOf } from '../ui/registry';
 import { bindDebug } from '../ui/debugPanel';
 import { labelTouch } from '../ui/touchControls';
 import { consumeWarning, loadSettings } from '../ui/settings';
-import { FONT, INK } from '../ui/theme';
+import { FONT, GOLD_FILL, INK, STRIP_FILL } from '../ui/theme';
 
 export class BootScene extends Phaser.Scene {
   private failed = '';
+  private progress = 0;
+  private progressBar?: Phaser.GameObjects.Graphics;
+  private progressLabel?: Phaser.GameObjects.Text;
   private onLoadError = (file: { key?: string; url?: string }): void => {
     this.failed = `${file.key ?? 'asset'} ${file.url ?? ''}`.trim();
+  };
+  private onLoadProgress = (value: number): void => {
+    this.progress = clampBootProgress(value);
+    this.drawProgress();
   };
 
   constructor() {
@@ -28,10 +46,13 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // preload runs on every entry, before create, so a previous loaderror must not stick.
+    // preload runs on every entry, before create, so previous loader UI/listeners must not stick.
     this.failed = '';
+    this.clearProgress();
     this.load.off('loaderror', this.onLoadError);
     this.load.on('loaderror', this.onLoadError);
+    this.showProgress();
+    this.load.on('progress', this.onLoadProgress);
     const base = import.meta.env.BASE_URL;
     this.load.setBaseURL(base);
     this.load.image(TILESET_KEY, TILESET_ASSET);
@@ -42,22 +63,11 @@ export class BootScene extends Phaser.Scene {
         frameHeight: sheet.frameHeight,
       });
     }
-    const images: ReadonlyArray<readonly [string, string]> = [
-      ['wet_shadow', 'art/sprites/wet_shadow.png'],
-      ['mold_rat', 'art/sprites/mold_rat.png'],
-      ['rag_doll', 'art/sprites/rag_doll.png'],
-      ['boss_butler', 'art/sprites/boss_butler.png'],
-      ['note_01', 'art/notes/note_01.png'],
-      ['note_02', 'art/notes/note_02.png'],
-      ['note_03', 'art/notes/note_03.png'],
-      ['fresco_01', 'art/frescoes/fresco_01.png'],
-      ['fresco_02', 'art/frescoes/fresco_02.png'],
-      ['fresco_02_revealed', 'art/frescoes/fresco_02_revealed.png'],
-    ];
-    for (const [key, url] of images) this.load.image(key, url);
+    for (const [key, url] of BOOT_IMAGES) this.load.image(key, url);
   }
 
   async create(): Promise<void> {
+    this.clearProgress();
     if (typeof window !== 'undefined') window.__FRESKA__ = { session: null, ready: false };
     // Textures keep Phaser's default LINEAR filter (pixelArt is off in RENDER_CONFIG, #46).
     if (this.failed) {
@@ -103,6 +113,54 @@ export class BootScene extends Phaser.Scene {
       const message = error instanceof Error ? error.message : 'boot';
       this.showError(message);
     }
+  }
+
+  /** Removes the loader progress UI and progress listener (#63). */
+  private clearProgress(): void {
+    this.load.off('progress', this.onLoadProgress);
+    this.progressBar?.destroy();
+    this.progressBar = undefined;
+    this.progressLabel?.destroy();
+    this.progressLabel = undefined;
+    this.progress = 0;
+  }
+
+  /** Creates the ×4 loading progress bar and label shown while preload runs (#63). */
+  private showProgress(): void {
+    this.progress = 0;
+    this.progressBar = this.add.graphics();
+    this.progressLabel = this.add
+      .text(BOOT_PROGRESS_LABEL_X, BOOT_PROGRESS_LABEL_Y, bootProgressText(0), {
+        fontFamily: FONT,
+        fontSize: `${BOOT_PROGRESS_FONT_SIZE}px`,
+        color: INK,
+      })
+      .setOrigin(0.5, 0);
+    this.drawProgress();
+  }
+
+  private drawProgress(): void {
+    const bar = this.progressBar;
+    if (!bar) return;
+    const value = clampBootProgress(this.progress);
+    bar.clear();
+    bar.fillStyle(STRIP_FILL, 1);
+    bar.fillRect(BOOT_PROGRESS_X, BOOT_PROGRESS_Y, BOOT_PROGRESS_W, BOOT_PROGRESS_H);
+    bar.lineStyle(BOOT_PROGRESS_BORDER, GOLD_FILL, 1);
+    bar.strokeRect(BOOT_PROGRESS_X, BOOT_PROGRESS_Y, BOOT_PROGRESS_W, BOOT_PROGRESS_H);
+    const innerW = BOOT_PROGRESS_W - BOOT_PROGRESS_BORDER * 2;
+    const innerH = BOOT_PROGRESS_H - BOOT_PROGRESS_BORDER * 2;
+    const filled = Math.round(innerW * value);
+    if (filled > 0) {
+      bar.fillStyle(GOLD_FILL, 1);
+      bar.fillRect(
+        BOOT_PROGRESS_X + BOOT_PROGRESS_BORDER,
+        BOOT_PROGRESS_Y + BOOT_PROGRESS_BORDER,
+        filled,
+        innerH,
+      );
+    }
+    this.progressLabel?.setText(bootProgressText(value));
   }
 
   private showError(message: string): void {

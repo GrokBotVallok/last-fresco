@@ -258,7 +258,7 @@ export function buildMapObject(source) {
         tileheight: TILE_SIZE,
         tilecount: TILESET_TILE_COUNT,
         columns: TILESET_COLUMNS,
-        image: '../tilesets/mansion.png',
+        image: '../tilesets/mansion.webp',
         imagewidth: TILESET_IMAGE_WIDTH,
         imageheight: TILESET_IMAGE_HEIGHT,
         margin: 0,

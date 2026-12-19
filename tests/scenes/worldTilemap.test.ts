@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { MAP_H, MAP_W, TILE, WORLD_SCALE, WORLD_TILE } from '../../src/core/constants';
 import { loadContent } from '../../src/core/ContentLoader';
@@ -104,10 +105,12 @@ describe('loadWorldTilemap (issue #43)', () => {
   });
 
   it('slices the committed 2048x1024 tileset into 32 tiles of 256 covering every 30x14 map', async () => {
-    const png = readFileSync(path.resolve('public/tilesets', 'mansion.png'));
-    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    const imageWidth = png.readUInt32BE(16);
-    const imageHeight = png.readUInt32BE(20);
+    const tileset = readFileSync(path.resolve('public/tilesets', 'mansion.webp'));
+    expect(tileset.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(tileset.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    const meta = await sharp(tileset).metadata();
+    const imageWidth = meta.width ?? 0;
+    const imageHeight = meta.height ?? 0;
     expect(imageWidth).toBe(TILESET_IMAGE_WIDTH);
     expect(imageHeight).toBe(TILESET_IMAGE_HEIGHT);
     expect([imageWidth, imageHeight]).toEqual([2048, 1024]);

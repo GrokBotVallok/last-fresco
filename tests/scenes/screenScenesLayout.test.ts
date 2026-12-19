@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAP_H, MAP_W, SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_SCALE, WORLD_TILE } from '../../src/core/constants';
 import { Session, type GameLike } from '../../src/core/Session';
@@ -335,11 +336,13 @@ describe('screen scenes ×4 layout configs (#51)', () => {
     expect(PROTOTYPE_END_LAYOUT.panel.x).toBe(px(14));
   });
 
-  it('matches real tmj tileset metadata and the 2048×1024 tileset PNG with tilemapConfig', () => {
-    const png = readFileSync(path.resolve('public/tilesets/mansion.png'));
-    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    const imageWidth = png.readUInt32BE(16);
-    const imageHeight = png.readUInt32BE(20);
+  it('matches real tmj tileset metadata and the 2048×1024 tileset WebP with tilemapConfig', async () => {
+    const webp = readFileSync(path.resolve('public/tilesets/mansion.webp'));
+    expect(webp.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(webp.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    const meta = await sharp(webp).metadata();
+    const imageWidth = meta.width ?? 0;
+    const imageHeight = meta.height ?? 0;
     expect(imageWidth).toBe(TILESET_IMAGE_WIDTH);
     expect(imageHeight).toBe(TILESET_IMAGE_HEIGHT);
     expect([imageWidth, imageHeight]).toEqual([2048, 1024]);

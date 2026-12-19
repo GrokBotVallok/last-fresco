@@ -500,7 +500,7 @@ describe('scene re-entry', () => {
     try {
       scene.preload();
       expect(host.loadErrors).toHaveLength(1);
-      host.loadErrors[0]?.({ key: 'mansion', url: 'tilesets/mansion.png' });
+      host.loadErrors[0]?.({ key: 'mansion', url: 'tilesets/mansion.webp' });
       await scene.create();
       expect(liveLines(host.texts).join('\n')).toContain('mansion');
       scene.preload();

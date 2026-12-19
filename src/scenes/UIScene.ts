@@ -4,8 +4,18 @@ import { activeGroup, heroById } from '../core/state';
 import { inputOf, sessionMaybe, sessionOf } from '../ui/registry';
 import { isLowHp, lowHpWarningVisible } from '../ui/hud';
 import { revealText, textSpeedCps } from '../ui/settings';
-import { HUD_H } from '../core/constants';
-import { DANGER, GOLD, HUD_Y, INK, MUTED, SCREEN_W } from '../ui/theme';
+import { HUD_LAYOUT, UI_TIMINGS } from '../ui/hudLayout';
+import {
+  DANGER,
+  GOLD,
+  GOLD_FILL,
+  HINT_FILL,
+  HP_FILL,
+  HP_LOW_FILL,
+  INK,
+  MUTED,
+  STRIP_FILL,
+} from '../ui/theme';
 import { DrawList, bar, panel } from '../ui/widgets';
 import { findInteract } from '../systems/MovementSystem';
 import { showEnding } from './flow';
@@ -85,7 +95,7 @@ export class UIScene extends Phaser.Scene {
         }
       }
     }
-    if (session.mode === 'longAction' && Date.now() - this.lastLongDraw >= 100) {
+    if (session.mode === 'longAction' && Date.now() - this.lastLongDraw >= UI_TIMINGS.longActionRedrawMs) {
       this.lastLongDraw = Date.now();
       this.redraw();
     }
@@ -100,7 +110,7 @@ export class UIScene extends Phaser.Scene {
             this.dialogDoneLine = session.line;
             this.redraw();
           }
-        } else if (now - this.lastDialogDraw >= 50) {
+        } else if (now - this.lastDialogDraw >= UI_TIMINGS.dialogRedrawMs) {
           this.lastDialogDraw = now;
           this.redraw();
         }
@@ -117,11 +127,12 @@ export class UIScene extends Phaser.Scene {
     if (session.mode === 'longAction' && session.longAction) this.drawLongAction(session);
     if (session.line) this.drawDialog(session);
     if (session.toastText && Date.now() <= session.toastUntil && session.mode === 'explore') {
-      const toast = this.draw.text(SCREEN_W / 2, 34, session.toastText, {
-        size: 9,
+      const toastLayout = HUD_LAYOUT.toast;
+      const toast = this.draw.text(toastLayout.x, toastLayout.y, session.toastText, {
+        size: toastLayout.size,
         color: GOLD,
         align: 'center',
-        width: SCREEN_W - 160,
+        width: toastLayout.width,
       });
       toast.setOrigin(0.5, 0);
     }
@@ -137,63 +148,97 @@ export class UIScene extends Phaser.Scene {
     const group = activeGroup(session.state);
     if (!group) return;
     const room = session.content.rooms.find((entry) => entry.id === group.roomId);
+    const topLayout = HUD_LAYOUT.topBar;
     const top = this.draw.gfx();
-    top.fillStyle(0x0e1116, 0.8);
-    top.fillRect(0, 0, SCREEN_W, 30);
+    top.fillStyle(STRIP_FILL, topLayout.alpha);
+    top.fillRect(topLayout.x, topLayout.y, topLayout.width, topLayout.height);
     const g = this.draw.gfx();
     const activeLabel = session.text('party.active', { id: session.groupLabel(group.id) });
-    const title = this.draw.text(6, 3, activeLabel, { size: 9, color: GOLD });
+    const title = this.draw.text(topLayout.title.x, topLayout.title.y, activeLabel, {
+      size: topLayout.title.size,
+      color: GOLD,
+    });
     title.setDepth(10);
     const zone = room?.zone && room.id !== 'z4_corridor' ? `${room.zone} · ` : '';
-    const roomLabel = this.draw.text(SCREEN_W - 6, 3, `${zone}${session.roomName(group.roomId)}`, {
-      size: 9,
-      color: INK,
-    });
+    const roomLabel = this.draw.text(
+      topLayout.width - topLayout.room.right,
+      topLayout.room.y,
+      `${zone}${session.roomName(group.roomId)}`,
+      { size: topLayout.room.size, color: INK },
+    );
     roomLabel.setOrigin(1, 0);
     roomLabel.setDepth(10);
 
+    const memberLayout = topLayout.member;
     const members = group.members.filter((id) => heroById(session.state, id).alive).slice(0, 3);
     members.forEach((id, index) => {
       const hero = heroById(session.state, id);
       const def = session.content.heroes.find((entry) => entry.id === id);
-      const x = 6 + index * 98;
-      const y = 14;
+      const x = memberLayout.startX + index * memberLayout.stepX;
+      const y = memberLayout.portraitY;
       const portrait = this.draw.image(x, y, 'portraits', def?.spriteRow ?? 0);
       portrait.setOrigin(0, 0);
-      portrait.setDisplaySize(18, 24);
+      portrait.setDisplaySize(memberLayout.portraitW, memberLayout.portraitH);
       portrait.setDepth(10);
       const name = session.heroName(id).split(' ')[0] ?? id;
-      const label = this.draw.text(x + 21, y - 1, name, { size: 8, color: INK });
+      const label = this.draw.text(x + memberLayout.nameOffsetX, y + memberLayout.nameOffsetY, name, {
+        size: memberLayout.nameSize,
+        color: INK,
+      });
       label.setDepth(10);
       const ratio = hero.maxHp === 0 ? 0 : hero.hp / hero.maxHp;
       const low = isLowHp(hero.hp, hero.maxHp);
-      const color = low ? 0xd9433a : 0x9aa394;
-      bar(g, x + 21, y + 10, 24, 3, ratio, color);
-      const hp = this.draw.text(x + 48, y + 8, `${hero.hp}`, { size: 8, color: INK });
+      const color = low ? HP_LOW_FILL : HP_FILL;
+      bar(
+        g,
+        x + memberLayout.hpBarOffsetX,
+        y + memberLayout.hpBarOffsetY,
+        memberLayout.hpBarW,
+        memberLayout.hpBarH,
+        ratio,
+        color,
+      );
+      const hp = this.draw.text(x + memberLayout.hpOffsetX, y + memberLayout.hpOffsetY, `${hero.hp}`, {
+        size: memberLayout.hpSize,
+        color: INK,
+      });
       hp.setDepth(10);
       if (low && this.lowHpVisible) {
         // 03 §3.2: low HP is not colour-only — a blinking warning icon sits beside the number.
-        const warning = this.draw.text(x + 78, y + 7, '!', { size: 9, color: DANGER });
+        const warning = this.draw.text(
+          x + memberLayout.warningOffsetX,
+          y + memberLayout.warningOffsetY,
+          '!',
+          { size: memberLayout.warningSize, color: DANGER },
+        );
         warning.setOrigin(0.5, 0);
         warning.setDepth(10);
       }
     });
 
+    const chipLayout = topLayout.switchChip;
     const groups = this.livingGroups(session);
     if (groups.length > 1 && session.state.flags.intro_vestibule_seen === true) {
       const other = groups.find((id) => id !== session.state.activeGroupId);
       if (other) {
-        const chip = this.draw.text(SCREEN_W / 2 + 60, 17, `Tab · ${session.groupLabel(other)}`, {
-          size: 8,
+        const chip = this.draw.text(chipLayout.x, chipLayout.y, `Tab · ${session.groupLabel(other)}`, {
+          size: chipLayout.size,
           color: GOLD,
         });
         chip.setOrigin(1, 0);
         chip.setDepth(10);
-        this.draw.zone(chip.x - chip.width - 4, chip.y - 2, chip.width + 8, 14, () => session.handleKey('Tab'));
+        this.draw.zone(
+          chip.x - chip.width - chipLayout.zonePadX,
+          chip.y - chipLayout.zonePadY,
+          chip.width + chipLayout.zonePadX * 2,
+          chipLayout.zoneHeight,
+          () => session.handleKey('Tab'),
+        );
       }
     }
 
-    panel(g, 0, HUD_Y, SCREEN_W, HUD_H, 0x0e1116, 0.95);
+    const bottomLayout = HUD_LAYOUT.bottomBar;
+    panel(g, bottomLayout.x, bottomLayout.y, bottomLayout.width, bottomLayout.height, STRIP_FILL, bottomLayout.alpha);
     if (session.mode === 'longAction' && session.longAction) return;
 
     let hintText = '';
@@ -214,57 +259,125 @@ export class UIScene extends Phaser.Scene {
       }
     }
     if (hintText) {
-      const line = this.draw.text(8, HUD_Y + 7, hintText, { size: 9, color: INK, width: 300 });
+      const hintLayout = bottomLayout.hint;
+      const line = this.draw.text(hintLayout.x, hintLayout.y, hintText, {
+        size: hintLayout.size,
+        color: INK,
+        width: hintLayout.width,
+      });
       line.setDepth(10);
     }
     if (explore) {
-      this.draw.zone(4, HUD_Y + 2, 306, 26, () => session.handleKey('Enter'));
+      const zoneLayout = bottomLayout.hintZone;
+      this.draw.zone(zoneLayout.x, zoneLayout.y, zoneLayout.width, zoneLayout.height, () =>
+        session.handleKey('Enter'),
+      );
     }
     if (explore) {
       const hint = session.peekHint();
       if (hint) {
-        const line = this.draw.text(8, HUD_Y + 23, hint.text, { size: 8, color: GOLD, width: 318 });
+        const tutorialLayout = bottomLayout.tutorial;
+        const line = this.draw.text(tutorialLayout.x, tutorialLayout.y, hint.text, {
+          size: tutorialLayout.size,
+          color: GOLD,
+          width: tutorialLayout.width,
+        });
         line.setDepth(10);
         session.ackHint(hint.id);
       }
     }
-    const invChip = this.draw.text(SCREEN_W - 150, HUD_Y + 22, `I ${session.text('ui.inventory')}`, {
-      size: 8,
+    const invLayout = bottomLayout.inventoryChip;
+    const invChip = this.draw.text(invLayout.x, invLayout.y, `I ${session.text('ui.inventory')}`, {
+      size: invLayout.size,
       color: MUTED,
-      width: 70,
+      width: invLayout.width,
     });
     invChip.setDepth(10);
-    if (explore) this.draw.zone(SCREEN_W - 154, HUD_Y + 18, 72, 22, () => session.handleKey('KeyI'));
-    const journalChip = this.draw.text(SCREEN_W - 74, HUD_Y + 22, `J ${session.text('ui.journal')}`, {
-      size: 8,
+    if (explore) {
+      const zoneLayout = invLayout.zone;
+      this.draw.zone(zoneLayout.x, zoneLayout.y, zoneLayout.width, zoneLayout.height, () =>
+        session.handleKey('KeyI'),
+      );
+    }
+    const journalLayout = bottomLayout.journalChip;
+    const journalChip = this.draw.text(journalLayout.x, journalLayout.y, `J ${session.text('ui.journal')}`, {
+      size: journalLayout.size,
       color: MUTED,
-      width: 68,
+      width: journalLayout.width,
     });
     journalChip.setDepth(10);
-    if (explore) this.draw.zone(SCREEN_W - 78, HUD_Y + 18, 74, 22, () => session.handleKey('KeyJ'));
+    if (explore) {
+      const zoneLayout = journalLayout.zone;
+      this.draw.zone(zoneLayout.x, zoneLayout.y, zoneLayout.width, zoneLayout.height, () =>
+        session.handleKey('KeyJ'),
+      );
+    }
   }
 
   private drawLongAction(session: Session): void {
     const runtime = session.longAction;
     if (!runtime) return;
     const g = this.draw.gfx();
+    const actionLayout = HUD_LAYOUT.longAction;
     const labelKey = runtime.spec.labelKey ?? `long_action.${runtime.spec.id}`;
-    this.draw.text(8, HUD_Y + 5, session.text(labelKey), { size: 9, color: GOLD, width: 300 });
+    this.draw.text(actionLayout.label.x, actionLayout.label.y, session.text(labelKey), {
+      size: actionLayout.label.size,
+      color: GOLD,
+      width: actionLayout.label.width,
+    });
     const ratio = runtime.durationMs <= 0 ? 1 : Math.max(0, Math.min(1, runtime.remainingMs / runtime.durationMs));
-    bar(g, 8, HUD_Y + 20, 120, 6, ratio, 0xe2b14a);
+    bar(
+      g,
+      actionLayout.bar.x,
+      actionLayout.bar.y,
+      actionLayout.bar.width,
+      actionLayout.bar.height,
+      ratio,
+      GOLD_FILL,
+    );
     const sec = (Math.max(0, runtime.remainingMs) / 1000).toFixed(1).replace('.', ',');
-    const time = this.draw.text(136, HUD_Y + 18, session.text('qte.time_left', { sec }), { size: 8, color: INK });
+    const time = this.draw.text(
+      actionLayout.time.x,
+      actionLayout.time.y,
+      session.text('qte.time_left', { sec }),
+      { size: actionLayout.time.size, color: INK },
+    );
     time.setDepth(10);
-    const cancel = this.draw.text(198, HUD_Y + 18, session.text('long_action.cancel'), { size: 8, color: MUTED });
+    const cancel = this.draw.text(
+      actionLayout.cancel.x,
+      actionLayout.cancel.y,
+      session.text('long_action.cancel'),
+      { size: actionLayout.cancel.size, color: MUTED },
+    );
     cancel.setDepth(10);
     if (runtime.interruptOnEncounter) {
-      const warn = this.draw.text(8, HUD_Y + 31, session.text('long_action.may_interrupt'), { size: 8, color: DANGER });
+      const warn = this.draw.text(
+        actionLayout.warning.x,
+        actionLayout.warning.y,
+        session.text('long_action.may_interrupt'),
+        { size: actionLayout.warning.size, color: DANGER },
+      );
       warn.setDepth(10);
     }
     const hint = session.peekHint();
     if (hint) {
-      panel(g, 8, HUD_Y - 18, 340, 16, 0x1c232b, 0.96);
-      this.draw.text(12, HUD_Y - 14, hint.text, { size: 8, color: GOLD, width: 332 }).setDepth(10);
+      const hintLayout = actionLayout.hint;
+      panel(
+        g,
+        hintLayout.panelX,
+        hintLayout.panelY,
+        hintLayout.panelWidth,
+        hintLayout.panelHeight,
+        HINT_FILL,
+        actionLayout.alpha,
+      );
+      this.draw
+        .text(hintLayout.textX, hintLayout.textY, hint.text, {
+          size: hintLayout.size,
+          color: GOLD,
+          width: hintLayout.textWidth,
+        })
+        .setDepth(10);
       session.ackHint(hint.id);
     }
   }
@@ -272,31 +385,56 @@ export class UIScene extends Phaser.Scene {
   private drawDialog(session: Session): void {
     if (!session.line) return;
     const g = this.draw.gfx();
-    panel(g, 4, HUD_Y, SCREEN_W - 8, HUD_H, 0x0e1116, 0.97);
+    const dialogLayout = HUD_LAYOUT.dialog;
+    panel(
+      g,
+      dialogLayout.x,
+      dialogLayout.y,
+      dialogLayout.width,
+      dialogLayout.height,
+      STRIP_FILL,
+      dialogLayout.alpha,
+    );
     const line = session.line;
-    let textX = 12;
+    let textX = dialogLayout.textX;
     if (line.portraitId) {
       const def = session.content.heroes.find((entry) => entry.id === line.portraitId);
       if (def && this.textures.exists('portraits')) {
-        const portrait = this.draw.image(12, HUD_Y + 3, 'portraits', def.spriteRow);
+        const portraitLayout = dialogLayout.portrait;
+        const portrait = this.draw.image(portraitLayout.x, portraitLayout.y, 'portraits', def.spriteRow);
         portrait.setOrigin(0, 0);
-        portrait.setDisplaySize(32, 40);
+        portrait.setDisplaySize(portraitLayout.width, portraitLayout.height);
       }
-      textX = 50;
+      textX = dialogLayout.textWithPortraitX;
     }
     const cps = textSpeedCps(session.settings);
     const shown = revealText(line.text, Date.now() - session.lineStartedAt, cps);
+    const bodyWidth = dialogLayout.right - textX - dialogLayout.rightPadding;
     if (line.speaker) {
-      this.draw.text(textX, HUD_Y + 3, line.speaker, { size: 9, color: GOLD });
-      this.draw.text(textX, HUD_Y + 14, shown, { size: 9, color: INK, width: SCREEN_W - textX - 16 });
+      this.draw.text(textX, dialogLayout.speakerY, line.speaker, {
+        size: dialogLayout.speakerSize,
+        color: GOLD,
+      });
+      this.draw.text(textX, dialogLayout.bodyY, shown, {
+        size: dialogLayout.bodySize,
+        color: INK,
+        width: bodyWidth,
+      });
     } else {
-      this.draw.text(textX, HUD_Y + 6, shown, { size: 9, color: INK, width: SCREEN_W - textX - 16 });
+      this.draw.text(textX, dialogLayout.bodyNoSpeakerY, shown, {
+        size: dialogLayout.bodySize,
+        color: INK,
+        width: bodyWidth,
+      });
     }
-    const next = this.draw.text(SCREEN_W - 10, HUD_Y + HUD_H - 12, session.text('ui.next'), {
-      size: 8,
-      color: MUTED,
-    });
+    const next = this.draw.text(
+      dialogLayout.right - dialogLayout.next.right,
+      dialogLayout.next.y,
+      session.text('ui.next'),
+      { size: dialogLayout.next.size, color: MUTED },
+    );
     next.setOrigin(1, 0);
-    this.draw.zone(4, HUD_Y, SCREEN_W - 8, HUD_H, () => session.advance());
+    const zoneLayout = dialogLayout.zone;
+    this.draw.zone(zoneLayout.x, zoneLayout.y, zoneLayout.width, zoneLayout.height, () => session.advance());
   }
 }

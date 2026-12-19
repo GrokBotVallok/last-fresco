@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HUD_Y } from '../../src/core/constants';
 import { Session, type GameLike } from '../../src/core/Session';
 import { UIScene } from '../../src/scenes/UIScene';
 import type { AudioBus } from '../../src/ui/audio';
+import { HUD_LAYOUT } from '../../src/ui/hudLayout';
 import { InputAdapter } from '../../src/ui/InputAdapter';
 import { content } from '../helpers';
 
@@ -170,7 +170,14 @@ describe('UIScene dialogue text speed', () => {
       session.lineStartedAt = 1_000;
       scene.create();
       const dialogText = () =>
-        texts.filter((entry) => !entry.destroyed && entry.x === 12 && entry.y === HUD_Y + 6).at(-1)?.text;
+        texts
+          .filter(
+            (entry) =>
+              !entry.destroyed &&
+              entry.x === HUD_LAYOUT.dialog.textX &&
+              entry.y === HUD_LAYOUT.dialog.bodyNoSpeakerY,
+          )
+          .at(-1)?.text;
       expect(dialogText()).toBe('');
 
       // Partial reveal tick renders "Прив".

@@ -1,4 +1,15 @@
-import { SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_SCALE, WORLD_TILE } from './core/constants';
+import {
+  CAMERA_MARGIN_BOTTOM,
+  CAMERA_MARGIN_SIDE,
+  CAMERA_MARGIN_TOP,
+  MAP_H,
+  MAP_W,
+  SCREEN_H,
+  SCREEN_SCALE,
+  SCREEN_W,
+  WORLD_SCALE,
+  WORLD_TILE,
+} from './core/constants';
 import { GOLD_FILL } from './ui/theme';
 
 /**
@@ -68,6 +79,34 @@ export const FX_OVERLAY = {
 /** Room change camera fade (kept from the 480×270 prototype; #0e1116 backdrop). */
 export const ROOM_FADE_MS = 250;
 export const ROOM_FADE_COLOR = { r: 14, g: 17, b: 22 } as const;
+
+/**
+ * ExploreScene camera (#45, PLAN.md §1.3, план-х16.md «Камера»).
+ * Smooth follow ~0.15 with a ~64 px dead zone, no zoom; margins 412/476/832
+ * come from core/constants and keep the hero centred clear of the HUD strips.
+ */
+export const CAMERA_LERP = 0.15;
+export const CAMERA_DEADZONE = 64;
+
+/**
+ * Camera bounds: the loaded room map (runtime width/height in tiles) plus the
+ * 412/476/832 margins. Falls back to the 30×14 map constants without runtime.
+ */
+export function cameraBounds(room?: { width: number; height: number }): Rect {
+  const mapW = (room?.width ?? MAP_W) * WORLD_TILE;
+  const mapH = (room?.height ?? MAP_H) * WORLD_TILE;
+  return {
+    x: -CAMERA_MARGIN_SIDE,
+    y: -CAMERA_MARGIN_TOP,
+    width: mapW + CAMERA_MARGIN_SIDE * 2,
+    height: mapH + CAMERA_MARGIN_TOP + CAMERA_MARGIN_BOTTOM,
+  };
+}
+
+/** World point of the active group (tile centre x, feet on the lower tile edge). */
+export function groupFocusPoint(tileX: number, tileY: number): Point {
+  return heroPosition(tileX, tileY, 0, true);
+}
 
 export interface Point {
   x: number;

@@ -3,6 +3,8 @@ import { DIR_FRAME } from '../core/dir';
 import type { RoomRuntime } from '../core/roomRuntime';
 import { activeGroup, heroById } from '../core/state';
 import {
+  CAMERA_DEADZONE,
+  CAMERA_LERP,
   EXPLORE_DEPTH,
   FLOOR_ITEM_SIZE,
   FX_OVERLAY,
@@ -12,7 +14,9 @@ import {
   MARKER_COLOR,
   ROOM_FADE_COLOR,
   ROOM_FADE_MS,
+  cameraBounds,
   floorItemPosition,
+  groupFocusPoint,
   heroNamePosition,
   heroPosition,
   markerRect,
@@ -28,6 +32,8 @@ export class ExploreScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private map: Phaser.Tilemaps.Tilemap | null = null;
   private roomId = '';
+  /** Stable point the camera follows; only x/y change, so actor redraws never drop the follow. */
+  private focus = { x: 0, y: 0 };
   private onResume = (): void => {
     this.redrawActors();
   };
@@ -43,6 +49,7 @@ export class ExploreScene extends Phaser.Scene {
     this.map = null;
     this.events.off('resume', this.onResume);
     this.cameras.main.setBackgroundColor(BACKDROP);
+    this.setupCamera();
     if (!this.scene.isActive('UI')) this.scene.launch('UI');
     this.scene.bringToTop('UI');
     const session = sessionOf(this);
@@ -58,6 +65,7 @@ export class ExploreScene extends Phaser.Scene {
       this.map = null;
       this.roomId = '';
       this.draw.clear();
+      if (typeof this.cameras.main.stopFollow === 'function') this.cameras.main.stopFollow();
     };
     this.events.once('shutdown', shutdown);
     this.events.once('destroy', shutdown);
@@ -76,7 +84,9 @@ export class ExploreScene extends Phaser.Scene {
 
   private showRoom(roomId: string): void {
     const session = sessionOf(this);
+    let roomChanged = false;
     if (this.roomId !== roomId) {
+      roomChanged = true;
       this.map?.destroy();
       this.map = null;
       this.roomId = roomId;
@@ -89,7 +99,34 @@ export class ExploreScene extends Phaser.Scene {
         ROOM_FADE_COLOR.b,
       );
     }
-    this.redrawActors();
+    this.redrawActors(roomChanged);
+  }
+
+  private setupCamera(): void {
+    const camera = this.cameras.main;
+    const bounds = cameraBounds();
+    // Feature checks keep lightweight test scene hosts (minimal camera stubs) usable.
+    if (typeof camera.setBounds === 'function') {
+      camera.setBounds(bounds.x, bounds.y, bounds.width, bounds.height);
+    }
+    if (typeof camera.setRoundPixels === 'function') camera.setRoundPixels(true);
+    if (typeof camera.setDeadzone === 'function') camera.setDeadzone(CAMERA_DEADZONE, CAMERA_DEADZONE);
+    if (typeof camera.setLerp === 'function') camera.setLerp(CAMERA_LERP, CAMERA_LERP);
+    if (typeof camera.startFollow === 'function') {
+      camera.startFollow(this.focus, true, CAMERA_LERP, CAMERA_LERP);
+    }
+  }
+
+  private updateCameraFocus(snap: boolean): void {
+    const session = sessionOf(this);
+    const group = activeGroup(session.state);
+    if (!group) return;
+    const point = groupFocusPoint(group.x, group.y);
+    this.focus.x = point.x;
+    this.focus.y = point.y;
+    if (!snap) return;
+    const camera = this.cameras.main;
+    if (typeof camera.centerOn === 'function') camera.centerOn(point.x, point.y);
   }
 
   private playFx(spec: { kind: 'flash' | 'fade'; durationMs?: number }): void {
@@ -107,8 +144,9 @@ export class ExploreScene extends Phaser.Scene {
     this.time.delayedCall(plan.durationMs, () => overlay.destroy());
   }
 
-  private redrawActors(): void {
+  private redrawActors(snapCamera = false): void {
     this.draw.clear();
+    this.updateCameraFocus(snapCamera);
     const session = sessionOf(this);
     const runtime = session.content.runtime.find((room) => room.id === this.roomId);
     if (!runtime) return;

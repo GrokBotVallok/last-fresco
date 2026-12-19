@@ -237,6 +237,28 @@ function attach(scene: UIScene, session: Session, input: InputAdapter): Recorded
   return { texts, images, zones, rects };
 }
 
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function liveZones(recorded: Recorded): ZoneNode[] {
+  return recorded.zones.filter((zone) => !zone.destroyed && zone.interactive);
+}
+
+function containsPoint(rect: Rect, x: number, y: number): boolean {
+  return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
+}
+
+/** Phaser hit-test result in front-to-back order (later-created zones render on top). */
+function zonesAt(recorded: Recorded, x: number, y: number): ZoneNode[] {
+  return liveZones(recorded)
+    .filter((zone) => containsPoint({ x: zone.x, y: zone.y, width: zone.w, height: zone.h }, x, y))
+    .reverse();
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -522,6 +544,83 @@ describe('UIScene ×4 layout contract (#48)', () => {
       );
       expect(narration?.size).toBe(36);
       expect(narration?.width).toBe(SCREEN_W - HUD_LAYOUT.dialog.textX - 64);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('routes the dialog «Далее» click only to the dialog while the journal stays reachable in explore (#67)', async () => {
+    const db = await content();
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, fakeAudio(), input);
+    const scene = new UIScene();
+    const host = attach(scene, session, input);
+    const view = scene as unknown as { redraw: () => void };
+    try {
+      session.mode = 'explore';
+      session.state = {
+        ...session.state,
+        flags: { ...session.state.flags, intro_vestibule_seen: true },
+      };
+      scene.create();
+
+      // The «Далее» label is geometrically inside the explore journal chip zone;
+      // only the dialog overlay being active keeps that click away from the journal.
+      const nextPoint = {
+        x: HUD_LAYOUT.dialog.right - HUD_LAYOUT.dialog.next.right,
+        y: HUD_LAYOUT.dialog.next.y + HUD_LAYOUT.dialog.next.size / 2,
+      };
+      const journalZoneLayout = HUD_LAYOUT.bottomBar.journalChip.zone;
+      expect(
+        containsPoint(
+          { ...journalZoneLayout },
+          nextPoint.x,
+          nextPoint.y,
+        ),
+      ).toBe(true);
+      const journalPoint = {
+        x: journalZoneLayout.x + journalZoneLayout.width / 2,
+        y: journalZoneLayout.y + journalZoneLayout.height / 2,
+      };
+
+      // Explore: clicking the journal label still opens the journal.
+      const openScreen = vi.spyOn(session, 'openScreen').mockResolvedValue(undefined);
+      const journalHit = zonesAt(host, journalPoint.x, journalPoint.y)[0];
+      expect(journalHit).toBeDefined();
+      journalHit?.handlers.get('pointerdown')?.();
+      expect(openScreen).toHaveBeenCalledWith('journal');
+      openScreen.mockClear();
+
+      // A dialog line owns the screen even if the session mode has not flipped yet:
+      // every HUD zone disappears, so «Далее» advances the dialog and never opens the journal.
+      session.line = { speaker: '', text: 'Реплика' };
+      session.lineStartedAt = Date.now();
+      view.redraw();
+      expect(liveZones(host)).toHaveLength(1);
+      const dialogHit = zonesAt(host, nextPoint.x, nextPoint.y)[0];
+      expect(dialogHit).toMatchObject({
+        x: HUD_LAYOUT.dialog.zone.x,
+        y: HUD_LAYOUT.dialog.zone.y,
+        w: HUD_LAYOUT.dialog.zone.width,
+        h: HUD_LAYOUT.dialog.zone.height,
+      });
+      const advance = vi.spyOn(session, 'advance').mockImplementation(() => undefined);
+      dialogHit?.handlers.get('pointerdown')?.();
+      expect(advance).toHaveBeenCalledTimes(1);
+      expect(openScreen).not.toHaveBeenCalled();
+
+      // In normal dialog mode the top-bar Tab hint is inert too: only the dialog zone exists.
+      session.mode = 'dialog';
+      session.line = { speaker: 'Глеб', text: 'Привет' };
+      session.lineStartedAt = Date.now();
+      view.redraw();
+      expect(liveZones(host)).toHaveLength(1);
+      expect(zonesAt(host, nextPoint.x, nextPoint.y)[0]?.handlers.has('pointerdown')).toBe(true);
     } finally {
       session.destroy();
     }

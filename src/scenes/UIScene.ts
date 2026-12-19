@@ -147,6 +147,11 @@ export class UIScene extends Phaser.Scene {
   private drawHud(session: Session): void {
     const group = activeGroup(session.state);
     if (!group) return;
+    // The dialog overlay owns the bottom strip whenever a line is shown (#67):
+    // HUD hints and I/J chips must stay inert and invisible under it, even if
+    // the session mode and the dialog line update in different orders.
+    const dialogOpen = session.line !== null;
+    const exploreHud = session.mode === 'explore' && !dialogOpen;
     const room = session.content.rooms.find((entry) => entry.id === group.roomId);
     const topLayout = HUD_LAYOUT.topBar;
     const top = this.draw.gfx();
@@ -227,13 +232,15 @@ export class UIScene extends Phaser.Scene {
         });
         chip.setOrigin(1, 0);
         chip.setDepth(10);
-        this.draw.zone(
-          chip.x - chip.width - chipLayout.zonePadX,
-          chip.y - chipLayout.zonePadY,
-          chip.width + chipLayout.zonePadX * 2,
-          chipLayout.zoneHeight,
-          () => session.handleKey('Tab'),
-        );
+        if (exploreHud) {
+          this.draw.zone(
+            chip.x - chip.width - chipLayout.zonePadX,
+            chip.y - chipLayout.zonePadY,
+            chip.width + chipLayout.zonePadX * 2,
+            chipLayout.zoneHeight,
+            () => session.handleKey('Tab'),
+          );
+        }
       }
     }
 
@@ -242,8 +249,7 @@ export class UIScene extends Phaser.Scene {
     if (session.mode === 'longAction' && session.longAction) return;
 
     let hintText = '';
-    const explore = session.mode === 'explore';
-    if (explore) {
+    if (exploreHud) {
       const found = findInteract(session.state, session.content);
       if (found?.floor) {
         const item = (session.state.floorItems[group.roomId] ?? []).find(
@@ -267,13 +273,11 @@ export class UIScene extends Phaser.Scene {
       });
       line.setDepth(10);
     }
-    if (explore) {
+    if (exploreHud) {
       const zoneLayout = bottomLayout.hintZone;
       this.draw.zone(zoneLayout.x, zoneLayout.y, zoneLayout.width, zoneLayout.height, () =>
         session.handleKey('Enter'),
       );
-    }
-    if (explore) {
       const hint = session.peekHint();
       if (hint) {
         const tutorialLayout = bottomLayout.tutorial;
@@ -285,30 +289,26 @@ export class UIScene extends Phaser.Scene {
         line.setDepth(10);
         session.ackHint(hint.id);
       }
-    }
-    const invLayout = bottomLayout.inventoryChip;
-    const invChip = this.draw.text(invLayout.x, invLayout.y, `I ${session.text('ui.inventory')}`, {
-      size: invLayout.size,
-      color: MUTED,
-      width: invLayout.width,
-    });
-    invChip.setDepth(10);
-    if (explore) {
-      const zoneLayout = invLayout.zone;
-      this.draw.zone(zoneLayout.x, zoneLayout.y, zoneLayout.width, zoneLayout.height, () =>
+      const invLayout = bottomLayout.inventoryChip;
+      const invChip = this.draw.text(invLayout.x, invLayout.y, `I ${session.text('ui.inventory')}`, {
+        size: invLayout.size,
+        color: MUTED,
+        width: invLayout.width,
+      });
+      invChip.setDepth(10);
+      const invZone = invLayout.zone;
+      this.draw.zone(invZone.x, invZone.y, invZone.width, invZone.height, () =>
         session.handleKey('KeyI'),
       );
-    }
-    const journalLayout = bottomLayout.journalChip;
-    const journalChip = this.draw.text(journalLayout.x, journalLayout.y, `J ${session.text('ui.journal')}`, {
-      size: journalLayout.size,
-      color: MUTED,
-      width: journalLayout.width,
-    });
-    journalChip.setDepth(10);
-    if (explore) {
-      const zoneLayout = journalLayout.zone;
-      this.draw.zone(zoneLayout.x, zoneLayout.y, zoneLayout.width, zoneLayout.height, () =>
+      const journalLayout = bottomLayout.journalChip;
+      const journalChip = this.draw.text(journalLayout.x, journalLayout.y, `J ${session.text('ui.journal')}`, {
+        size: journalLayout.size,
+        color: MUTED,
+        width: journalLayout.width,
+      });
+      journalChip.setDepth(10);
+      const journalZone = journalLayout.zone;
+      this.draw.zone(journalZone.x, journalZone.y, journalZone.width, journalZone.height, () =>
         session.handleKey('KeyJ'),
       );
     }

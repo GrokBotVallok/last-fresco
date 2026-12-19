@@ -1,0 +1,237 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import sharp from 'sharp';
+import { afterAll, describe, expect, it } from 'vitest';
+import {
+  BOOT_SPRITESHEETS,
+  HERO_FRAME_H,
+  HERO_FRAME_W,
+  ICON_FRAME_H,
+  ICON_FRAME_W,
+  PORTRAIT_FRAME_H,
+  PORTRAIT_FRAME_W,
+} from '../../src/bootConfig';
+import { imageSize, validateSpritesheets } from '../../tools/validate-content';
+
+const repoRoot = path.resolve('.');
+const tempDirs: string[] = [];
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), `last-fresco-${prefix}-`));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function runTool(args: string[] = []) {
+  return spawnSync(process.execPath, [path.join(repoRoot, 'tools/upscale-ui-sprites.mjs'), ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+}
+
+interface LegacySheet {
+  rel: string;
+  width: number;
+  height: number;
+  frameW: number;
+  frameH: number;
+}
+
+const legacySheets: LegacySheet[] = [
+  { rel: 'art/sprites/heroes.webp', width: 64, height: 120, frameW: 16, frameH: 24 },
+  { rel: 'art/portraits.webp', width: 160, height: 40, frameW: 32, frameH: 40 },
+  { rel: 'art/icons.webp', width: 208, height: 16, frameW: 16, frameH: 16 },
+];
+
+async function writeLegacySheet(root: string, sheet: LegacySheet): Promise<void> {
+  const { width, height, frameW, frameH } = sheet;
+  const raw = Buffer.alloc(width * height * 4);
+  const columns = width / frameW;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const frame = Math.floor(x / frameW) + Math.floor(y / frameH) * columns;
+      const insideX = x % frameW;
+      const insideY = y % frameH;
+      const i = (y * width + x) * 4;
+      raw[i] = (frame * 17 + insideX * 3 + 1) & 255;
+      raw[i + 1] = (frame * 29 + insideY * 5 + 2) & 255;
+      raw[i + 2] = (x * 7 + y * 11) & 255;
+      raw[i + 3] = 255;
+    }
+  }
+  const target = path.join(root, sheet.rel);
+  mkdirSync(path.dirname(target), { recursive: true });
+  await sharp(raw, { raw: { width, height, channels: 4 } })
+    .webp({ lossless: true, effort: 4 })
+    .toFile(target);
+}
+
+async function decodeImage(file: string): Promise<{ width: number; height: number; pixels: Buffer }> {
+  const { data, info } = await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, pixels: data };
+}
+
+function pixelAt(image: { width: number; pixels: Buffer }, x: number, y: number): number[] {
+  const i = (y * image.width + x) * 4;
+  return [...image.pixels.subarray(i, i + 4)];
+}
+
+afterAll(() => {
+  for (const dir of tempDirs) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+describe('BootScene spritesheets match the committed WebP files (#70)', () => {
+  it('slices heroes.webp into 4x5 frames of 256x384 (1024x1920)', async () => {
+    const sheet = BOOT_SPRITESHEETS.heroes;
+    const file = path.resolve('public', sheet.url);
+    expect(existsSync(file), file).toBe(true);
+    const buf = readFileSync(file);
+    expect(buf.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    const size = imageSize(file);
+    expect(size).toEqual({ width: HERO_FRAME_W * 4, height: HERO_FRAME_H * 5 });
+    expect(size!.width / sheet.frameWidth).toBe(4);
+    expect(size!.height / sheet.frameHeight).toBe(5);
+    const meta = await sharp(file).metadata();
+    expect(meta.format).toBe('webp');
+  });
+
+  it('slices portraits.webp into whole 192x192 frames in multiples of five', () => {
+    const sheet = BOOT_SPRITESHEETS.portraits;
+    const file = path.resolve('public', sheet.url);
+    expect(existsSync(file), file).toBe(true);
+    const size = imageSize(file);
+    expect(size).not.toBeNull();
+    expect(size!.width % PORTRAIT_FRAME_W).toBe(0);
+    expect(size!.height % PORTRAIT_FRAME_H).toBe(0);
+    const columns = size!.width / sheet.frameWidth;
+    const rows = size!.height / sheet.frameHeight;
+    expect(columns * rows).toBeGreaterThanOrEqual(5);
+    expect((columns * rows) % 5).toBe(0);
+  });
+
+  it('slices icons.webp into a 2D grid of 256x256 frames under the 4096 limit', () => {
+    const sheet = BOOT_SPRITESHEETS.icons;
+    const file = path.resolve('public', sheet.url);
+    expect(existsSync(file), file).toBe(true);
+    const size = imageSize(file);
+    expect(size).not.toBeNull();
+    expect(size!.width % ICON_FRAME_W).toBe(0);
+    expect(size!.height % ICON_FRAME_H).toBe(0);
+    const columns = size!.width / sheet.frameWidth;
+    const rows = size!.height / sheet.frameHeight;
+    expect(columns).toBeGreaterThan(1);
+    expect(rows).toBeGreaterThan(1);
+    expect(columns * rows).toBeGreaterThanOrEqual(13);
+    expect(size!.width).toBeLessThan(4096);
+    expect(size!.height).toBeLessThan(4096);
+  });
+
+  it('passes validate-content spritesheet dimension checks on public/', () => {
+    expect(validateSpritesheets(path.resolve('public'))).toEqual([]);
+  });
+
+  it('exposes the art:ui-sprites npm script and keeps gen:audio art-safe', () => {
+    const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    expect(pkg.scripts['art:ui-sprites']).toBe('node tools/upscale-ui-sprites.mjs');
+    expect(pkg.scripts['gen:audio']).toBe('node tools/gen-assets.mjs');
+    const script = readFileSync(path.resolve('tools/upscale-ui-sprites.mjs'), 'utf8');
+    expect(script).toContain('nearest');
+    expect(script).toContain('lossless: true');
+    expect(script).toContain('.webp');
+  });
+});
+
+describe('upscale-ui-sprites tool (#70)', () => {
+  it('deterministically upscales legacy sheets with nearest-neighbour, repacks the grid and is idempotent', async () => {
+    const src = tempDir('ui-sprites-src');
+    const out = tempDir('ui-sprites-out');
+    for (const sheet of legacySheets) await writeLegacySheet(src, sheet);
+
+    expect(validateSpritesheets(src)).toHaveLength(3);
+
+    const first = runTool(['--src', src, '--out', out]);
+    expect(first.status, first.stderr).toBe(0);
+    expect(first.stdout).toContain('heroes: 1024x1920');
+    expect(first.stdout).toContain('portraits: 960x192');
+    expect(first.stdout).toContain('icons: 1024x1024');
+
+    const heroPath = path.join(out, 'art/sprites/heroes.webp');
+    const portraitPath = path.join(out, 'art/portraits.webp');
+    const iconPath = path.join(out, 'art/icons.webp');
+    expect(imageSize(heroPath)).toEqual({ width: 1024, height: 1920 });
+    expect(imageSize(portraitPath)).toEqual({ width: 960, height: 192 });
+    expect(imageSize(iconPath)).toEqual({ width: 1024, height: 1024 });
+    expect(validateSpritesheets(out)).toEqual([]);
+
+    for (const file of [heroPath, portraitPath, iconPath]) {
+      const bytes = readFileSync(file);
+      expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
+      expect(bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    }
+
+    const heroImage = await decodeImage(heroPath);
+    // Source hero frame 6 (row 1, col 2) pixel (3, 9) -> nearest block at frame 6 of the 4x5 grid.
+    expect(pixelAt(heroImage, 2 * HERO_FRAME_W + 3 * 16 + 15, HERO_FRAME_H + 9 * 16 + 15)).toEqual([
+      (6 * 17 + 3 * 3 + 1) & 255,
+      (6 * 29 + 9 * 5 + 2) & 255,
+      ((2 * 16 + 3) * 7 + (1 * 24 + 9) * 11) & 255,
+      255,
+    ]);
+
+    const iconImage = await decodeImage(iconPath);
+    // Legacy strip icon 5 moves to row 1, col 1 of the 4x4 grid (#59 2D grid).
+    expect(pixelAt(iconImage, ICON_FRAME_W + 4 * 16 + 15, ICON_FRAME_H + 6 * 16 + 15)).toEqual([
+      (5 * 17 + 4 * 3 + 1) & 255,
+      (5 * 29 + 6 * 5 + 2) & 255,
+      ((5 * 16 + 4) * 7 + 6 * 11) & 255,
+      255,
+    ]);
+
+    const portraitImage = await decodeImage(portraitPath);
+    // Legacy portrait 1 (32x40) -> 192x192 frame 1 with a nearest-neighbour non-uniform scale.
+    expect(pixelAt(portraitImage, PORTRAIT_FRAME_W + 7 * 6 + 5, 45)).toEqual([
+      (1 * 17 + 7 * 3 + 1) & 255,
+      (1 * 29 + 9 * 5 + 2) & 255,
+      ((32 + 7) * 7 + 9 * 11) & 255,
+      255,
+    ]);
+
+    const before = [heroPath, portraitPath, iconPath].map((file) => readFileSync(file));
+    const second = runTool(['--src', src, '--out', out]);
+    expect(second.status, second.stderr).toBe(0);
+    expect(second.stdout).toContain('heroes: already 1024x1920');
+    expect(second.stdout).toContain('portraits: already 960x192');
+    expect(second.stdout).toContain('icons: already 1024x1024');
+    const after = [heroPath, portraitPath, iconPath].map((file) => readFileSync(file));
+    for (const [index, bytes] of after.entries()) expect(bytes.equals(before[index]!)).toBe(true);
+  });
+
+  it('reproduces the committed WebP assets byte-for-byte into an output root', () => {
+    const out = tempDir('ui-sprites-committed');
+    const result = runTool(['--out', out]);
+    expect(result.status, result.stderr).toBe(0);
+    for (const rel of ['art/sprites/heroes.webp', 'art/portraits.webp', 'art/icons.webp']) {
+      expect(readFileSync(path.join(out, rel)).equals(readFileSync(path.resolve('public', rel))), rel).toBe(true);
+    }
+  });
+
+  it('rejects source sheets that are neither legacy nor target sized', async () => {
+    const src = tempDir('ui-sprites-bad-src');
+    const out = tempDir('ui-sprites-bad-out');
+    const target = path.join(src, 'art/sprites/heroes.webp');
+    mkdirSync(path.dirname(target), { recursive: true });
+    await sharp({ create: { width: 32, height: 32, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .webp({ lossless: true })
+      .toFile(target);
+    const result = runTool(['--src', src, '--out', out]);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('heroes');
+  });
+});

@@ -6,35 +6,44 @@ import { SCREEN_H, SCREEN_SCALE, SCREEN_W } from '../core/constants';
  * so that Map, Journal, Group, Inventory, Save, Pause, Settings and the shared
  * toast overlay fit the 1920×1080 canvas. The base numbers below are the only
  * literals; scenes read everything through these named fields.
+ *
+ * Field naming contract: absolute positions use `x`/`y` (or `panelX`/`panelY`);
+ * fields named `*Right`/`right` are insets from the right screen edge and must
+ * be subtracted from SCREEN_W by the scene (e.g. `SCREEN_W - L.close.right`).
  */
 const px = (base: number): number => base * SCREEN_SCALE;
 
+/** Toast width from 03 §3.4: min(480 − 160, 300) base → min(1280, 1200) = 1200 px ×4. */
 const TOAST_WIDTH = Math.min(SCREEN_W - px(160), px(300));
 
 /** Shared toast strip drawn by `toastOverlay` on modal screens (03 §3.4). */
 export const TOAST_LAYOUT = {
   x: (SCREEN_W - TOAST_WIDTH) / 2,
-  y: px(30),
+  y: px(30), // old toast top 30 → 120
   width: TOAST_WIDTH,
-  height: px(20),
+  height: px(20), // old toast height 20 → 80
   alpha: 0.95,
   textX: SCREEN_W / 2,
-  textY: px(30) + px(5),
-  textWidth: TOAST_WIDTH - px(8),
-  textSize: px(9),
+  textY: px(30) + px(5), // 5 px inner offset under the strip top
+  textWidth: TOAST_WIDTH - px(8), // 4 px padding each side
+  textSize: px(9), // old toast font 9 → 36
 } as const;
 
-/** Map screen (plan.json 300×200 drawn into a ×4 area, so the plan scale doubles ×4 too). */
+/**
+ * Map screen (plan.json 300×200 drawn into a ×4 area, so the plan scale doubles ×4 too).
+ * Insets and room/marker steps are the old 480×270 map-screen literals ×4.
+ */
 export const MAP_LAYOUT = {
   backdropAlpha: 0.72,
   panel: {
-    x: px(12),
-    y: px(10),
+    x: px(12), // 480-space outer panel inset 12
+    y: px(10), // 480-space outer panel inset 10
     width: SCREEN_W - px(24),
     height: SCREEN_H - px(20),
     alpha: 0.98,
   },
   title: { x: SCREEN_W / 2, y: px(16), size: px(14) },
+  /** Plan area inside the panel: x 24, y 34, h 186 in the 480×270 base (w = 480 − 48). */
   area: { x: px(24), y: px(34), width: SCREEN_W - px(48), height: px(186) },
   links: { width: px(1), alpha: 0.8 },
   room: {
@@ -49,8 +58,8 @@ export const MAP_LAYOUT = {
     unknownSize: px(10),
   },
   marker: {
-    startX: px(8),
-    stepX: px(11),
+    startX: px(8), // first marker offset inside a room rect
+    stepX: px(11), // marker spacing along the room's bottom edge
     bottomInset: px(8),
     radius: px(3),
     labelSize: px(8),
@@ -64,6 +73,7 @@ export const MAP_LAYOUT = {
     unknownSize: px(10),
   },
   legend: { x: px(24), y: SCREEN_H - px(36), size: px(8), width: SCREEN_W - px(48) },
+  /** Right-aligned label inset from the right edge; scene uses SCREEN_W - right. */
   close: { right: px(24), y: SCREEN_H - px(36), size: px(8) },
   closeZone: {
     x: SCREEN_W - px(130),
@@ -73,7 +83,7 @@ export const MAP_LAYOUT = {
   },
 } as const;
 
-/** Journal screen: tabs, list and document preview. */
+/** Journal screen: tabs, list and document preview (base 480×270 values ×4). */
 export const JOURNAL_LAYOUT = {
   /** Index of the cassettes tab, which is still a non-selectable stub. */
   stubTab: 2,
@@ -86,11 +96,12 @@ export const JOURNAL_LAYOUT = {
     alpha: 0.98,
   },
   title: { x: px(20), y: px(14), size: px(14) },
+  /** Right insets from the 480×270 header (20 px); scenes subtract from SCREEN_W. */
   truth: { right: px(20), y: px(14), size: px(8) },
   truthFull: { right: px(20), y: px(24), size: px(8) },
   tabs: {
     startX: px(20),
-    stepX: px(120),
+    stepX: px(120), // tab pitch from the old 120 px tab strip
     textY: px(46),
     size: px(9),
     width: px(112),
@@ -102,7 +113,7 @@ export const JOURNAL_LAYOUT = {
   stub: { x: SCREEN_W / 2, y: px(116), size: px(10), width: px(360) },
   list: {
     startY: px(72),
-    stepY: px(22),
+    stepY: px(22), // one journal entry per 22 px row in the 480×270 layout
     textX: px(24),
     size: px(10),
     width: px(196),
@@ -112,18 +123,20 @@ export const JOURNAL_LAYOUT = {
     zoneHeight: px(20),
   },
   detail: {
-    panelX: px(232),
+    panelX: px(232), // right preview column starts at 232 in the old layout
     panelY: px(68),
-    panelWidth: SCREEN_W - px(252),
+    panelWidth: SCREEN_W - px(252), // 232 left + 252 right inset
     panelHeight: px(164),
     panelAlpha: 0.95,
     imageX: px(240),
     imageY: px(74),
+    /** Note preview: old 64×80 display size ×4. */
     noteImageWidth: px(64),
     noteImageHeight: px(80),
+    /** Fresco preview: old 112×63 display size ×4. */
     frescoImageWidth: px(112),
     frescoImageHeight: px(63),
-    noteTextOffsetX: px(74),
+    noteTextOffsetX: px(74), // note text starts 74 px right of the preview image
     metaSize: px(8),
     titleSize: px(9),
     noteTitleWidth: SCREEN_W - px(252) - px(86),
@@ -132,6 +145,7 @@ export const JOURNAL_LAYOUT = {
     frescoTitleOffsetY: px(72),
     frescoTitleWidth: SCREEN_W - px(260),
     frescoTruthOffsetY: px(96),
+    /** "Open" label is right-aligned 24 px from the screen edge. */
     openRight: px(24),
     openY: px(206),
     openSize: px(10),
@@ -145,6 +159,7 @@ export const JOURNAL_LAYOUT = {
     y: SCREEN_H - px(24),
     hintSize: px(8),
     hintWidth: px(330),
+    /** Right-aligned close label inset (20 px), subtracted from SCREEN_W in the scene. */
     closeRight: px(20),
     closeSize: px(9),
     closeZoneX: SCREEN_W - px(100),
@@ -154,7 +169,7 @@ export const JOURNAL_LAYOUT = {
   },
 } as const;
 
-/** Group management screen: group cards, hero rows, losses and action list. */
+/** Group management screen: group cards, hero rows, losses and action list (base 480×270 ×4). */
 export const GROUP_LAYOUT = {
   backdropAlpha: 0.86,
   panel: {
@@ -166,10 +181,10 @@ export const GROUP_LAYOUT = {
   },
   title: { x: px(20), y: px(14), size: px(14) },
   cards: {
-    singleWidth: px(300),
-    pairWidth: px(220),
-    pairStartX: px(18),
-    gap: px(8),
+    singleWidth: px(300), // one group card: old 300 px (centered) → 1200
+    pairWidth: px(220), // two group cards: old 220 px each → 880
+    pairStartX: px(18), // two-card row starts 18 px from the left inset → 72
+    gap: px(8), // 8 px between paired cards → 32
     y: px(36),
     height: px(126),
     fillAlpha: 0.92,
@@ -183,12 +198,13 @@ export const GROUP_LAYOUT = {
     heroesOffsetY: px(30),
   },
   heroRow: {
-    stepY: px(30),
+    stepY: px(30), // one hero row per 30 px in the old card
     focusPadX: px(4),
     focusPadY: px(2),
     focusHeight: px(27),
     focusAlpha: 0.9,
     portraitOffsetX: px(8),
+    /** Hero row portrait: old 18×24 display size ×4 → 72×96. */
     portraitWidth: px(18),
     portraitHeight: px(24),
     disabledAlpha: 0.5,
@@ -207,8 +223,9 @@ export const GROUP_LAYOUT = {
     titleX: px(20),
     titleSize: px(9),
     startX: px(22),
-    stepX: px(90),
+    stepX: px(90), // one fallen-hero slot per 90 px horizontally
     portraitOffsetY: px(14),
+    /** Fallen hero portrait: old 16×20 display size ×4 → 64×80. */
     portraitWidth: px(16),
     portraitHeight: px(20),
     portraitAlpha: 0.45,
@@ -221,7 +238,7 @@ export const GROUP_LAYOUT = {
   actions: {
     count: 5,
     startY: px(198),
-    stepY: px(13),
+    stepY: px(13), // action rows every 13 px in the old menu → 52
     focusX: px(20),
     focusPadY: px(1),
     focusWidth: px(210),
@@ -234,6 +251,7 @@ export const GROUP_LAYOUT = {
   selection: { x: px(238), y: px(198), size: px(8), width: SCREEN_W - px(258) },
   differentRooms: { x: px(238), y: px(216), size: px(8), width: SCREEN_W - px(258) },
   hint: { x: px(238), y: px(232), size: px(8), width: SCREEN_W - px(258) },
+  /** Right-aligned close hint inset (20 px); scene subtracts from SCREEN_W. */
   closeHint: { right: px(20), y: SCREEN_H - px(20), size: px(8) },
   confirmMerge: {
     panelX: px(90),
@@ -255,7 +273,11 @@ export const GROUP_LAYOUT = {
   },
 } as const;
 
-/** Inventory screen: three-column layout (hero portrait, hero info, item rows). */
+/**
+ * Inventory screen: three-column layout (hero portrait, hero info, item rows).
+ * Item icons are shown at 64×64 (px(16), план-х16.md «Экран, ×4 → Иконки», #59);
+ * item rows step by 64 px so three 64 px icons fit beside the 128×160 portrait.
+ */
 export const INVENTORY_LAYOUT = {
   backdropAlpha: 0.85,
   panel: {
@@ -268,7 +290,7 @@ export const INVENTORY_LAYOUT = {
   title: { x: px(20), y: px(14), size: px(14) },
   tabs: {
     startX: px(20),
-    stepX: px(136),
+    stepX: px(136), // tab pitch from the old 136 px tab width
     textY: px(34),
     size: px(10),
     width: px(130),
@@ -276,12 +298,15 @@ export const INVENTORY_LAYOUT = {
     zoneHeight: px(16),
   },
   divider: { x1: px(20), x2: SCREEN_W - px(20), y: px(48), width: px(1), alpha: 0.8 },
+  /** Left list panel: x 16, y 52, 216×188 in the 480×270 base. */
   leftPanel: { x: px(16), y: px(52), width: px(216), height: px(188), alpha: 0.9 },
+  /** Right detail panel: x 238, width 480 − 254 = 226 in the 480×270 base. */
   rightPanel: { x: px(238), y: px(52), width: SCREEN_W - px(254), height: px(188), alpha: 0.9 },
   heroCard: {
     startY: px(56),
-    stepY: px(60),
+    stepY: px(60), // one hero card per 60 px in the old panel → 240
     portraitX: px(22),
+    /** Hero portrait: old 32×40 display size ×4 → 128×160. */
     portraitWidth: px(32),
     portraitHeight: px(40),
     nameX: px(58),
@@ -289,11 +314,11 @@ export const INVENTORY_LAYOUT = {
     nameWidth: px(72),
     hpOffsetY: px(11),
     hpSize: px(8),
-    rowIconX: px(130),
-    rowIconSize: px(16),
+    rowIconX: px(130), // item column starts right of portrait + name column
+    rowIconSize: px(16), // 64×64 display size (#59)
     rowLabelX: px(148),
     rowLabelOffsetY: px(4),
-    rowStepY: px(16),
+    rowStepY: px(16), // matches the 64 px icon height
     rowLabelSize: px(8),
     rowLabelWidth: px(78),
     rowZonePadX: px(2),
@@ -301,28 +326,28 @@ export const INVENTORY_LAYOUT = {
     rowZoneHeight: px(16),
   },
   bag: {
-    emptyX: px(124),
+    emptyX: px(124), // horizontal centre of the 216-wide left panel
     emptyY: px(130),
     emptySize: px(10),
     emptyWidth: px(190),
     startX: px(24),
     startY: px(64),
     columns: 6,
-    stepX: px(34),
+    stepX: px(34), // bag grid cell pitch: 34 px horizontally, 30 px vertically old
     stepY: px(30),
-    iconSize: px(16),
-    selectPad: px(2),
-    selectSize: px(20),
+    iconSize: px(16), // 64×64 display size (#59)
+    selectPad: px(2), // selection frame sits 2 px (×4) outside the icon
+    selectSize: px(20), // 20×20 old cell frame → 80×80
     selectLine: px(1),
   },
   detail: {
     iconX: px(246),
     iconY: px(60),
-    iconSize: px(16),
-    nameX: px(268),
+    iconSize: px(16), // 64×64 display size (#59)
+    nameX: px(268), // 6 px gap after the 64 px detail icon
     nameY: px(60),
     nameSize: px(10),
-    nameWidth: px(190),
+    nameWidth: px(190), // right panel inner width from 268 to the right inset
     descX: px(246),
     descY: px(98),
     metaSize: px(8),
@@ -347,7 +372,7 @@ export const INVENTORY_LAYOUT = {
     titleY: px(116),
     titleSize: px(9),
     startY: px(134),
-    stepY: px(16),
+    stepY: px(16), // one target row per 16 px → 64
     size: px(8),
     zoneX: px(242),
     zonePadY: px(2),
@@ -357,11 +382,11 @@ export const INVENTORY_LAYOUT = {
   footer: { x: SCREEN_W / 2, y: SCREEN_H - px(22), size: px(8) },
 } as const;
 
-/** Save screen: three slots, close row and status note. */
+/** Save screen: three slots, close row and status note (base 480×270 ×4). */
 export const SAVE_LAYOUT = {
   backdropAlpha: 0.72,
   panel: {
-    x: px(60),
+    x: px(60), // old 60 px side inset → 240
     y: px(24),
     width: SCREEN_W - px(120),
     height: SCREEN_H - px(48),
@@ -371,7 +396,7 @@ export const SAVE_LAYOUT = {
   slots: {
     count: 3,
     startY: px(64),
-    stepY: px(40),
+    stepY: px(40), // one save slot per 40 px vertically → 160
     panelX: px(78),
     panelWidth: SCREEN_W - px(156),
     panelHeight: px(32),
@@ -379,7 +404,9 @@ export const SAVE_LAYOUT = {
     labelX: px(88),
     labelOffsetY: px(5),
     labelSize: px(9),
+    /** Shortened from old 480−200 to leave room for the right-aligned action label. */
     labelWidth: SCREEN_W - px(240),
+    /** Right-aligned "save" action inset from the right edge; scene subtracts it. */
     actionRight: px(90),
     actionOffsetY: px(10),
     actionSize: px(9),
@@ -387,27 +414,29 @@ export const SAVE_LAYOUT = {
     overwriteSize: px(8),
   },
   close: {
-    rowIndex: 3,
+    rowIndex: 3, // close row sits right after the three slots
     labelOffsetY: px(8),
     labelSize: px(10),
     zoneOffsetX: px(80),
     zoneWidth: px(160),
     zoneHeight: px(24),
   },
+  /** Status note sits above the footer hint so two wrapped lines fit the panel. */
   note: { x: SCREEN_W / 2, y: px(210), size: px(8), width: SCREEN_W - px(160) },
   hint: { x: SCREEN_W / 2, y: SCREEN_H - px(34), size: px(8) },
 } as const;
 
-/** Pause screen: root menu, controls reference and to-title confirmation. */
+/** Pause screen: root menu, controls reference and to-title confirmation (base 480×270 ×4). */
 export const PAUSE_LAYOUT = {
   backdropAlpha: 0.72,
+  /** Centered 280×214 panel at x 100, y 26 in the old 480×270 layout. */
   panel: { x: px(100), y: px(26), width: px(280), height: px(214), alpha: 0.98 },
   title: { x: SCREEN_W / 2, y: px(36), size: px(14) },
   controls: { startY: px(62), stepY: px(12), textX: px(118), size: px(8), width: px(244) },
   confirm: { x: px(118), y: px(70), size: px(9), width: px(244) },
   root: {
     startY: px(64),
-    stepY: px(22),
+    stepY: px(22), // one root menu row per 22 px → 88
     textX: px(118),
     textSize: px(11),
     textWidth: px(244),
@@ -416,7 +445,7 @@ export const PAUSE_LAYOUT = {
     zoneHeight: px(20),
   },
   sub: {
-    startY: px(190),
+    startY: px(190), // controls/confirm action rows below the page body
     stepY: px(18),
     textX: px(118),
     textSize: px(9),
@@ -427,11 +456,11 @@ export const PAUSE_LAYOUT = {
   hint: { x: SCREEN_W / 2, y: SCREEN_H - px(14), size: px(8) },
 } as const;
 
-/** Settings screen: 16 rows of label/value pairs. */
+/** Settings screen: 16 rows of label/value pairs (base 480×270 ×4). */
 export const SETTINGS_LAYOUT = {
   backdropAlpha: 1,
   panel: {
-    x: px(30),
+    x: px(30), // old 30 px side inset → 120
     y: px(6),
     width: SCREEN_W - px(60),
     height: SCREEN_H - px(12),
@@ -440,7 +469,7 @@ export const SETTINGS_LAYOUT = {
   title: { x: SCREEN_W / 2, y: px(12), size: px(12) },
   rows: {
     startY: px(32),
-    stepY: px(12),
+    stepY: px(12), // 16 rows per 12 px in the old settings list → 48
     textX: px(44),
     textSize: px(8),
     textWidth: SCREEN_W - px(88),
@@ -448,7 +477,7 @@ export const SETTINGS_LAYOUT = {
     zonePadY: px(2),
     zoneWidth: SCREEN_W - px(76),
     zoneHeight: px(12),
-    focusX: px(40.5),
+    focusX: px(40.5), // old 40.5 focus frame left edge ×4
     focusPadY: px(1.5),
     focusWidth: SCREEN_W - px(81),
     focusHeight: px(11),

@@ -22,6 +22,7 @@ import {
   TOAST_LAYOUT,
 } from '../../src/ui/modalLayout';
 import { STRIP_FILL } from '../../src/ui/theme';
+import { journalModel } from '../../src/ui/views';
 import { DrawList, toastOverlay } from '../../src/ui/widgets';
 import { content } from '../helpers';
 
@@ -39,8 +40,10 @@ interface TextNode {
   size: number;
   color: string;
   width: number;
+  originX: number;
+  originY: number;
   destroyed: boolean;
-  setOrigin: () => TextNode;
+  setOrigin: (x?: number, y?: number) => TextNode;
   setDepth: () => TextNode;
   setAlpha: () => TextNode;
   destroy: () => void;
@@ -184,8 +187,12 @@ function attach(scene: Phaser.Scene, session: Session, input: InputAdapter, audi
         size: Number.parseInt(style?.fontSize ?? '0', 10),
         color: style?.color ?? '',
         width: style?.wordWrap?.width ?? 0,
+        originX: 0,
+        originY: 0,
         destroyed: false,
-        setOrigin() {
+        setOrigin(originX = 0, originY = 0) {
+          node.originX = originX;
+          node.originY = originY;
           return node;
         },
         setDepth() {
@@ -291,10 +298,21 @@ function expectScreenFits(host: SceneHost): void {
   for (const text of host.texts.filter((node) => !node.destroyed)) {
     expect(text.size, text.text).toBeGreaterThanOrEqual(32);
     expect(text.size, text.text).toBeLessThanOrEqual(56);
-    expect(text.x, text.text).toBeGreaterThanOrEqual(0);
-    expect(text.x, text.text).toBeLessThanOrEqual(SCREEN_W);
     expect(text.y, text.text).toBeGreaterThanOrEqual(0);
     expect(text.y, text.text).toBeLessThan(SCREEN_H);
+    // Bounds depend on anchor origin: right-aligned labels must be anchored at
+    // SCREEN_W - inset, not at the inset itself (regression guard for #52 review).
+    const width = text.width > 0 ? text.width : Math.max(8, text.text.length * text.size * 0.5);
+    if (text.originX === 1) {
+      expect(text.x, text.text).toBeLessThanOrEqual(SCREEN_W);
+      expect(text.x - width, `${text.text} left edge`).toBeGreaterThanOrEqual(0);
+    } else if (text.originX === 0.5) {
+      expect(text.x - width / 2, `${text.text} left edge`).toBeGreaterThanOrEqual(0);
+      expect(text.x + width / 2, `${text.text} right edge`).toBeLessThanOrEqual(SCREEN_W);
+    } else {
+      expect(text.x, text.text).toBeGreaterThanOrEqual(0);
+      expect(text.x + width, `${text.text} right edge`).toBeLessThanOrEqual(SCREEN_W);
+    }
   }
 }
 
@@ -396,8 +414,12 @@ describe('modal screen ×4 layout contract (#52)', () => {
             size: Number.parseInt(style?.fontSize ?? '0', 10),
             color: style?.color ?? '',
             width: 0,
+            originX: 0,
+            originY: 0,
             destroyed: false,
-            setOrigin() {
+            setOrigin(originX = 0, originY = 0) {
+              node.originX = originX;
+              node.originY = originY;
               return node;
             },
             setDepth() {
@@ -469,6 +491,9 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       expectScreenFits(host);
       const title = host.texts.find((node) => node.text === session.text('map.title'));
       expect(title?.size).toBe(56);
+      const close = host.texts.find((node) => node.text === session.text('map.close'));
+      expect(close).toMatchObject({ x: SCREEN_W - MAP_LAYOUT.close.right, originX: 1 });
+      expect(close?.x).toBe(SCREEN_W - 96);
       expect(host.zones.at(-1)).toMatchObject({
         x: MAP_LAYOUT.closeZone.x,
         y: MAP_LAYOUT.closeZone.y,
@@ -480,17 +505,43 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
     }
   });
 
-  it('JournalScene uses ×4 fonts and fits without a preview image', async () => {
-    const db = await content();
+  it('JournalScene uses ×4 fonts and right-aligns header, open and close labels', async () => {
+    const base = await content();
+    const db = {
+      ...base,
+      notes: [
+        ...base.notes,
+        { id: 'note_test', kind: 'note' as const, titleKey: 'docs.test.title', bodyKey: 'docs.test.body' },
+      ],
+      i18n: { ...base.i18n, docs: { test: { title: 'Записка', body: 'body' } } },
+    };
     const { session, input, audio } = setup(db);
     const scene = new JournalScene();
     const host = attach(scene, session, input, audio);
     try {
+      session.assume({ ...session.state, notesFound: ['note_test'] });
       session.mode = 'journal';
       host.start();
       expectScreenFits(host);
       const title = host.texts.find((node) => node.text === session.text('journal.title'));
       expect(title?.size).toBe(56);
+      const model = journalModel(session.state, session.content, session.i18n);
+      const truth = host.texts.find(
+        (node) => !node.destroyed && node.text === session.text('journal.truth', { n: model.truth }),
+      );
+      expect(truth).toMatchObject({ x: SCREEN_W - JOURNAL_LAYOUT.truth.right, originX: 1 });
+      expect(truth?.x).toBe(SCREEN_W - 80);
+      const truthFull = host.texts.find(
+        (node) => !node.destroyed && node.text === session.text('journal.truth_full', { n: model.truth }),
+      );
+      expect(truthFull).toMatchObject({ x: SCREEN_W - JOURNAL_LAYOUT.truthFull.right, originX: 1 });
+      expect(truthFull?.x).toBe(SCREEN_W - 80);
+      const open = host.texts.find((node) => !node.destroyed && node.text === session.text('journal.open'));
+      expect(open).toMatchObject({ x: SCREEN_W - JOURNAL_LAYOUT.detail.openRight, originX: 1 });
+      expect(open?.x).toBe(SCREEN_W - 96);
+      const close = host.texts.find((node) => !node.destroyed && node.text === session.text('journal.close'));
+      expect(close).toMatchObject({ x: SCREEN_W - JOURNAL_LAYOUT.footer.closeRight, originX: 1 });
+      expect(close?.x).toBe(SCREEN_W - 80);
     } finally {
       session.destroy();
     }
@@ -505,6 +556,11 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       session.mode = 'groups';
       host.start();
       expectScreenFits(host);
+      const closeHint = host.texts.find((node) => !node.destroyed && node.text === session.text('ui.close_hint'));
+      expect(closeHint).toMatchObject({ x: SCREEN_W - GROUP_LAYOUT.closeHint.right, originX: 1 });
+      expect(closeHint?.x).toBe(SCREEN_W - 80);
+      const active = host.texts.find((node) => !node.destroyed && node.text === session.text('ui.active'));
+      if (active) expect(active.originX).toBe(1);
       const portraits = host.images.filter((image) => image.key === 'portraits' && !image.destroyed);
       expect(portraits.length).toBeGreaterThan(0);
       for (const portrait of portraits) {
@@ -553,6 +609,14 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       expectScreenFits(host);
       const title = host.texts.find((node) => node.text === session.text('save_screen.title'));
       expect(title?.size).toBe(56);
+      const actions = host.texts.filter(
+        (node) => !node.destroyed && node.text === session.text('save_screen.save'),
+      );
+      expect(actions.length).toBe(3);
+      for (const action of actions) {
+        expect(action).toMatchObject({ x: SCREEN_W - SAVE_LAYOUT.slots.actionRight, originX: 1 });
+        expect(action.x).toBe(SCREEN_W - 360);
+      }
     } finally {
       session.destroy();
     }

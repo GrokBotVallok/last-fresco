@@ -168,7 +168,7 @@ export class MapScene extends Phaser.Scene {
       width: L.legend.width,
     });
     legend.setOrigin(0, 0);
-    const close = this.draw.text(L.close.right, L.close.y, session.text('map.close'), {
+    const close = this.draw.text(SCREEN_W - L.close.right, L.close.y, session.text('map.close'), {
       size: L.close.size,
       color: GOLD,
     });

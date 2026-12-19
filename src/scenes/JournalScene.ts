@@ -94,12 +94,12 @@ export class JournalScene extends Phaser.Scene {
     const model = journalModel(session.state, session.content, session.i18n);
     const truth = session.text('journal.truth', { n: model.truth });
     const truthFull = session.text('journal.truth_full', { n: model.truth });
-    const truthText = this.draw.text(L.truth.right, L.truth.y, truth, {
+    const truthText = this.draw.text(SCREEN_W - L.truth.right, L.truth.y, truth, {
       size: L.truth.size,
       color: GOLD,
     });
     truthText.setOrigin(1, 0);
-    this.draw.text(L.truthFull.right, L.truthFull.y, truthFull, {
+    this.draw.text(SCREEN_W - L.truthFull.right, L.truthFull.y, truthFull, {
       size: L.truthFull.size,
       color: MUTED,
     }).setOrigin(1, 0);
@@ -214,7 +214,7 @@ export class JournalScene extends Phaser.Scene {
         }
       }
       const openLabel = session.text('journal.open');
-      const openText = this.draw.text(d.openRight, d.openY, openLabel, {
+      const openText = this.draw.text(SCREEN_W - d.openRight, d.openY, openLabel, {
         size: d.openSize,
         color: GOLD,
       });
@@ -237,7 +237,7 @@ export class JournalScene extends Phaser.Scene {
       });
       session.ackHint(hint.id);
     }
-    const close = this.draw.text(f.closeRight, f.y, session.text('journal.close'), {
+    const close = this.draw.text(SCREEN_W - f.closeRight, f.y, session.text('journal.close'), {
       size: f.closeSize,
       color: MUTED,
     });

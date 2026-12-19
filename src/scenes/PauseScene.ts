@@ -1,7 +1,17 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
+import { PAUSE_LAYOUT as L } from '../ui/modalLayout';
 import { audioOf, sessionOf } from '../ui/registry';
-import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
+import {
+  GOLD,
+  HINT_FILL,
+  INK,
+  MUTED,
+  SCREEN_H,
+  SCREEN_W,
+  STRIP_FILL,
+  STRIP_FILL_CSS,
+} from '../ui/theme';
 import { pauseMenuKeys, type PauseMenuKey } from '../ui/views';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
@@ -36,7 +46,7 @@ export class PauseScene extends Phaser.Scene {
   create(): void {
     this.cursor = 0;
     this.page = 'root';
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
     const offRefresh = session.bus.on('ui:refresh', () => {
@@ -130,29 +140,41 @@ export class PauseScene extends Phaser.Scene {
   private redraw(session: Session): void {
     this.draw.clear();
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 0.72);
+    g.fillStyle(STRIP_FILL, L.backdropAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 100, 26, 280, 214, 0x1c232b, 0.98);
+    panel(g, L.panel.x, L.panel.y, L.panel.width, L.panel.height, HINT_FILL, L.panel.alpha);
     const titleKey = this.page === 'controls' ? 'controls.title' : 'pause.title';
-    const title = this.draw.text(SCREEN_W / 2, 36, session.text(titleKey), { size: 14, color: GOLD });
+    const title = this.draw.text(L.title.x, L.title.y, session.text(titleKey), {
+      size: L.title.size,
+      color: GOLD,
+    });
     title.setOrigin(0.5, 0);
     if (this.page === 'controls') {
       CONTROL_KEYS.forEach((key, index) => {
-        this.draw.text(118, 62 + index * 12, session.text(key), { size: 8, color: INK, width: 244 });
+        this.draw.text(
+          L.controls.textX,
+          L.controls.startY + index * L.controls.stepY,
+          session.text(key),
+          { size: L.controls.size, color: INK, width: L.controls.width },
+        );
       });
     } else if (this.page === 'confirm') {
-      this.draw.text(118, 70, session.text('pause.confirm_to_title'), { size: 9, color: INK, width: 244 });
+      this.draw.text(L.confirm.x, L.confirm.y, session.text('pause.confirm_to_title'), {
+        size: L.confirm.size,
+        color: INK,
+        width: L.confirm.width,
+      });
     } else {
       const rows = this.rows(session);
       if (this.cursor >= rows.length) this.cursor = 0;
       rows.forEach((row, index) => {
-        const y = 64 + index * 22;
-        this.draw.text(118, y, session.text(row.labelKey), {
-          size: 11,
+        const y = L.root.startY + index * L.root.stepY;
+        this.draw.text(L.root.textX, y, session.text(row.labelKey), {
+          size: L.root.textSize,
           color: index === this.cursor ? GOLD : row.disabled ? MUTED : INK,
-          width: 244,
+          width: L.root.textWidth,
         });
-        this.draw.zone(110, y, 260, 20, () => {
+        this.draw.zone(L.root.zoneX, y, L.root.zoneWidth, L.root.zoneHeight, () => {
           this.cursor = index;
           this.onKey('Enter', session);
         });
@@ -161,19 +183,19 @@ export class PauseScene extends Phaser.Scene {
     if (this.page !== 'root') {
       const rows = this.rows(session);
       rows.forEach((row, index) => {
-        const y = 190 + index * 18;
-        this.draw.text(118, y, session.text(row.labelKey), {
-          size: 9,
+        const y = L.sub.startY + index * L.sub.stepY;
+        this.draw.text(L.sub.textX, y, session.text(row.labelKey), {
+          size: L.sub.textSize,
           color: index === this.cursor ? GOLD : INK,
         });
-        this.draw.zone(110, y, 260, 16, () => {
+        this.draw.zone(L.sub.zoneX, y, L.sub.zoneWidth, L.sub.zoneHeight, () => {
           this.cursor = index;
           this.onKey('Enter', session);
         });
       });
     }
-    const hint = this.draw.text(SCREEN_W / 2, SCREEN_H - 14, session.text('ui.close_hint'), {
-      size: 8,
+    const hint = this.draw.text(L.hint.x, L.hint.y, session.text('ui.close_hint'), {
+      size: L.hint.size,
       color: MUTED,
     });
     hint.setOrigin(0.5, 0);

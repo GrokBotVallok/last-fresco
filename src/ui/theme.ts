@@ -19,8 +19,20 @@ const fill = (color: string): number => Number.parseInt(color.slice(1), 16);
 
 /** HUD/top-bar/dialog strip fill, #0e1116 (03 §3.3–3.4). */
 export const STRIP_FILL = 0x0e1116;
+/** CSS form of STRIP_FILL used for scene camera backgrounds. */
+export const STRIP_FILL_CSS = '#0e1116';
 /** Hint strip fill above the HUD, #1c232b (03 §3.5). */
 export const HINT_FILL = 0x1c232b;
+/** Focused row/card highlight and visited map room fill, #2a3540. */
+export const SELECTED_FILL = 0x2a3540;
+/** Divider/link line fill, #9aa394. */
+export const LINE_FILL = 0x9aa394;
+/** Current room / active marker / gold focus border, #d9b36a. */
+export const GOLD_LINE_FILL = 0xd9b36a;
+/** Visited room border and inactive map marker, #cfcbb8. */
+export const ROOM_LINE_FILL = 0xcfcbb8;
+/** Unknown room / fog border, #56605c. */
+export const UNKNOWN_LINE_FILL = 0x56605c;
 /** Normal HP bar fill, #9aa394 (03 §3.2). */
 export const HP_FILL = 0x9aa394;
 /** Low HP bar fill, #d9433a (03 §3.2; palette #31 pending). */

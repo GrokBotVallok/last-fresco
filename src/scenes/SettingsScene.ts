@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
+import { SETTINGS_LAYOUT as L } from '../ui/modalLayout';
 import { audioOf, i18nOf, inputOf, sessionMaybe } from '../ui/registry';
 import {
   applyAudioSettings,
@@ -11,7 +12,17 @@ import {
   saveSettings,
   type SettingsData,
 } from '../ui/settings';
-import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
+import {
+  GOLD,
+  GOLD_FILL,
+  HINT_FILL,
+  INK,
+  MUTED,
+  SCREEN_H,
+  SCREEN_W,
+  STRIP_FILL,
+  STRIP_FILL_CSS,
+} from '../ui/theme';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { resetHints } from '../ui/tutorial';
 
@@ -64,7 +75,7 @@ export class SettingsScene extends Phaser.Scene {
     this.session = sessionMaybe(this);
     this.returnTo = data?.returnTo ?? (this.session ? 'Game' : 'Title');
     this.local = this.session ? this.session.settings : loadSettings();
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const handler = (code: string) => this.onKey(code);
     const session = this.session;
     if (session) session.menuKey = handler;
@@ -239,32 +250,44 @@ export class SettingsScene extends Phaser.Scene {
     const list = rows();
     if (this.cursor >= list.length) this.cursor = 0;
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 1);
+    g.fillStyle(STRIP_FILL, L.backdropAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 30, 6, SCREEN_W - 60, SCREEN_H - 12, 0x1c232b, 0.98);
-    const title = this.draw.text(SCREEN_W / 2, 12, this.text('settings.title'), { size: 12, color: GOLD });
+    panel(g, L.panel.x, L.panel.y, L.panel.width, L.panel.height, HINT_FILL, L.panel.alpha);
+    const title = this.draw.text(L.title.x, L.title.y, this.text('settings.title'), {
+      size: L.title.size,
+      color: GOLD,
+    });
     title.setOrigin(0.5, 0);
     list.forEach((row, index) => {
-      const y = 32 + index * 12;
+      const y = L.rows.startY + index * L.rows.stepY;
       const selected = index === this.cursor;
       const label = this.rowValue(row, settings);
       const marker = selected && settings.contrastFocus ? '› ' : selected ? ' ' : '  ';
-      this.draw.text(44, y, `${marker}${label}`, {
-        size: 8,
+      this.draw.text(L.rows.textX, y, `${marker}${label}`, {
+        size: L.rows.textSize,
         color: selected ? GOLD : row.type === 'toggle' && row.key === 'screenShake' && settings.reduceAnimations ? MUTED : INK,
-        width: SCREEN_W - 88,
+        width: L.rows.textWidth,
       });
       if (selected) {
-        g.lineStyle(settings.contrastFocus ? 2 : 1, 0xe2b14a, 0.9);
-        g.strokeRect(40.5, y - 1.5, SCREEN_W - 81, 11);
+        g.lineStyle(
+          settings.contrastFocus ? L.rows.focusLineContrast : L.rows.focusLine,
+          GOLD_FILL,
+          L.rows.focusAlpha,
+        );
+        g.strokeRect(
+          L.rows.focusX,
+          y - L.rows.focusPadY,
+          L.rows.focusWidth,
+          L.rows.focusHeight,
+        );
       }
-      this.draw.zone(38, y - 2, SCREEN_W - 76, 12, () => {
+      this.draw.zone(L.rows.zoneX, y - L.rows.zonePadY, L.rows.zoneWidth, L.rows.zoneHeight, () => {
         this.cursor = index;
         this.onKey('Enter');
       });
     });
-    const hint = this.draw.text(SCREEN_W / 2, SCREEN_H - 16, this.text('ui.close_hint'), {
-      size: 8,
+    const hint = this.draw.text(L.hint.x, L.hint.y, this.text('ui.close_hint'), {
+      size: L.hint.size,
       color: MUTED,
     });
     hint.setOrigin(0.5, 0);

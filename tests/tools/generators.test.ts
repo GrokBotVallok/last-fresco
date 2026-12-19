@@ -94,6 +94,7 @@ describe('generator entry points', () => {
       scripts: Record<string, string>;
     };
     expect(pkg.scripts['build:maps']).toBe('node tools/build-maps.mjs');
+    expect(pkg.scripts['build:tileset']).toBe('node tools/build-tileset.mjs');
     expect(pkg.scripts['gen:audio']).toBe('node tools/gen-assets.mjs');
     expect(pkg.scripts['gen:assets']).toBeUndefined();
   });
@@ -195,8 +196,8 @@ describe('generator entry points', () => {
       tilecount: 32,
       columns: 8,
       image: '../tilesets/mansion.png',
-      imagewidth: 128,
-      imageheight: 64,
+      imagewidth: 2048,
+      imageheight: 1024,
     });
     expect(Object.keys(map)).toEqual([
       'compressionlevel',
@@ -386,44 +387,59 @@ describe('generator entry points', () => {
 
   it('draws wardrobe tile 11 as a closed wooden cabinet and leaves the service window glazed', () => {
     const png = decodePng(readFileSync(path.join(repoRoot, 'public/tilesets/mansion.png')));
-    const hexAt = (id: number, x: number, y: number) => {
-      const ox = (id % 8) * 16 + x;
-      const oy = Math.floor(id / 8) * 16 + y;
+    const TILE = 256;
+    const SCALE = 16;
+    const hexAtLogical = (id: number, x: number, y: number) => {
+      // The committed x16 sheet maps each 16px source pixel to a 16x16 block.
+      const ox = (id % 8) * TILE + x * SCALE;
+      const oy = Math.floor(id / 8) * TILE + y * SCALE;
       const i = (oy * png.width + ox) * 4;
       return [png.pixels[i], png.pixels[i + 1], png.pixels[i + 2]]
         .map((value) => value.toString(16).padStart(2, '0'))
         .join('');
     };
-    expect(hexAt(11, 2, 1)).toBe('c4a15a');
-    expect(hexAt(11, 6, 8)).toBe('e2b14a');
-    expect(hexAt(11, 9, 8)).toBe('e2b14a');
-    expect(hexAt(11, 7, 8)).toBe('3a2618');
+    expect(hexAtLogical(11, 2, 1)).toBe('c4a15a');
+    expect(hexAtLogical(11, 6, 8)).toBe('e2b14a');
+    expect(hexAtLogical(11, 9, 8)).toBe('e2b14a');
+    expect(hexAtLogical(11, 7, 8)).toBe('3a2618');
     const glass = new Set(['1a222c', 'd7e2ea', 'aab8c4', '5a6a78']);
     for (let y = 0; y < 16; y += 1) {
       for (let x = 0; x < 16; x += 1) {
-        expect(glass.has(hexAt(11, x, y)), `${x},${y}`).toBe(false);
+        expect(glass.has(hexAtLogical(11, x, y)), `${x},${y}`).toBe(false);
       }
     }
-    expect(hexAt(8, 5, 6)).toBe('d7e2ea');
-    expect(hexAt(8, 4, 5)).toBe('1a222c');
+    expect(hexAtLogical(8, 5, 6)).toBe('d7e2ea');
+    expect(hexAtLogical(8, 4, 5)).toBe('1a222c');
+  });
+
+  it('builds the x16 temporary tileset 2048x1024 deterministically from the 128x64 source', () => {
+    const out = tempDir('tileset-out');
+    const target = path.join(out, 'mansion.png');
+    const result = runTool('build-tileset.mjs', ['--out', target]);
+    expect(result.status, result.stderr).toBe(0);
+    const generated = readFileSync(target);
+    const committed = readFileSync(path.join(repoRoot, 'public/tilesets/mansion.png'));
+    expect(generated.equals(committed)).toBe(true);
+    const png = decodePng(generated);
+    expect([png.width, png.height]).toEqual([2048, 1024]);
   });
 
   it('draws the mansion tileset without the old slice teal floors', () => {
     const png = decodePng(readFileSync(path.join(repoRoot, 'public/tilesets/mansion.png')));
-    expect(png.width).toBe(128);
-    expect(png.height).toBe(64);
-    const forbidden = new Set(['1b6862', '0e3f3c', '248078', '145650', '2a7d76']);
+    expect(png.width).toBe(2048);
+    expect(png.height).toBe(1024);
+    const forbidden = new Set([0x1b6862, 0x0e3f3c, 0x248078, 0x145650, 0x2a7d76]);
     let opaque = 0;
+    let bad = 0;
     for (let i = 0; i < png.pixels.length; i += 4) {
       const alpha = png.pixels[i + 3];
       if (alpha === 0) continue;
       opaque += 1;
-      const hex = [png.pixels[i], png.pixels[i + 1], png.pixels[i + 2]]
-        .map((value) => value.toString(16).padStart(2, '0'))
-        .join('');
-      expect(forbidden.has(hex), hex).toBe(false);
+      const rgb = (png.pixels[i] << 16) | (png.pixels[i + 1] << 8) | png.pixels[i + 2];
+      if (forbidden.has(rgb)) bad += 1;
     }
-    expect(opaque).toBe(128 * 64);
+    expect(bad).toBe(0);
+    expect(opaque).toBe(2048 * 1024);
   });
 
   it('keeps monster sprites inside their canvas so nothing is clipped at the border', () => {

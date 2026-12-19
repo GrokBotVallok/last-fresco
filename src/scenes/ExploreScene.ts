@@ -8,6 +8,7 @@ import { fxPlan, transitionMs } from '../ui/settings';
 import { BACKDROP, GOLD, MUTED } from '../ui/theme';
 import { DrawList } from '../ui/widgets';
 import { takeShot } from './shot';
+import { loadWorldTilemap } from './worldTilemap';
 
 export class ExploreScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -60,20 +61,14 @@ export class ExploreScene extends Phaser.Scene {
   }
 
   private showRoom(roomId: string): void {
+    const session = sessionOf(this);
     if (this.roomId !== roomId) {
       this.map?.destroy();
       this.map = null;
       this.roomId = roomId;
-      if (this.cache.tilemap.exists(roomId)) {
-        const map = this.make.tilemap({ key: roomId });
-        const tiles = map.addTilesetImage('mansion', 'mansion');
-        if (tiles) {
-          map.createLayer('ground', tiles);
-          map.createLayer('walls', tiles);
-          this.map = map;
-        }
-      }
-      this.cameras.main.fadeIn(transitionMs(250, sessionOf(this).settings), 14, 17, 22);
+      const runtime = session.content.runtime.find((room) => room.id === roomId);
+      this.map = loadWorldTilemap(this, roomId, runtime);
+      this.cameras.main.fadeIn(transitionMs(250, session.settings), 14, 17, 22);
     }
     this.redrawActors();
   }

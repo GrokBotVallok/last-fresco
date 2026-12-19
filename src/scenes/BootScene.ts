@@ -9,6 +9,7 @@ import {
 import { loadContent } from '../core/ContentLoader';
 import { t } from '../core/i18n';
 import { MAP_IDS } from '../core/mapIds';
+import { TILESET_ASSET, TILESET_KEY } from '../core/tilemapConfig';
 import { validateContent } from '../systems/ContentValidate';
 import { audioOf } from '../ui/registry';
 import { bindDebug } from '../ui/debugPanel';
@@ -33,7 +34,7 @@ export class BootScene extends Phaser.Scene {
     this.load.on('loaderror', this.onLoadError);
     const base = import.meta.env.BASE_URL;
     this.load.setBaseURL(base);
-    this.load.image('mansion', 'tilesets/mansion.png');
+    this.load.image(TILESET_KEY, TILESET_ASSET);
     for (const id of MAP_IDS) this.load.tilemapTiledJSON(id, `maps/${id}.tmj`);
     for (const [key, sheet] of Object.entries(BOOT_SPRITESHEETS)) {
       this.load.spritesheet(key, sheet.url, {
@@ -73,7 +74,19 @@ export class BootScene extends Phaser.Scene {
         }),
         audioOf(this).load(base),
       ]);
-      const errors = validateContent(content, { fileExists: () => true, mode: content.manifest.mode });
+      const texture = this.textures.exists(TILESET_KEY) ? this.textures.get(TILESET_KEY) : null;
+      const source = texture?.getSourceImage() as { width?: number; height?: number } | undefined;
+      const width = source?.width;
+      const height = source?.height;
+      const imageSize =
+        typeof width === 'number' && typeof height === 'number'
+          ? (file: string) => (file === TILESET_ASSET ? { width, height } : null)
+          : undefined;
+      const errors = validateContent(content, {
+        fileExists: () => true,
+        imageSize,
+        mode: content.manifest.mode,
+      });
       if (errors.length > 0) throw new Error(errors.slice(0, 8).join('\n'));
       this.registry.set('content', content);
       this.registry.set('i18n', content.i18n);

@@ -1,5 +1,14 @@
+import { MAP_H, MAP_W, TILE, WORLD_SCALE } from '../core/constants';
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
+import {
+  MAP_LAYER_GROUND,
+  MAP_LAYER_OBJECTS,
+  MAP_LAYER_WALLS,
+  MAP_WORLD_H,
+  MAP_WORLD_W,
+  TILESET_ASSET,
+} from '../core/tilemapConfig';
 import type { Action, Condition, EventDef, HeroDef, I18nTree, ItemDef, MonsterDef } from '../core/schemas';
 import { isTileBlocked } from '../core/roomRuntime';
 import { materializeTestSave, resolveEnding } from './EndingSystem';
@@ -128,6 +137,8 @@ export const UI_KEYS = [
 
 export interface ValidateOptions {
   fileExists(path: string): boolean;
+  /** Optional real pixel size of an image asset (PNG header / loaded texture). */
+  imageSize?(path: string): { width: number; height: number } | null;
   /** Defaults to `content.manifest.mode`. */
   mode?: ContentMode;
 }
@@ -323,12 +334,70 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
       fail(`runtime ${room.id}`);
       continue;
     }
-    if (runtime.width !== 30 || runtime.height !== 14) fail(`map size ${room.id} must be 30x14`);
-    if (runtime.tileWidth !== 16 || runtime.tileHeight !== 16) fail(`map ${room.id} tiles must be 16px`);
-    for (const layer of ['ground', 'walls', 'objects']) {
+    if (runtime.width !== MAP_W || runtime.height !== MAP_H) fail(`map size ${room.id} must be 30x14`);
+    if (runtime.tileWidth !== TILE || runtime.tileHeight !== TILE) fail(`map ${room.id} tiles must be 16px`);
+    const worldTileW = runtime.tileWidth * WORLD_SCALE;
+    const worldTileH = runtime.tileHeight * WORLD_SCALE;
+    if (runtime.width * worldTileW !== MAP_WORLD_W || runtime.height * worldTileH !== MAP_WORLD_H) {
+      fail(`map ${room.id} world size must be ${MAP_WORLD_W}x${MAP_WORLD_H}`);
+    }
+    for (const layer of [MAP_LAYER_GROUND, MAP_LAYER_WALLS, MAP_LAYER_OBJECTS]) {
       if (!runtime.layers.includes(layer)) fail(`map ${room.id} missing layer ${layer}`);
     }
     if (!runtime.tileset) fail(`map ${room.id} missing tileset`);
+    if (runtime.tilesetTileWidth !== runtime.tileWidth || runtime.tilesetTileHeight !== runtime.tileHeight) {
+      fail(`map ${room.id} tileset tile size must be ${runtime.tileWidth}x${runtime.tileHeight}`);
+    }
+    if (runtime.tilesetMargin < 0 || runtime.tilesetSpacing < 0) {
+      fail(`map ${room.id} tileset margin/spacing must be non-negative`);
+    }
+    const tilesetWorldW = runtime.tilesetTileWidth * WORLD_SCALE;
+    const tilesetWorldH = runtime.tilesetTileHeight * WORLD_SCALE;
+    const checkTilesetGrid = (width: number, height: number, label: string) => {
+      if (runtime.tilesetMargin < 0 || runtime.tilesetSpacing < 0) return null;
+      const usableW = width - runtime.tilesetMargin * 2 + runtime.tilesetSpacing;
+      const stepW = tilesetWorldW + runtime.tilesetSpacing;
+      const usableH = height - runtime.tilesetMargin * 2 + runtime.tilesetSpacing;
+      const stepH = tilesetWorldH + runtime.tilesetSpacing;
+      if (
+        stepW <= 0 ||
+        stepH <= 0 ||
+        usableW <= 0 ||
+        usableH <= 0 ||
+        usableW % stepW !== 0 ||
+        usableH % stepH !== 0
+      ) {
+        fail(
+          `map ${room.id} tileset ${label} ${width}x${height} does not slice into ${tilesetWorldW}x${tilesetWorldH} tiles`,
+        );
+        return null;
+      }
+      return { columns: usableW / stepW, rows: usableH / stepH };
+    };
+    const declaredW = runtime.tilesetImageWidth;
+    const declaredH = runtime.tilesetImageHeight;
+    if (declaredW === null || declaredH === null) {
+      fail(`map ${room.id} tileset image size missing`);
+    } else {
+      const grid = checkTilesetGrid(declaredW, declaredH, 'image');
+      if (grid) {
+        if (runtime.tilesetColumns !== null && runtime.tilesetColumns !== grid.columns) {
+          fail(`map ${room.id} tileset columns ${runtime.tilesetColumns} must be ${grid.columns}`);
+        }
+        if (runtime.tilesetTileCount !== null && runtime.tilesetTileCount !== grid.columns * grid.rows) {
+          fail(`map ${room.id} tileset tilecount ${runtime.tilesetTileCount} must be ${grid.columns * grid.rows}`);
+        }
+      }
+    }
+    if (opts.imageSize) {
+      const actual = opts.imageSize(TILESET_ASSET);
+      if (actual) {
+        if (declaredW !== null && declaredH !== null && (actual.width !== declaredW || actual.height !== declaredH)) {
+          fail(`map ${room.id} tileset image is ${actual.width}x${actual.height}, expected ${declaredW}x${declaredH}`);
+        }
+        checkTilesetGrid(actual.width, actual.height, 'asset');
+      }
+    }
     if (
       room.encounter &&
       room.encounter.chancePercent > 0 &&

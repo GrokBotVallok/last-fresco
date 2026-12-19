@@ -5,7 +5,7 @@ import { emptyStore, loadAutosave, loadSlot, readStore, saveContextFor, saveErro
 import { inputOf, sessionMaybe } from '../ui/registry';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { prototypeEndModel } from '../ui/views';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { showTitle } from './flow';
 
 type Page = 'root' | 'load' | 'confirm';
@@ -129,7 +129,7 @@ export class PrototypeEndScene extends Phaser.Scene {
   private onKey(code: string): void {
     const session = this.session();
     if (!session) {
-      if (isConfirm(code) || isCancel(code) || code === 'KeyE') showTitle(this.game);
+      if (isConfirmOrInteract(code) || isCancel(code)) showTitle(this.game);
       return;
     }
     if (this.page !== 'root' && isCancel(code)) {
@@ -144,7 +144,7 @@ export class PrototypeEndScene extends Phaser.Scene {
     const dir = menuDir(code);
     if (dir === 'up' || dir === 'down') {
       this.cursor = dir === 'up' ? (this.cursor - 1 + rows.length) % rows.length : (this.cursor + 1) % rows.length;
-    } else if (isConfirm(code) || code === 'KeyE') {
+    } else if (isConfirmOrInteract(code)) {
       rows[Math.min(this.cursor, rows.length - 1)]?.run();
       if (!this.scene.isActive()) return;
     }

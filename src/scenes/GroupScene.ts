@@ -11,7 +11,7 @@ import {
   type GroupCardView,
   type GroupModel,
 } from '../ui/views';
-import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 interface Row {
   kind: 'hero' | 'action';
@@ -90,7 +90,7 @@ export class GroupScene extends Phaser.Scene {
         this.redraw(session);
         return;
       }
-      if (isConfirm(code) || code === 'KeyE') {
+      if (isConfirmOrInteract(code)) {
         const other = model.cards.find((card) => !card.active);
         if (other) {
           audioOf(this).play('sfx_ui_confirm');
@@ -111,7 +111,7 @@ export class GroupScene extends Phaser.Scene {
     const dir = menuDir(code);
     if (dir === 'up') this.cursor = (this.cursor - 1 + rows.length) % rows.length;
     else if (dir === 'down') this.cursor = (this.cursor + 1) % rows.length;
-    else if (isConfirm(code) || code === 'KeyE') {
+    else if (isConfirmOrInteract(code)) {
       const row = rows[Math.min(this.cursor, rows.length - 1)];
       if (!row) return;
       if (!row.enabled) {

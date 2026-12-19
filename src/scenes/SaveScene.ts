@@ -4,7 +4,7 @@ import { audioOf, sessionOf } from '../ui/registry';
 import { emptyStore, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
 import { formatPlayTime } from '../ui/views';
 import { DANGER, GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 export class SaveScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -61,7 +61,7 @@ export class SaveScene extends Phaser.Scene {
     }
     if (dir === 'up') this.cursor = (this.cursor + 3) % 4;
     else if (dir === 'down') this.cursor = (this.cursor + 1) % 4;
-    else if (isConfirm(code) || code === 'KeyE') {
+    else if (isConfirmOrInteract(code)) {
       if (this.cursor === 3) {
         session.closeScreen();
         return;

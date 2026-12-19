@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { sessionOf } from '../ui/registry';
 import { hintById } from '../ui/tutorial';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
 const NOTE_W = 160;
 const NOTE_H = 200;
@@ -53,7 +53,7 @@ export class DocumentScene extends Phaser.Scene {
     }
     const close = () => session.completeDoc();
     session.docKey = (code) => {
-      if (isConfirm(code) || isCancel(code) || code === 'KeyE') close();
+      if (isConfirmOrInteract(code) || isCancel(code)) close();
       else {
         const dir = menuDir(code);
         if (dir === 'up' && this.scroll > 0) {

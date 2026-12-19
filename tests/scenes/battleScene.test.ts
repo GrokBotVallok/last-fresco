@@ -196,6 +196,11 @@ describe('BattleScene reuse', () => {
       expect(finished).toBe(1);
       host.stop();
 
+      host.start(battleConfig(true, 0));
+      session.handleKey('KeyE');
+      expect(finished).toBe(2);
+      host.stop();
+
       host.start(battleConfig(false));
       expect(selectedCommand(texts)).toBe(session.text('ui.attack'));
       session.handleKey('ArrowDown');

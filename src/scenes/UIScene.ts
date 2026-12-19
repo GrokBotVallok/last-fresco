@@ -10,6 +10,9 @@ import { DrawList, bar, panel } from '../ui/widgets';
 import { findInteract } from '../systems/MovementSystem';
 import { showEnding } from './flow';
 
+/** Context action hint prefix; E is the primary look/interact alias (#65). */
+const INTERACT_HINT = 'E/Enter/Z';
+
 const HIDDEN_MODES = new Set([
   'doc',
   'qte',
@@ -201,13 +204,13 @@ export class UIScene extends Phaser.Scene {
         const item = (session.state.floorItems[group.roomId] ?? []).find(
           (entry) => entry.x === found.floor?.x && entry.y === found.floor?.y,
         );
-        hintText = `E/Enter/Z — ${item ? session.itemName(item.itemId) : session.text('ui.floor')}`;
+        hintText = `${INTERACT_HINT} — ${item ? session.itemName(item.itemId) : session.text('ui.floor')}`;
       } else if (found?.locked) {
-        hintText = `E/Enter/Z — ${session.text('door.locked')}`;
+        hintText = `${INTERACT_HINT} — ${session.text('door.locked')}`;
       } else if (found) {
-        hintText = `E/Enter/Z — ${session.text('ui.interact')}`;
+        hintText = `${INTERACT_HINT} — ${session.text('ui.interact')}`;
       } else {
-        hintText = `E/Enter/Z — ${session.text('ui.interact')}`;
+        hintText = `${INTERACT_HINT} — ${session.text('ui.interact')}`;
       }
     }
     if (hintText) {

@@ -124,6 +124,7 @@ interface SceneHost {
   delayed: Array<() => void>;
   builtMaps: string[];
   loadErrors: Array<(file: { key?: string; url?: string }) => void>;
+  game: GameLike;
   resumeCount: () => number;
   start: () => void;
   stop: () => void;
@@ -301,6 +302,7 @@ function attach(
     delayed,
     builtMaps,
     loadErrors,
+    game: host.game,
     resumeCount: () => listeners.get('resume')?.size ?? 0,
     start() {
       active = true;
@@ -581,6 +583,128 @@ describe('scene re-entry', () => {
       expect(completed).toEqual([]);
       session.handleKey('KeyX');
       expect(liveLines(host.texts)).toContain(session.text('qte.failure'));
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('rejects E in QTE while accepting Enter/Space', async () => {
+    const db = await content();
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), input);
+    const scene = new QTEScene();
+    const host = attach(scene, session, db, input, new AudioBus());
+    const completed: boolean[] = [];
+    session.completeQte = (ok: boolean) => {
+      completed.push(ok);
+    };
+    session.mode = 'qte';
+    session.qteSpec = { id: 'qte_plaster', keys: ['Space', 'Enter'], windowMs: 1500 };
+    try {
+      host.start();
+      session.handleKey('KeyE');
+      expect(liveLines(host.texts)).toContain(session.text('qte.failure'));
+      host.delayed.at(-1)?.();
+      expect(completed).toEqual([false]);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('confirms the pause menu with KeyE like Enter', async () => {
+    const db = await content();
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), input);
+    const scene = new PauseScene();
+    const host = attach(scene, session, db, input, new AudioBus());
+    try {
+      session.mode = 'pause';
+      host.start();
+      session.handleKey('KeyE');
+      expect(session.mode).toBe('explore');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it.each([
+    ['Ending', EndingScene],
+    ['PrototypeEnd', PrototypeEndScene],
+  ] as const)('%s returns to Title with KeyE when the session is gone', async (_name, SceneClass) => {
+    const db = await content();
+    const input = new InputAdapter();
+    const scene = new SceneClass();
+    const host = attach(scene, null, db, input, new AudioBus());
+    const start = vi.spyOn(host.game.scene, 'start');
+    try {
+      host.start();
+      input.tap('KeyE');
+      (scene as { update: () => void }).update();
+      expect(start).toHaveBeenCalledWith('Title');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('shows E in all four explore HUD action hint branches', async () => {
+    const base = await content();
+    const db = {
+      ...base,
+      rooms: base.rooms.map((room) =>
+        room.id === 'z1_porch'
+          ? {
+              ...room,
+              exits: [
+                { object: 'locked_door', to: 'z1_vestibule', spawn: 'from_vestibule', requires: { flag: 'secret' } },
+              ],
+              interactables: [{ object: 'probe_door', event: 'ev_intro_porch' }],
+            }
+          : room,
+      ),
+      runtime: base.runtime.map((entry) =>
+        entry.id === 'z1_porch'
+          ? {
+              ...entry,
+              objects: [
+                ...entry.objects,
+                { name: 'locked_door', type: 'exit', x: 1, y: 0, trigger: 'interact' as const, repeat: false },
+                { name: 'probe_door', type: 'interact', x: 0, y: 1, trigger: 'interact' as const, repeat: false },
+              ],
+            }
+          : entry,
+      ),
+    };
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), input);
+    const scene = new UIScene();
+    const host = attach(scene, session, db, input, new AudioBus());
+    const prefix = 'E/Enter/Z — ';
+    const restart = () => {
+      host.stop();
+      host.start();
+    };
+    try {
+      session.mode = 'explore';
+      host.start();
+      // Fallback: nothing in front of the group.
+      session.face('e');
+      restart();
+      expect(liveLines(host.texts)).toContain(`${prefix}${session.text('ui.interact')}`);
+      // Interactable: probe_door in front.
+      session.face('w');
+      restart();
+      expect(liveLines(host.texts)).toContain(`${prefix}${session.text('ui.interact')}`);
+      // Locked exit: locked_door in front, flag missing.
+      session.face('n');
+      restart();
+      expect(liveLines(host.texts)).toContain(`${prefix}${session.text('door.locked')}`);
+      // Floor item on the current tile.
+      session.assume({
+        ...session.state,
+        floorItems: { z1_porch: [{ itemId: 'thermal_lamp', x: 1, y: 1 }] },
+      });
+      restart();
+      expect(liveLines(host.texts)).toContain(`${prefix}${session.itemName('thermal_lamp')}`);
     } finally {
       session.destroy();
     }

@@ -129,6 +129,21 @@ describe('title controller scenario flows', () => {
     expect(h.onNewGame).toHaveBeenCalledTimes(1);
   });
 
+  it('confirms the selected title row with KeyE like Enter/Z', async () => {
+    const empty = await harness(memory());
+    empty.controller.handleKey('KeyE');
+    expect(empty.onNewGame).toHaveBeenCalledTimes(1);
+
+    const { h } = await withSavedSlot();
+    h.controller.handleKey('ArrowDown');
+    h.controller.handleKey('ArrowUp');
+    h.controller.handleKey('KeyE');
+    expect(h.controller.page).toBe('confirmNew');
+    expect(h.onNewGame).not.toHaveBeenCalled();
+    h.controller.handleKey('KeyE');
+    expect(h.onNewGame).toHaveBeenCalledTimes(1);
+  });
+
   it('shows Continue only with an autosave and returns from settings/controls via cancel', async () => {
     const db = await content();
     const context = saveContextFor(db);

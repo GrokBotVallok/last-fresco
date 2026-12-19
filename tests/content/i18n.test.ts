@@ -392,12 +392,32 @@ describe('public/i18n/ru.json prototype texts', () => {
     expect(t(tree, 'hero.lev')).toBe('hero.lev');
   });
 
-  it('documents E as an interaction key in controls and hints', () => {
-    expect(t(tree, 'controls.interact')).toContain('E');
-    expect(t(tree, 'controls.interact')).toContain('Enter');
-    expect(t(tree, 'controls.interact')).toContain('Z');
-    for (const key of ['hint.ui_tut_move', 'hint.ui_tut_interact', 'hint.ui_tut_interact_far']) {
-      expect(t(tree, key), key).toContain('E');
+  it('documents E as a standalone interaction key in controls and hints', () => {
+    const keys = [
+      'menu.hint',
+      'ui.apply_hint',
+      'group_screen.hint',
+      'inventory_screen.hint',
+      'controls.interact',
+      'controls.battle',
+      'hint.ui_tut_move',
+      'hint.ui_tut_interact',
+      'hint.ui_tut_interact_far',
+      'hint.ui_tut_doc_read',
+      'hint.ui_tut_battle_basic',
+      'hint.ui_tut_fresco_flash_ok',
+      'hint.ui_tut_galoshes',
+    ];
+    for (const key of keys) {
+      const value = t(tree, key);
+      expect(value, key).not.toBe(key);
+      expect(value, key).toMatch(/\bE\b/);
+      expect(value, key).toContain('Enter');
+      expect(value, key).toContain('Z');
+    }
+    // QTE accepts only Space/Enter: E must stay out of the QTE copy and controls.
+    for (const key of ['controls.qte', 'hint.ui_tut_qte', 'hint.ui_tut_qte_fail']) {
+      expect(t(tree, key), key).not.toMatch(/\bE\b/);
     }
   });
 

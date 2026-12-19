@@ -27,7 +27,7 @@ import {
   type HintContext,
 } from '../ui/tutorial';
 import { DIRS, DIR_VEC } from './dir';
-import { isCancel, isConfirm } from '../ui/widgets';
+import { isCancel, isConfirmOrInteract } from '../ui/widgets';
 import { SCREEN_SCENES, showEnding, showPrototypeEnd, showTitle, type ScreenMode } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
 import { expandEncounter, virtualSteps } from '../systems/EncounterSystem';
@@ -411,7 +411,7 @@ export class Session {
       return;
     }
     if (this.mode === 'dialog') {
-      if (isConfirm(code) || code === 'KeyE') this.advance();
+      if (isConfirmOrInteract(code)) this.advance();
       return;
     }
     if (isScreenMode(this.mode)) {
@@ -425,7 +425,7 @@ export class Session {
     else if (code === 'KeyM') this.openMap();
     else if (code === 'Tab') this.cycleGroup();
     else if (isCancel(code)) this.openPause();
-    else if (isConfirm(code) || code === 'KeyE') void this.interact();
+    else if (isConfirmOrInteract(code)) void this.interact();
   }
 
   /** Opens the map screen only after the wall plan has been found. */

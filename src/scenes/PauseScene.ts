@@ -3,7 +3,7 @@ import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { pauseMenuKeys, type PauseMenuKey } from '../ui/views';
-import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 const CONTROL_KEYS = [
   'controls.move',
@@ -117,7 +117,7 @@ export class PauseScene extends Phaser.Scene {
         session.closeScreen();
         return;
       }
-    } else if (isConfirm(code) || code === 'KeyE') {
+    } else if (isConfirmOrInteract(code)) {
       const row = rows[this.cursor];
       if (row) {
         audioOf(this).play('sfx_ui_confirm');

@@ -4,7 +4,7 @@ import { audioOf, sessionOf } from '../ui/registry';
 import { hintById } from '../ui/tutorial';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { journalModel, type JournalDocView, type JournalModel } from '../ui/views';
-import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 export class JournalScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -57,7 +57,7 @@ export class JournalScene extends Phaser.Scene {
       if (list.length > 0) {
         if (dir === 'up') this.cursor = (this.cursor - 1 + list.length) % list.length;
         else if (dir === 'down') this.cursor = (this.cursor + 1) % list.length;
-        else if (isConfirm(code) || code === 'KeyE') {
+        else if (isConfirmOrInteract(code)) {
           const doc = list[this.cursor];
           if (doc) {
             audioOf(this).play('sfx_ui_confirm');

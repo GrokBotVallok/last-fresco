@@ -10,7 +10,8 @@ describe('ui/theme prototype adaptation', () => {
     expect(theme.SCREEN_H).toBe(constants.SCREEN_H);
     expect(theme.HUD_Y).toBe(constants.HUD_Y);
     expect(theme.HUD_Y + constants.HUD_H).toBe(constants.SCREEN_H);
-    expect(theme.SCREEN_W).toBe(480);
+    expect(theme.SCREEN_W).toBe(480 * constants.SCREEN_SCALE);
+    expect(theme.SCREEN_H).toBe(270 * constants.SCREEN_SCALE);
   });
 
   it('keeps old screen literals out of theme.ts', () => {

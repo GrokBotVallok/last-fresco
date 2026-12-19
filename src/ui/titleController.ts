@@ -15,7 +15,7 @@ import {
   type SaveTarget,
 } from '../systems/SaveSystem';
 import { saveDownloadName, slotSummary } from './saveFiles';
-import { isCancel, isConfirm, menuDir } from './widgets';
+import { isCancel, isConfirmOrInteract, menuDir } from './widgets';
 
 export type TitlePage =
   | 'root'
@@ -86,7 +86,7 @@ export class TitleController {
       this.goBack();
       return;
     }
-    if (isConfirm(code) || code === 'KeyE') {
+    if (isConfirmOrInteract(code)) {
       void rows[this.cursor]?.run();
     }
   }

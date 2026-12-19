@@ -9,7 +9,7 @@ import { saveContextFor } from '../systems/SaveSystem';
 import { downloadJsonFile, pickJsonFile } from '../ui/saveFiles';
 import { TitleController, type TitleRow } from '../ui/titleController';
 import { TITLE_BACKDROP_ALPHA, titleLayout, TITLE_PANEL } from '../ui/titleLayout';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { debugFlag, querySeed } from './shot';
 import { loadWorldTilemap } from './worldTilemap';
@@ -85,7 +85,7 @@ export class TitleScene extends Phaser.Scene {
     const dir = menuDir(code);
     if (dir === 'up' || dir === 'down') audioOf(this).play('sfx_ui_move');
     else if (isCancel(code) && page !== 'root') audioOf(this).play('sfx_ui_deny');
-    else if (isConfirm(code) || code === 'KeyE') audioOf(this).play('sfx_ui_confirm');
+    else if (isConfirmOrInteract(code)) audioOf(this).play('sfx_ui_confirm');
     this.controller.handleKey(code);
     if (this.scene.isActive()) this.redraw();
   }

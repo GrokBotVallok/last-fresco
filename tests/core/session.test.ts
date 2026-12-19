@@ -286,6 +286,28 @@ describe('Session owns GameState', () => {
     }
   });
 
+  it('performs interaction and advances dialogue with KeyE like Enter/Z', async () => {
+    const db = await content();
+    const eEvent: ContentDB['events'][number] = {
+      id: 'ev_keye_probe',
+      trigger: 'interact',
+      then: [{ say: { speaker: 'narrator', text: 'intro.1' } }, { setFlag: 'keye_probe' }],
+    };
+    const { session } = await makeSession(withInteractEvent(db, eEvent));
+    try {
+      session.newGame(5);
+      session.handleKey('KeyE');
+      await vi.waitFor(() => expect(session.mode).toBe('dialog'));
+      expect(session.line?.text).toBe(session.text('intro.1'));
+      expect(session.state.flags.keye_probe).toBeUndefined();
+      session.handleKey('KeyE');
+      await vi.waitFor(() => expect(session.mode).toBe('explore'));
+      expect(session.state.flags.keye_probe).toBe(true);
+    } finally {
+      session.destroy();
+    }
+  });
+
   it('resolves monster: and npc: speaker names from i18n', async () => {
     const { session } = await makeSession();
     try {

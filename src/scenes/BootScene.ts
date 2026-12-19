@@ -48,9 +48,7 @@ export class BootScene extends Phaser.Scene {
 
   async create(): Promise<void> {
     if (typeof window !== 'undefined') window.__FRESKA__ = { session: null, ready: false };
-    for (const key of this.textures.getTextureKeys()) {
-      this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
-    }
+    // Textures keep Phaser's default LINEAR filter (pixelArt is off in RENDER_CONFIG, #46).
     if (this.failed) {
       this.showError(this.failed);
       return;

@@ -1,4 +1,11 @@
 import Phaser from 'phaser';
+import {
+  BOOT_ERROR_FONT_SIZE,
+  BOOT_ERROR_WRAP,
+  BOOT_ERROR_X,
+  BOOT_ERROR_Y,
+  BOOT_SPRITESHEETS,
+} from '../bootConfig';
 import { loadContent } from '../core/ContentLoader';
 import { t } from '../core/i18n';
 import { MAP_IDS } from '../core/mapIds';
@@ -7,7 +14,7 @@ import { audioOf } from '../ui/registry';
 import { bindDebug } from '../ui/debugPanel';
 import { labelTouch } from '../ui/touchControls';
 import { consumeWarning, loadSettings } from '../ui/settings';
-import { FONT } from '../ui/theme';
+import { FONT, INK } from '../ui/theme';
 
 export class BootScene extends Phaser.Scene {
   private failed = '';
@@ -28,9 +35,12 @@ export class BootScene extends Phaser.Scene {
     this.load.setBaseURL(base);
     this.load.image('mansion', 'tilesets/mansion.png');
     for (const id of MAP_IDS) this.load.tilemapTiledJSON(id, `maps/${id}.tmj`);
-    this.load.spritesheet('heroes', 'art/sprites/heroes.png', { frameWidth: 16, frameHeight: 24 });
-    this.load.spritesheet('portraits', 'art/portraits.png', { frameWidth: 32, frameHeight: 40 });
-    this.load.spritesheet('icons', 'art/icons.png', { frameWidth: 16, frameHeight: 16 });
+    for (const [key, sheet] of Object.entries(BOOT_SPRITESHEETS)) {
+      this.load.spritesheet(key, sheet.url, {
+        frameWidth: sheet.frameWidth,
+        frameHeight: sheet.frameHeight,
+      });
+    }
     const images: ReadonlyArray<readonly [string, string]> = [
       ['wet_shadow', 'art/sprites/wet_shadow.png'],
       ['mold_rat', 'art/sprites/mold_rat.png'],
@@ -84,11 +94,11 @@ export class BootScene extends Phaser.Scene {
 
   private showError(message: string): void {
     if (typeof window !== 'undefined') window.__FRESKA__ = { session: null, ready: false, error: message };
-    this.add.text(16, 16, message, {
+    this.add.text(BOOT_ERROR_X, BOOT_ERROR_Y, message, {
       fontFamily: FONT,
-      fontSize: '14px',
-      color: '#f3e6d0',
-      wordWrap: { width: 448 },
+      fontSize: `${BOOT_ERROR_FONT_SIZE}px`,
+      color: INK,
+      wordWrap: { width: BOOT_ERROR_WRAP },
     });
   }
 }

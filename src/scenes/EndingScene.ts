@@ -125,7 +125,7 @@ export class EndingScene extends Phaser.Scene {
   private onKey(code: string): void {
     const session = this.session();
     if (!session) {
-      if (isConfirm(code) || isCancel(code)) showTitle(this.game);
+      if (isConfirm(code) || isCancel(code) || code === 'KeyE') showTitle(this.game);
       return;
     }
     if (this.page !== 'root' && isCancel(code)) {

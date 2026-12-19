@@ -201,13 +201,13 @@ export class UIScene extends Phaser.Scene {
         const item = (session.state.floorItems[group.roomId] ?? []).find(
           (entry) => entry.x === found.floor?.x && entry.y === found.floor?.y,
         );
-        hintText = `Enter/Z — ${item ? session.itemName(item.itemId) : session.text('ui.floor')}`;
+        hintText = `E/Enter/Z — ${item ? session.itemName(item.itemId) : session.text('ui.floor')}`;
       } else if (found?.locked) {
-        hintText = `Enter/Z — ${session.text('door.locked')}`;
+        hintText = `E/Enter/Z — ${session.text('door.locked')}`;
       } else if (found) {
-        hintText = `Enter/Z — ${session.text('ui.interact')}`;
+        hintText = `E/Enter/Z — ${session.text('ui.interact')}`;
       } else {
-        hintText = `Enter/Z — ${session.text('ui.interact')}`;
+        hintText = `E/Enter/Z — ${session.text('ui.interact')}`;
       }
     }
     if (hintText) {

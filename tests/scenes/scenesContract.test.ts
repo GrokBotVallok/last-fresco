@@ -97,6 +97,7 @@ describe('prototype scenes registration', () => {
     expect(ui).toContain("session.handleKey('KeyI')");
     expect(ui).toContain("session.handleKey('KeyJ')");
     expect(ui).toContain("session.handleKey('Enter')");
+    expect(ui).toContain('E/Enter/Z');
     expect(ui).toContain('this.draw.zone(');
   });
 

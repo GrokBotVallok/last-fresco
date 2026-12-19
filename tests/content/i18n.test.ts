@@ -392,6 +392,15 @@ describe('public/i18n/ru.json prototype texts', () => {
     expect(t(tree, 'hero.lev')).toBe('hero.lev');
   });
 
+  it('documents E as an interaction key in controls and hints', () => {
+    expect(t(tree, 'controls.interact')).toContain('E');
+    expect(t(tree, 'controls.interact')).toContain('Enter');
+    expect(t(tree, 'controls.interact')).toContain('Z');
+    for (const key of ['hint.ui_tut_move', 'hint.ui_tut_interact', 'hint.ui_tut_interact_far']) {
+      expect(t(tree, key), key).toContain('E');
+    }
+  });
+
   it('keeps all strings non-empty, without banned references or untranslated English prose', () => {
     const strings = stringsOf(tree);
     expect(strings.length).toBeGreaterThan(150);

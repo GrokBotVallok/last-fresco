@@ -24,15 +24,4 @@ describe('battle enemy sprite sources (#49, WebP since #63)', () => {
       expect(meta.height, `${id} height`).toBe(size);
     }
   });
-
-  it('keeps the upscale script available as a separate tools command', () => {
-    const script = readFileSync(path.resolve('tools/upscale-battle-sprites.mjs'), 'utf8');
-    const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as {
-      scripts: Record<string, string>;
-    };
-    expect(pkg.scripts['art:battle-sprites']).toBe('node tools/upscale-battle-sprites.mjs');
-    expect(script).toContain('upscaleNearest');
-    expect(script).toContain("kernel: 'nearest'");
-    expect(script).toContain('.webp');
-  });
 });

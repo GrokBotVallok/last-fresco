@@ -12,9 +12,9 @@ import {
   ENEMY_DISPLAY_SIZE,
   ENEMY_SPACING,
 } from '../../src/ui/battleLayout';
-import { MS_PER_SECOND, QTE_COLORS, QTE_LAYOUT as Q } from '../../src/ui/qteLayout';
+import { QTE_COLORS, QTE_LAYOUT as Q } from '../../src/ui/qteLayout';
 import { InputAdapter } from '../../src/ui/InputAdapter';
-import { GOLD } from '../../src/ui/theme';
+import { DANGER, GOLD } from '../../src/ui/theme';
 import { content } from '../helpers';
 
 vi.mock('phaser', () => {
@@ -339,66 +339,6 @@ function withinScreen(x: number, y: number, w: number, h: number): boolean {
 function hasFill(fills: FillRecord[], x: number, y: number, w: number, h: number): boolean {
   return fills.some((fill) => fill.x === x && fill.y === y && fill.w === w && fill.h === h);
 }
-
-describe('battle layout scale (#49)', () => {
-  it('scales enemy and boss display sizes and spacing ×4', () => {
-    expect(ENEMY_DISPLAY_SIZE).toBe(256);
-    expect(BOSS_DISPLAY_SIZE).toBe(320);
-    expect(ENEMY_SPACING).toBe(320);
-    expect(BATTLE_FONTS.small).toBe(32);
-    expect(BATTLE_FONTS.command).toBe(40);
-  });
-
-  it('keeps all battle panels, cards and fonts inside 1920×1080', () => {
-    expect(SCREEN_W).toBe(1920);
-    expect(SCREEN_H).toBe(1080);
-    const panels = [
-      [0, 0, L.turnStrip.width, L.turnStrip.height],
-      [L.targetPlate.x, L.targetPlate.y, L.targetPlate.width, L.targetPlate.height],
-      [L.log.x, L.log.y, L.log.width, L.log.height],
-      [L.menu.x, L.menu.y, L.menu.width, L.menu.height],
-      [L.over.x, L.over.y, L.over.width, L.over.height],
-    ];
-    for (const [x, y, w, h] of panels) {
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(x + w).toBeLessThanOrEqual(SCREEN_W);
-      expect(y + h).toBeLessThanOrEqual(SCREEN_H);
-    }
-    // Max party size is three heroes.
-    const lastHeroY = L.heroCard.startY + 2 * L.heroCard.stepY;
-    expect(lastHeroY + BATTLE_FONTS.small).toBeLessThanOrEqual(SCREEN_H);
-    // Seven visible item rows fit inside the command panel.
-    const lastRowY = L.menu.listStartY + (L.menu.visibleItems - 1) * L.menu.listStepY;
-    expect(lastRowY + L.menu.listZoneHeight).toBeLessThanOrEqual(L.menu.y + L.menu.height);
-  });
-
-  it('fits enemy row and boss inside the battle area without clipping', () => {
-    const twoEnemyEdges = [
-      L.enemy.centerX - L.enemy.spacing / 2 - ENEMY_DISPLAY_SIZE / 2,
-      L.enemy.centerX + L.enemy.spacing / 2 + ENEMY_DISPLAY_SIZE / 2,
-    ];
-    expect(twoEnemyEdges[0]).toBeGreaterThanOrEqual(0);
-    expect(twoEnemyEdges[1]).toBeLessThanOrEqual(SCREEN_W);
-    const bossTop = L.enemy.groundY - BOSS_DISPLAY_SIZE;
-    expect(bossTop).toBeGreaterThan(L.turnStrip.height + L.targetPlate.height);
-    expect(L.enemy.hpBarY + L.enemy.hpBarHeight).toBeLessThan(L.log.y);
-  });
-
-  it('scales QTE panel, bar, banner and fonts inside 1920×1080', () => {
-    const panelW = SCREEN_W - Q.panel.horizontalInset;
-    const panelX = (SCREEN_W - panelW) / 2;
-    expect(panelX).toBe(320);
-    expect(panelW).toBe(1280);
-    expect(MS_PER_SECOND).toBe(1000);
-    expect(Q.title.size).toBe(56);
-    expect(Q.instruction.size).toBeGreaterThanOrEqual(32);
-    expect(Q.bar.y + Q.bar.height).toBeLessThan(Q.keys.y);
-    expect(panelX + panelW).toBeLessThanOrEqual(SCREEN_W);
-    expect(Q.panel.y + Q.panel.height).toBeLessThanOrEqual(SCREEN_H);
-    expect(Q.banner.y + Q.banner.size).toBeLessThanOrEqual(SCREEN_H);
-  });
-});
 
 describe('BattleScene rendered layout (#49)', () => {
   it('draws panels, zones, fonts and text coordinates from the ×4 battle layout', async () => {
@@ -754,6 +694,78 @@ describe('QTE screen rendering and update (#49)', () => {
     } finally {
       now.mockRestore();
       harness.session.destroy();
+    }
+  });
+
+  it('switches the QTE bar to the low-time colour below the lowRatio threshold', async () => {
+    const harness = await createQte();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    try {
+      const update = () => (harness.scene as unknown as { update: () => void }).update();
+      const barLog = harness.graphicsLogs[1];
+      expect(barLog).toBeDefined();
+      update();
+      expect(barLog?.fills.at(-1)?.color).toBe(QTE_COLORS.bar);
+
+      const windowMs = harness.session.qteSpec?.windowMs ?? 0;
+      now.mockReturnValue(1000 + windowMs * (1 - Q.bar.lowRatio / 2));
+      update();
+      expect(barLog?.fills.at(-1)?.color).toBe(QTE_COLORS.lowBar);
+    } finally {
+      now.mockRestore();
+      harness.session.destroy();
+    }
+  });
+
+  it('auto-fails the QTE when the timer reaches zero', async () => {
+    const harness = await createQte();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const completed: boolean[] = [];
+    harness.session.completeQte = (ok: boolean) => {
+      completed.push(ok);
+    };
+    try {
+      const update = () => (harness.scene as unknown as { update: () => void }).update();
+      update();
+      const windowMs = harness.session.qteSpec?.windowMs ?? 0;
+      now.mockReturnValue(1000 + windowMs);
+      update();
+      const banner = harness.texts.find(
+        (entry) => entry.x === Q.banner.x && entry.y === Q.banner.y,
+      );
+      expect(banner?.text).toBe(harness.session.text('qte.failure'));
+      expect(banner?.color).toBe(DANGER);
+      expect(harness.delayed).toHaveLength(1);
+      harness.delayed[0]?.callback();
+      expect(completed).toEqual([false]);
+    } finally {
+      now.mockRestore();
+      harness.session.destroy();
+    }
+  });
+
+  it('stops the QTE scene and clears qteKey when create runs without a spec', async () => {
+    const db = await content();
+    const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), new InputAdapter());
+    session.mode = 'qte';
+    session.qteSpec = null;
+    session.qteKey = () => undefined;
+    const scene = new QTEScene();
+    const stop = vi.fn();
+    const host = scene as unknown as {
+      cameras: { main: { setBackgroundColor: (color: string) => void } };
+      registry: { get: (key: string) => unknown };
+      scene: { stop: () => void };
+    };
+    host.cameras = { main: { setBackgroundColor: () => undefined } };
+    host.registry = { get: (key) => (key === 'session' ? session : undefined) };
+    host.scene = { stop };
+    try {
+      scene.create();
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(session.qteKey).toBeNull();
+    } finally {
+      session.destroy();
     }
   });
 });

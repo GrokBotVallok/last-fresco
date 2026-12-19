@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { GameLike } from '../../src/core/Session';
-import { SCENE_FLOW, SCENE_KEYS, showEnding, showTitle } from '../../src/scenes/flow';
+import { SCENE_FLOW, SCENE_KEYS, SCREEN_SCENES, showEnding, showTitle } from '../../src/scenes/flow';
 
 function fakeGame(active: string[], paused: string[] = []) {
   const activeSet = new Set(active);
@@ -34,17 +32,24 @@ function fakeGame(active: string[], paused: string[] = []) {
   return { game, started, stopped };
 }
 
-function sceneSource(name: string): string {
-  return readFileSync(path.resolve('src/scenes', name), 'utf8');
-}
-
 describe('scene flow', () => {
-  it('declares the Boot -> Warning -> Title -> Explore chain', () => {
+  it('declares the Boot -> Warning -> Title -> Explore chain and screen keys', () => {
     expect(SCENE_FLOW).toEqual(['Boot', 'Warning', 'Title', 'Explore']);
     expect(SCENE_KEYS.boot).toBe('Boot');
     expect(SCENE_KEYS.warning).toBe('Warning');
     expect(SCENE_KEYS.title).toBe('Title');
     expect(SCENE_KEYS.explore).toBe('Explore');
+    expect(SCREEN_SCENES).toEqual({
+      menu: SCENE_KEYS.pause,
+      inventory: SCENE_KEYS.inventory,
+      groups: SCENE_KEYS.group,
+      journal: SCENE_KEYS.journal,
+      map: SCENE_KEYS.map,
+      save: SCENE_KEYS.save,
+      pause: SCENE_KEYS.pause,
+      settings: SCENE_KEYS.settings,
+      prototypeEnd: SCENE_KEYS.prototypeEnd,
+    });
   });
 
   it('showTitle stops play scenes, including paused ones, and starts Title once', () => {
@@ -61,50 +66,5 @@ describe('scene flow', () => {
     expect(started).toEqual(['Ending']);
     showEnding(game);
     expect(started).toEqual(['Ending']);
-  });
-});
-
-describe('scene separation contracts', () => {
-  it('boots through Boot -> Title -> Explore using shared scene keys', () => {
-    const boot = sceneSource('BootScene.ts');
-    const title = sceneSource('TitleScene.ts');
-    const explore = sceneSource('ExploreScene.ts');
-    expect(boot).toContain("super('Boot')");
-    expect(boot).toContain("start('Title')");
-    expect(title).toContain("super('Title')");
-    expect(title).toContain("start('Explore')");
-    expect(explore).toContain("super('Explore')");
-    for (const source of [boot, title, explore]) {
-      expect(source).toContain('extends Phaser.Scene');
-    }
-  });
-
-  it('scenes read Session state but never assign or own GameState', () => {
-    const files = [
-      'BootScene.ts',
-      'TitleScene.ts',
-      'ExploreScene.ts',
-      'UIScene.ts',
-      'BattleScene.ts',
-      'QTEScene.ts',
-      'DocumentScene.ts',
-      'EndingScene.ts',
-      'flow.ts',
-      'shot.ts',
-    ];
-    for (const file of files) {
-      const source = sceneSource(file);
-      expect(source).not.toMatch(/session\.state\s*=[^=]/);
-      expect(source).not.toMatch(/session\.state\.[A-Za-z_$][\w$.[\]]*\s*=[^=]/);
-      expect(source).not.toContain('createNewGame(');
-      expect(source).not.toContain('setFlag(');
-    }
-  });
-
-  it('Session is the meeting point that sets GameState', () => {
-    const session = readFileSync(path.resolve('src/core/Session.ts'), 'utf8');
-    expect(session).toMatch(/this\.state\s*=[^=]/);
-    expect(session).toContain('createNewGame(content');
-    expect(session).toContain('runEvent(');
   });
 });

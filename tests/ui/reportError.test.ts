@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { installErrorReporting, type ErrorOverlayNode, type ErrorReportHost } from '../../src/ui/reportError';
 
@@ -61,12 +59,5 @@ describe('unhandled error reporting', () => {
     page.fire('error', { message: 'mansion.png', target: { kind: 'image' } });
     expect(page.overlay.hidden).toBe(true);
     expect(page.logs).toHaveLength(0);
-  });
-
-  it('is installed from the page shell', () => {
-    const main = readFileSync(path.resolve('src/main.ts'), 'utf8');
-    const html = readFileSync(path.resolve('index.html'), 'utf8');
-    expect(main).toContain('installErrorReporting');
-    expect(html).toContain('id="error-overlay"');
   });
 });

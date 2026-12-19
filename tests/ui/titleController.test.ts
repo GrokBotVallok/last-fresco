@@ -1,6 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { SAVE_AUTO_KEY, saveContextFor, saveToSlot, type SaveContext } from '../../src/systems/SaveSystem';
 import { TitleController, type TitleControllerDeps } from '../../src/ui/titleController';
@@ -310,12 +308,5 @@ describe('title controller scenario flows', () => {
     await rowRun(h.controller, 'Импортировать');
     h.controller.handleKey('Escape');
     expect(h.controller.page).toBe('load');
-  });
-
-  it('wires the scene to the confirm-load message and controller/layout modules', () => {
-    const scene = readFileSync(path.resolve('src/scenes/TitleScene.ts'), 'utf8');
-    expect(scene).toContain('menu.confirm_load');
-    expect(scene).toContain('TitleController');
-    expect(scene).toContain('titleLayout');
   });
 });

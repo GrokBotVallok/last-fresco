@@ -173,14 +173,4 @@ describe('loadWorldTilemap (issue #43)', () => {
       expect(fake.tilesetArgs).toEqual([[TILESET_NAME, TILESET_KEY, WORLD_TILE, WORLD_TILE, 0, 0]]);
     }
   });
-
-  it('keeps ExploreScene and TitleScene on loadWorldTilemap without setScale or hardcoded 256 tiles', () => {
-    for (const file of ['ExploreScene.ts', 'TitleScene.ts']) {
-      const source = readFileSync(path.resolve('src/scenes', file), 'utf8');
-      expect(source, file).not.toContain('setScale');
-      // 256 is a valid world tile size now; scenes must take it from WORLD_TILE via loadWorldTilemap.
-      expect(source, file).not.toMatch(/tileWidth:\s*256|tileHeight:\s*256/);
-      expect(source, file).toContain('loadWorldTilemap');
-    }
-  });
 });

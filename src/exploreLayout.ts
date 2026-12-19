@@ -2,13 +2,14 @@ import {
   CAMERA_MARGIN_BOTTOM,
   CAMERA_MARGIN_SIDE,
   CAMERA_MARGIN_TOP,
+  MAP_H,
+  MAP_W,
   SCREEN_H,
   SCREEN_SCALE,
   SCREEN_W,
   WORLD_SCALE,
   WORLD_TILE,
 } from './core/constants';
-import { MAP_WORLD_H, MAP_WORLD_W } from './core/tilemapConfig';
 import { GOLD_FILL } from './ui/theme';
 
 /**
@@ -87,13 +88,18 @@ export const ROOM_FADE_COLOR = { r: 14, g: 17, b: 22 } as const;
 export const CAMERA_LERP = 0.15;
 export const CAMERA_DEADZONE = 64;
 
-/** Camera bounds: the whole map plus the 412/476/832 margins. */
-export function cameraBounds(): Rect {
+/**
+ * Camera bounds: the loaded room map (runtime width/height in tiles) plus the
+ * 412/476/832 margins. Falls back to the 30×14 map constants without runtime.
+ */
+export function cameraBounds(room?: { width: number; height: number }): Rect {
+  const mapW = (room?.width ?? MAP_W) * WORLD_TILE;
+  const mapH = (room?.height ?? MAP_H) * WORLD_TILE;
   return {
     x: -CAMERA_MARGIN_SIDE,
     y: -CAMERA_MARGIN_TOP,
-    width: MAP_WORLD_W + CAMERA_MARGIN_SIDE * 2,
-    height: MAP_WORLD_H + CAMERA_MARGIN_TOP + CAMERA_MARGIN_BOTTOM,
+    width: mapW + CAMERA_MARGIN_SIDE * 2,
+    height: mapH + CAMERA_MARGIN_TOP + CAMERA_MARGIN_BOTTOM,
   };
 }
 

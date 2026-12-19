@@ -158,7 +158,16 @@ function attach(
     listeners.set(event, set);
   };
   const host = scene as unknown as {
-    cameras: { main: { setBackgroundColor: (color: string) => void; fadeIn: () => void; shake?: () => void; transparent: boolean } };
+    cameras: { main: {
+      setBackgroundColor: (color: string) => void;
+      fadeIn: () => void;
+      shake?: () => void;
+      transparent: boolean;
+      setBounds: (x: number, y: number, width: number, height: number) => void;
+      setDeadzone: (width?: number, height?: number) => void;
+      startFollow: (target: object, roundPixels?: boolean, lerpX?: number, lerpY?: number) => void;
+      centerOn: (x: number, y: number) => void;
+    } };
     registry: { get: (key: string) => unknown; set: (key: string, value: unknown) => void };
     events: {
       on: (event: string, fn: () => void) => void;
@@ -200,6 +209,10 @@ function attach(
       fadeIn: () => undefined,
       shake: () => undefined,
       transparent: false,
+      setBounds: () => undefined,
+      setDeadzone: () => undefined,
+      startFollow: () => undefined,
+      centerOn: () => undefined,
     },
   };
   host.registry = {

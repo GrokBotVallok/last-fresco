@@ -2,15 +2,16 @@
 
 Браузерная top-down survival-horror RPG. Прототип первого акта **Z1–Z3**: 2005 год, осыпающийся особняк «Янтарная», бригада из пяти человек и фрески, которые дом слышит, когда их читают вслух.
 
-Оригинальные сюжет, имена, карты, тексты, музыка и пиксельный арт. Весь игровой текст — на русском (`public/i18n/ru.json`), строк в коде сцен нет.
+Оригинальные сюжет, имена, карты, тексты, музыка и арт. Целевой стиль — живописный (план детализации ×16, `план-х16.md`); пиксель-арт больше не целевой, текущие ассеты временно увеличены из прежних под кадры ×16/×4. Весь игровой текст — на русском (`public/i18n/ru.json`), строк в коде сцен нет.
 
 Стек: Phaser 3.87 + TypeScript 5.7 + Vite 6 + Zod 3.24 + Vitest 3 + ESLint 9 (Node >= 22).
 
 ## Экран и раскладка
 
-- Холст **480×270**, `pixelArt: false`, `antialias: true`, `roundPixels: true`, линейная фильтрация (`LINEAR`), масштаб `Phaser.Scale.FIT`.
-- Карта комнаты **30×14** тайлов по 16 px = **480×224** (`MAP_OX = MAP_OY = 0`); камера не скроллится.
-- Нижняя HUD/диалоговая полоса — **46 px** (`HUD_Y = 224 .. 269`).
+- Холст **1920×1080** (`SCREEN_W × SCREEN_H` = база 480×270 × `SCREEN_SCALE = 4`), `pixelArt: false`, `antialias: true`, `roundPixels: true`, линейная фильтрация (`LINEAR`, #46), масштаб `Phaser.Scale.FIT` + `CENTER_BOTH`.
+- Два масштаба: мир ×16 (`WORLD_SCALE = 16`) и экран ×4 (`SCREEN_SCALE = 4`). Логический тайл координат/карт/сохранений — **16 px** (`TILE`), мировой тайл на экране — **256 px** (`WORLD_TILE = TILE × WORLD_SCALE`).
+- Карта комнаты **30×14** логических тайлов = **7680×3584** мировых пикселей (`MAP_OX = MAP_OY = 0`). Камера `ExploreScene` скроллится за точкой активной группы: плавное слежение 0.15, мёртвая зона 64 px, без зума; границы карты расширены запасом **412** сверху, **476** снизу, **832** по бокам (#45), чтобы герой держался в центре и не уходил под полосы. `UIScene` поверх с неподвижной камерой.
+- Верхняя полоса — **120 px** (`TOP_BAR_H = 30 × 4`), нижняя HUD/диалоговая полоса — **184 px** (`HUD_H = 46 × 4`, `HUD_Y = 896 .. 1079`). Полосы лежат поверх окна мира, между ними видно примерно 7,5 × 3 мировых тайла.
 - Десять карт 30×14: девять комнат прототипа (`z1_porch`, `z1_vestibule`, `z1_cloakroom`, `z2_corridor`, `z2_kitchen`, `z2_pantry`, `z3_parlor`, `z3_dining`, `z3_east_hall`) и комната-финал `z4_corridor`.
 
 ## Запуск и команды
@@ -24,11 +25,13 @@ npm.cmd install
 # разработка: http://localhost:5173 (слушает 0.0.0.0:5173)
 npm.cmd run dev
 
-# генерация из исходников (после правки content-src/ или tools/)
-npm.cmd run build:maps     # content-src/maps/*.json -> public/maps/*.tmj + src/core/mapIds.ts
-npm.cmd run build:tileset  # временный тайлсет ×16: content-src/tilesets/mansion-16.png -> public/tilesets/mansion.webp (2048×1024, lossless WebP)
-npm.cmd run gen:audio      # только аудио -> public/audio/*.wav (арт в public/art и public/tilesets не трогает)
-npm.cmd run art:compress   # PNG в public/** -> WebP рядом (lossless; --quality для живописного арта, --delete-source)
+# генерация и подготовка ассетов из исходников (после правки content-src/ или tools/)
+npm.cmd run build:maps          # content-src/maps/*.json -> public/maps/*.tmj + src/core/mapIds.ts
+npm.cmd run build:tileset       # временный тайлсет ×16 (#43): исходник 128×64 -> public/tilesets/mansion.webp (2048×1024, 8×4 тайлов по 256, lossless WebP)
+npm.cmd run gen:audio           # только аудио -> public/audio/*.wav (14 файлов; арт в public/art и public/tilesets не трогает)
+npm.cmd run art:compress        # PNG-исходники в public/** -> WebP рядом (lossless; --quality 1..100 для живописи, --delete-source)
+npm.cmd run art:ui-sprites      # временные листы под кадры BootScene (#70): heroes/portraits/icons WebP, nearest-neighbour, идемпотентно
+npm.cmd run art:battle-sprites  # временные спрайты врагов (#49): 256×256 и босс 320×320 WebP, nearest ×4, идемпотентно
 
 # проверки
 npm.cmd test
@@ -41,9 +44,13 @@ npm.cmd run build          # tsc --noEmit && vite build -> dist/
 npm.cmd run preview        # http://localhost:4173
 ```
 
-`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav`. Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается. `build:tileset` (`tools/build-tileset.mjs`) — отдельный временный инструмент #43: он детерминированно увеличивает исходник 128×64 из `content-src/tilesets/mansion-16.png` до 2048×1024 (8×4 тайлов по 256 px) для отрисовки карт на тайле 256 без `setScale(16)` и кодирует результат в lossless WebP; в Pages-workflow не входит.
+`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav` (14 файлов: эмбиент, музыка/бой, SFX). Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается. `build:tileset` (`tools/build-tileset.mjs`) — отдельный временный инструмент #43: он детерминированно увеличивает исходник 128×64 из `content-src/tilesets/mansion-16.png` до 2048×1024 (8×4 тайлов по 256 px) для отрисовки карт на тайле 256 без `setScale(16)` и кодирует результат в lossless WebP; в Pages-workflow не входит, живописный тайлсет #57 заменит результат.
 
-Арт (`public/art/**`, `public/tilesets/mansion.webp`) с #63 поставляется в WebP: `art:compress` (`tools/compress-art.mjs`, флаги `--src`, `--out`, `--quality 1..100`, `--delete-source`) конвертирует PNG в WebP, по умолчанию lossless (точные пиксели пиксель-арта), а `--quality` включает lossy для будущей живописи #57. Прототипные 14 файлов сжались со 127 913 Б PNG (~125 КБ) до 42 848 Б WebP (~42 КБ). `BootScene` во время `preload` показывает центрированный прогресс-бар (база 240×8 на 480×270, ×4 = 960×32) и подпись «Загрузка N%», обновляя их по событию `progress` загрузчика и снимая слушатель при повторном входе. Целевые браузеры поддерживают WebP: Chrome/Edge 32+, Firefox 65+, Safari 14+/iOS 14+, Android Chrome/WebView; анимации WebP не используются.
+Арт (`public/art/**`, `public/tilesets/mansion.webp`) с #63 поставляется в **WebP**: 14 файлов (13 в `public/art` + тайлсет) занимают 44 696 Б (~44 КБ). `art:compress` (`tools/compress-art.mjs`, флаги `--src`, `--out`, `--quality 1..100`, `--delete-source`) конвертирует PNG-исходники в WebP, по умолчанию lossless (точные пиксели), а `--quality` включает lossy для будущей живописи #57. Временные апскейлеры `art:ui-sprites` (`tools/upscale-ui-sprites.mjs`, #70) и `art:battle-sprites` (`tools/upscale-battle-sprites.mjs`, #49) детерминированно (nearest-neighbour) приводят листы и спрайты к кадрам `BootScene` и размеру показа; повторный запуск идемпотентен. Сетки и базовые кадры UI-листов заданы общим конфигом `src/uiSpritesheets.json` (#73): его читают `BootScene` (`src/bootConfig.ts`), `art:ui-sprites` и валидатор.
+
+Листы и размеры ассетов: `heroes.webp` 1024×1920 — 5 героев × 4 направления, кадр 256×384 (`HERO_FRAME_W × HERO_FRAME_H`); `portraits.webp` 960×192 — 5 кадров 192×192 (`48 × SCREEN_SCALE`); `icons.webp` 1024×1024 — 13 иконок сеткой 4×4, кадр 256×256 (`ICON_FRAME_W × ICON_FRAME_H`); враги `wet_shadow`/`mold_rat`/`rag_doll` — 256×256, босс `boss_butler` — 320×320; записки — 160×200 (показ 640×800), фрески — 320×180 (показ 1280×720). Листы heroes/portraits/icons и враги сейчас временно увеличены из прежнего арта (#70, #49) и будут заменены живописью в #55–#62.
+
+`BootScene` во время `preload` показывает центрированный прогресс-бар (база 240×8 на 480×270, ×4 = 960×32) и подпись «Загрузка N%», обновляя их по событию `progress` загрузчика и снимая слушатель при повторном входе. Целевые браузеры поддерживают WebP: Chrome/Edge 32+, Firefox 65+, Safari 14+/iOS 14+, Android Chrome/WebView; анимации WebP не используются.
 
 `validate-content` проверяет контент в режиме `prototype`: Zod-схемы, статические ссылки, тексты, ассеты, правила контента и BFS-проходимость для всех 31 непустых подмножеств живых героев (`src/systems/PrototypeValidator.ts`). `validate-content:full` принимает `--mode full`, но пока выполняет только общие проверки (`validateGeneric`); проверки полной версии ещё не реализованы. Точечный запуск:
 
@@ -135,5 +142,6 @@ npm.cmd exec -- tsx tools/validate-content.ts --mode prototype --root public
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — устройство кода, состояние v2, системы, бой, сцены, генераторы и валидатор.
 - [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) — границы прототипа Z1–Z3 и ссылки на исходные документы 01–03.
-- [`docs/CHECKLIST.md`](docs/CHECKLIST.md) — финальный прогон и чек-лист критериев 01 §8 / 03 §9.1–9.2 (#40).
+- [`docs/CHECKLIST.md`](docs/CHECKLIST.md) — финальный прогон, чек-лист критериев 01 §8 / 03 §9.1–9.2 (#40) и итог пилота ×16 (#71).
 - [`PLAN.md`](PLAN.md) — архитектурный план и статус волн W1–W7.
+- [`план-х16.md`](план-х16.md) — план детализации ×16 (мир ×16, экран ×4, живописный стиль).

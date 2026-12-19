@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { QteSpec } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { hintById } from '../ui/tutorial';
+import { MS_PER_SECOND, QTE_COLORS, QTE_LAYOUT as L } from '../ui/qteLayout';
 import { DANGER, GOLD, INK, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, bar, panel } from '../ui/widgets';
 
@@ -26,7 +27,7 @@ export class QTEScene extends Phaser.Scene {
 
   create(): void {
     this.generation += 1;
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(QTE_COLORS.backdropCss);
     this.barGfx?.destroy();
     this.timerText?.destroy();
     this.banner?.destroy();
@@ -56,34 +57,45 @@ export class QTEScene extends Phaser.Scene {
       this.draw.clear();
     });
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 0.4);
+    g.fillStyle(QTE_COLORS.backdrop, L.overlayAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    const panelW = SCREEN_W - 160;
+    const panelW = SCREEN_W - L.panel.horizontalInset;
     const panelX = (SCREEN_W - panelW) / 2;
-    panel(g, panelX, 78, panelW, 116);
+    const contentW = panelW - L.panel.paddingX * 2;
+    panel(g, panelX, L.panel.y, panelW, L.panel.height);
     const titleKey = `qte.${spec.id}`;
     const title = session.text(titleKey);
-    this.draw.text(panelX + 16, 88, title === titleKey ? session.text('qte.plaster_title') : title, {
-      size: 14,
+    this.draw.text(panelX + L.panel.paddingX, L.title.y, title === titleKey ? session.text('qte.plaster_title') : title, {
+      size: L.title.size,
       color: GOLD,
-      width: panelW - 32,
+      width: contentW,
     });
-    this.draw.text(panelX + 16, 108, session.text('qte.instruction', { key: session.text('qte.keys') }), {
-      size: 8,
+    this.draw.text(panelX + L.panel.paddingX, L.instruction.y, session.text('qte.instruction', { key: session.text('qte.keys') }), {
+      size: L.instruction.size,
       color: INK,
-      width: panelW - 32,
+      width: contentW,
     });
     this.barGfx = this.add.graphics();
-    const keys = this.draw.text(panelX + 16, 170, `[${session.text('qte.keys')}]`, { size: 10, color: GOLD });
-    keys.setDepth(5);
-    const press = this.draw.text(SCREEN_W / 2, 170, session.text('touch.qte'), { size: 10, color: GOLD });
+    const keys = this.draw.text(panelX + L.keys.xOffset, L.keys.y, `[${session.text('qte.keys')}]`, {
+      size: L.keys.size,
+      color: GOLD,
+    });
+    keys.setDepth(L.keys.depth);
+    const press = this.draw.text(L.press.x, L.press.y, session.text('touch.qte'), {
+      size: L.press.size,
+      color: GOLD,
+    });
     press.setOrigin(0.5, 0);
-    this.draw.zone(panelX + panelW / 2 - 70, 166, 140, 22, () => {
+    this.draw.zone(panelX + panelW / 2 - L.press.zoneOffsetX, L.press.zoneY, L.press.zoneWidth, L.press.zoneHeight, () => {
       if (!this.finished) this.finish(true);
     });
     const hint = session.peekHint();
     if (hint && hintById(hint.id)?.modes.includes('qte')) {
-      this.draw.text(panelX + 16, 183, hint.text, { size: 8, color: INK, width: panelW - 32 });
+      this.draw.text(panelX + L.panel.paddingX, L.hint.y, hint.text, {
+        size: L.hint.size,
+        color: INK,
+        width: contentW,
+      });
       session.ackHint(hint.id);
     }
   }
@@ -98,14 +110,25 @@ export class QTEScene extends Phaser.Scene {
     const session = sessionOf(this);
     const g = gfx;
     g.clear();
-    const panelW = SCREEN_W - 160;
+    const panelW = SCREEN_W - L.panel.horizontalInset;
     const panelX = (SCREEN_W - panelW) / 2;
-    bar(g, panelX + 16, 132, panelW - 60, 10, ratio, left < spec.windowMs * 0.3 ? 0xd9433a : 0xd9b36a);
+    bar(
+      g,
+      panelX + L.panel.paddingX,
+      L.bar.y,
+      panelW - L.bar.rightInset,
+      L.bar.height,
+      ratio,
+      left < spec.windowMs * L.bar.lowRatio ? QTE_COLORS.lowBar : QTE_COLORS.bar,
+    );
     if (!this.timerText) {
-      this.timerText = this.draw.text(SCREEN_W - panelX - 16, 130, '', { size: 8, color: INK });
+      this.timerText = this.draw.text(SCREEN_W - panelX - L.timer.rightInset, L.timer.y, '', {
+        size: L.timer.size,
+        color: INK,
+      });
       this.timerText.setOrigin(1, 0);
     }
-    const sec = (left / 1000).toFixed(1).replace('.', ',');
+    const sec = (left / MS_PER_SECOND).toFixed(1).replace('.', ',');
     this.timerText.setText(session.text('qte.time_left', { sec }));
     if (left <= 0 && this.started >= 0) this.finish(false);
   }
@@ -117,12 +140,12 @@ export class QTEScene extends Phaser.Scene {
     const session = sessionOf(this);
     audioOf(this).play(ok ? 'sfx_ui_confirm' : 'sfx_ui_deny');
     if (this.banner) this.banner.destroy();
-    this.banner = this.draw.text(SCREEN_W / 2, 152, session.text(ok ? 'qte.success' : 'qte.failure'), {
-      size: 16,
+    this.banner = this.draw.text(L.banner.x, L.banner.y, session.text(ok ? 'qte.success' : 'qte.failure'), {
+      size: L.banner.size,
       color: ok ? GOLD : DANGER,
     });
     this.banner.setOrigin(0.5, 0);
-    this.time.delayedCall(250, () => {
+    this.time.delayedCall(L.completionDelayMs, () => {
       if (generation !== this.generation) return;
       session.completeQte(ok);
     });

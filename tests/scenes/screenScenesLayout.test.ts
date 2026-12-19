@@ -1,12 +1,22 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_TILE } from '../../src/core/constants';
+import { MAP_H, MAP_W, SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_SCALE, WORLD_TILE } from '../../src/core/constants';
 import { Session, type GameLike } from '../../src/core/Session';
+import {
+  MAP_WORLD_H,
+  MAP_WORLD_W,
+  TILESET_COLUMNS,
+  TILESET_IMAGE_HEIGHT,
+  TILESET_IMAGE_WIDTH,
+  TILESET_NAME,
+  TILESET_ROWS,
+  TILESET_TILE_COUNT,
+} from '../../src/core/tilemapConfig';
 import { EndingScene } from '../../src/scenes/EndingScene';
 import { PrototypeEndScene } from '../../src/scenes/PrototypeEndScene';
 import { TitleScene } from '../../src/scenes/TitleScene';
-import { loadWorldTilemap } from '../../src/scenes/titleBackdrop';
+import { loadWorldTilemap } from '../../src/scenes/worldTilemap';
 import { WarningScene } from '../../src/scenes/WarningScene';
 import type { AudioBus } from '../../src/ui/audio';
 import { ENDING_LAYOUT } from '../../src/ui/endingLayout';
@@ -180,7 +190,7 @@ function attach(
   };
   const host = scene as unknown as {
     cameras: { main: { setBackgroundColor: (color: string) => void } };
-    registry: { get: (key: string) => unknown };
+    registry: { get: (key: string) => unknown; set: (key: string, value: unknown) => void };
     events: { on: () => void; off: () => void; once: (event: string, fn: () => void) => void };
     add: {
       text: (x: number, y: number, value: string, style?: { color?: string; fontSize?: string; wordWrap?: { width?: number } }) => TextNode;
@@ -200,7 +210,12 @@ function attach(
       },
     },
   };
-  host.registry = { get: (key) => services[key] };
+  host.registry = {
+    get: (key) => services[key],
+    set: (key, value) => {
+      services[key] = value;
+    },
+  };
   host.events = {
     on: () => undefined,
     off: () => undefined,
@@ -318,6 +333,58 @@ describe('screen scenes ×4 layout configs (#51)', () => {
     expect(PROTOTYPE_END_LAYOUT.root.left.truthFullSize).toBe(px(8));
     expect(PROTOTYPE_END_LAYOUT.root.rows.size).toBe(px(10));
     expect(PROTOTYPE_END_LAYOUT.panel.x).toBe(px(14));
+  });
+
+  it('matches real tmj tileset metadata and the 2048×1024 tileset PNG with tilemapConfig', () => {
+    const png = readFileSync(path.resolve('public/tilesets/mansion.png'));
+    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const imageWidth = png.readUInt32BE(16);
+    const imageHeight = png.readUInt32BE(20);
+    expect(imageWidth).toBe(TILESET_IMAGE_WIDTH);
+    expect(imageHeight).toBe(TILESET_IMAGE_HEIGHT);
+    expect([imageWidth, imageHeight]).toEqual([2048, 1024]);
+
+    const tmj = JSON.parse(readFileSync(path.resolve('public/maps/z1_porch.tmj'), 'utf8')) as {
+      width: number;
+      height: number;
+      tilewidth: number;
+      tileheight: number;
+      tilesets: Array<{
+        name: string;
+        tilewidth: number;
+        tileheight: number;
+        tilecount: number;
+        columns: number;
+        imagewidth: number;
+        imageheight: number;
+        margin: number;
+        spacing: number;
+      }>;
+    };
+    expect([tmj.width, tmj.height]).toEqual([MAP_W, MAP_H]);
+    expect(tmj.tilewidth * WORLD_SCALE).toBe(WORLD_TILE);
+    expect(tmj.tileheight * WORLD_SCALE).toBe(WORLD_TILE);
+    const tileset = tmj.tilesets[0];
+    expect(tileset).toMatchObject({
+      name: TILESET_NAME,
+      tilecount: TILESET_TILE_COUNT,
+      columns: TILESET_COLUMNS,
+      imagewidth: TILESET_IMAGE_WIDTH,
+      imageheight: TILESET_IMAGE_HEIGHT,
+      margin: 0,
+      spacing: 0,
+    });
+    expect(tileset.tilewidth * WORLD_SCALE).toBe(WORLD_TILE);
+    expect(tileset.tileheight * WORLD_SCALE).toBe(WORLD_TILE);
+    expect(tileset.imagewidth / WORLD_TILE).toBe(TILESET_COLUMNS);
+    expect(tileset.imageheight / WORLD_TILE).toBe(TILESET_ROWS);
+    expect(TILESET_COLUMNS * TILESET_ROWS).toBe(TILESET_TILE_COUNT);
+    expect(MAP_W * WORLD_TILE).toBe(MAP_WORLD_W);
+    expect(MAP_H * WORLD_TILE).toBe(MAP_WORLD_H);
+    expect(TITLE_BACKDROP_VIEW).toEqual({
+      offsetX: -(MAP_WORLD_W - SCREEN_W) / 2,
+      offsetY: -(MAP_WORLD_H - SCREEN_H) / 2,
+    });
   });
 
   it('fits every screen layout inside the 1920×1080 canvas', () => {
@@ -502,10 +569,9 @@ describe('TitleScene ×4 (#51)', () => {
       cache: { tilemap: { exists: () => true } },
       make: { tilemap: () => map },
     };
-    const result = loadWorldTilemap(scene as never, 'z1_porch', {
-      alpha: TITLE_BACKDROP_ALPHA,
-      offsetX: TITLE_BACKDROP_VIEW.offsetX,
-      offsetY: TITLE_BACKDROP_VIEW.offsetY,
+    const result = loadWorldTilemap(scene as never, 'z1_porch', undefined, TITLE_BACKDROP_ALPHA, {
+      x: TITLE_BACKDROP_VIEW.offsetX,
+      y: TITLE_BACKDROP_VIEW.offsetY,
     });
     expect(result).toBe(map);
     expect(map.setBaseTileSize).toHaveBeenCalledWith(WORLD_TILE, WORLD_TILE);
@@ -521,6 +587,32 @@ describe('TitleScene ×4 (#51)', () => {
     expect(titleSource).toContain('loadWorldTilemap');
     expect(titleSource).not.toContain('setScale');
     expect(titleSource).not.toMatch(/\b256\b/);
+  });
+
+  it.each(['KeyE', 'Enter', 'KeyZ'])('confirms the root menu with %s while a session is active', async (code) => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('sessionStorage', memoryStorage());
+    const db = await content();
+    const input = new InputAdapter();
+    const active = new Session(fakeGame(), db, db.i18n, fakeAudio(), input);
+    const services: Record<string, unknown> = {
+      content: db,
+      i18n: db.i18n,
+      input,
+      audio: fakeAudio(),
+      session: active,
+    };
+    const scene = new TitleScene();
+    const host = attach(scene, services);
+    try {
+      scene.create();
+      input.tap(code);
+      scene.update();
+      expect(host.started).toContain('Explore');
+    } finally {
+      (scene as unknown as { shutdownHost?: () => void }).shutdownHost?.();
+      (services.session as Session | null)?.destroy();
+    }
   });
 });
 
@@ -570,6 +662,27 @@ describe('EndingScene ×4 (#51)', () => {
       session.destroy();
     }
   });
+
+  it.each(['KeyE', 'Enter', 'KeyZ'])('confirms the menu button with %s while a session is active', async (code) => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('sessionStorage', memoryStorage());
+    const db = await content();
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, fakeAudio(), input);
+    session.mode = 'ending';
+    const toTitle = vi.spyOn(session, 'toTitle').mockImplementation(() => undefined);
+    const scene = new EndingScene();
+    attach(scene, { session, content: db, i18n: db.i18n, input, audio: fakeAudio() });
+    try {
+      scene.create();
+      input.tap(code);
+      scene.update();
+      expect(toTitle).toHaveBeenCalledTimes(1);
+    } finally {
+      (scene as unknown as { shutdownHost?: () => void }).shutdownHost?.();
+      session.destroy();
+    }
+  });
 });
 
 describe('PrototypeEndScene ×4 (#51)', () => {
@@ -611,6 +724,27 @@ describe('PrototypeEndScene ×4 (#51)', () => {
         expect(zone.w).toBe(PROTOTYPE_END_LAYOUT.load.rows.zoneWidth);
         expect(zone.h).toBe(PROTOTYPE_END_LAYOUT.load.rows.zoneHeight);
       }
+    } finally {
+      (scene as unknown as { shutdownHost?: () => void }).shutdownHost?.();
+      session.destroy();
+    }
+  });
+
+  it.each(['KeyE', 'Enter', 'KeyZ'])('confirms the menu button with %s while a session is active', async (code) => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('sessionStorage', memoryStorage());
+    const db = await content();
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, fakeAudio(), input);
+    session.mode = 'prototypeEnd';
+    const toTitle = vi.spyOn(session, 'toTitle').mockImplementation(() => undefined);
+    const scene = new PrototypeEndScene();
+    attach(scene, { session, content: db, i18n: db.i18n, input, audio: fakeAudio() });
+    try {
+      scene.create();
+      input.tap(code);
+      scene.update();
+      expect(toTitle).toHaveBeenCalledTimes(1);
     } finally {
       (scene as unknown as { shutdownHost?: () => void }).shutdownHost?.();
       session.destroy();

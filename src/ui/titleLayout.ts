@@ -1,4 +1,5 @@
-import { MAP_H, MAP_W, SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_TILE } from '../core/constants';
+import { SCREEN_H, SCREEN_SCALE, SCREEN_W } from '../core/constants';
+import { MAP_WORLD_H, MAP_WORLD_W } from '../core/tilemapConfig';
 
 /**
  * Shared title-screen panel geometry, scene layout and layout math (03 §2.1, §4.1).
@@ -15,16 +16,15 @@ export const TITLE_PANEL = { x: px(84), y: px(18), w: px(312), h: px(234) } as c
 export const TITLE_PANEL_BOTTOM = TITLE_PANEL.y + TITLE_PANEL.h;
 
 /**
- * World-scale tilemap backdrop view (#43, tile 256 px): the 30×14 start room is
- * 7680×3584 world px, so the screen shows its centre crop behind the veil.
+ * World-scale tilemap backdrop view (#43): the 30×14 start room is
+ * MAP_WORLD_W×MAP_WORLD_H world px, so the screen shows its centre crop behind the veil.
  */
 export const TITLE_BACKDROP_VIEW = {
-  offsetX: -(MAP_W * WORLD_TILE - SCREEN_W) / 2,
-  offsetY: -(MAP_H * WORLD_TILE - SCREEN_H) / 2,
+  offsetX: -(MAP_WORLD_W - SCREEN_W) / 2,
+  offsetY: -(MAP_WORLD_H - SCREEN_H) / 2,
 } as const;
 
 export const TITLE_LAYOUT = {
-  backdropAlpha: TITLE_BACKDROP_ALPHA,
   veilAlpha: 0.66,
   panelAlpha: 0.92,
   title: { x: SCREEN_W / 2, y: px(28), size: px(22) },

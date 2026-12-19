@@ -172,7 +172,7 @@ export class PrototypeEndScene extends Phaser.Scene {
     if (this.page === 'root') {
       const root = layout.root;
       this.draw.text(root.paragraph1.x, root.paragraph1.y, session.text('prototype_end.p1'), {
-        size: root.statsSize,
+        size: root.paragraph1.size,
         color: INK,
         width: root.paragraph1.width,
       });

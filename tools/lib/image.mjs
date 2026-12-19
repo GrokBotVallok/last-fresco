@@ -1,5 +1,5 @@
-import { deflateSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { deflateSync, inflateSync } from 'node:zlib';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 function crc32(buf) {
@@ -18,6 +18,92 @@ function chunk(type, data) {
   const crc = Buffer.alloc(4);
   crc.writeUInt32BE(crc32(body));
   return Buffer.concat([len, body, crc]);
+}
+
+/**
+ * Decodes a non-interlaced 8-bit RGB/RGBA PNG into an `Img` (RGBA pixels),
+ * supporting all five PNG scanline filters. Accepts a Buffer or a file path.
+ */
+export function readPng(input) {
+  const buf = Buffer.isBuffer(input) ? input : readFileSync(input);
+  const label = Buffer.isBuffer(input) ? 'PNG buffer' : input;
+  if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
+    throw new Error(`${label}: not a PNG file`);
+  }
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlace = 0;
+  const idat = [];
+  while (offset < buf.length) {
+    const length = buf.readUInt32BE(offset);
+    const type = buf.toString('ascii', offset + 4, offset + 8);
+    const data = buf.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      interlace = data[12];
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+    offset += 12 + length;
+  }
+  if (width <= 0 || height <= 0) throw new Error(`${label}: PNG missing IHDR`);
+  if (bitDepth !== 8 || (colorType !== 6 && colorType !== 2) || interlace !== 0) {
+    throw new Error(
+      `${label}: unsupported PNG format (depth ${bitDepth}, colour ${colorType}, interlace ${interlace})`,
+    );
+  }
+  const channels = colorType === 6 ? 4 : 3;
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  const img = new Img(width, height);
+  let previous = Buffer.alloc(stride);
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = y * (stride + 1);
+    const filter = raw[rowStart];
+    const source = raw.subarray(rowStart + 1, rowStart + 1 + stride);
+    const row = Buffer.alloc(stride);
+    for (let i = 0; i < stride; i += 1) {
+      const left = i >= channels ? row[i - channels] : 0;
+      const up = previous[i];
+      const upLeft = i >= channels ? previous[i - channels] : 0;
+      let value = source[i];
+      if (filter === 1) value += left;
+      else if (filter === 2) value += up;
+      else if (filter === 3) value += Math.floor((left + up) / 2);
+      else if (filter === 4) {
+        const p = left + up - upLeft;
+        const pa = Math.abs(p - left);
+        const pb = Math.abs(p - up);
+        const pc = Math.abs(p - upLeft);
+        value += pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+      } else if (filter !== 0) {
+        throw new Error(`${label}: unknown PNG filter ${filter}`);
+      }
+      row[i] = value & 255;
+    }
+    if (channels === 4) {
+      row.copy(img.data, y * stride);
+    } else {
+      for (let x = 0; x < width; x += 1) {
+        const src = x * 3;
+        const dst = (y * width + x) * 4;
+        img.data[dst] = row[src];
+        img.data[dst + 1] = row[src + 1];
+        img.data[dst + 2] = row[src + 2];
+        img.data[dst + 3] = 255;
+      }
+    }
+    previous = row;
+  }
+  return img;
 }
 
 export function pngBuffer(img) {

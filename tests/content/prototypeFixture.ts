@@ -1,7 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { TILE } from '../../src/core/constants';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { spawnIndex, type MapObject, type RoomRuntime } from '../../src/core/roomRuntime';
+import {
+  TILESET_COLUMNS,
+  TILESET_IMAGE_HEIGHT,
+  TILESET_IMAGE_WIDTH,
+  TILESET_TILE_COUNT,
+} from '../../src/core/tilemapConfig';
 import { UI_KEYS } from '../../src/systems/ContentValidate';
 import type {
   Action,
@@ -259,10 +266,18 @@ function makeRuntime(spec: RoomSpec): RoomRuntime {
     id: spec.id,
     width: W,
     height: H,
-    tileWidth: 16,
-    tileHeight: 16,
+    tileWidth: TILE,
+    tileHeight: TILE,
     layers: ['ground', 'walls', 'objects'],
     tileset: 'mansion',
+    tilesetTileWidth: TILE,
+    tilesetTileHeight: TILE,
+    tilesetMargin: 0,
+    tilesetSpacing: 0,
+    tilesetImageWidth: TILESET_IMAGE_WIDTH,
+    tilesetImageHeight: TILESET_IMAGE_HEIGHT,
+    tilesetColumns: TILESET_COLUMNS,
+    tilesetTileCount: TILESET_TILE_COUNT,
     blocked,
     objects,
   };
@@ -1070,6 +1085,14 @@ function tmjOf(runtime: RoomRuntime): unknown {
       {
         firstgid: 1,
         name: runtime.tileset ?? 'mansion',
+        tilewidth: runtime.tilesetTileWidth,
+        tileheight: runtime.tilesetTileHeight,
+        tilecount: runtime.tilesetTileCount ?? undefined,
+        columns: runtime.tilesetColumns ?? undefined,
+        imagewidth: runtime.tilesetImageWidth ?? undefined,
+        imageheight: runtime.tilesetImageHeight ?? undefined,
+        margin: runtime.tilesetMargin,
+        spacing: runtime.tilesetSpacing,
         tiles: [{ id: 1, properties: [{ name: 'collides', type: 'bool', value: true }] }],
       },
     ],

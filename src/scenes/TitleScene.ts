@@ -12,7 +12,7 @@ import { TITLE_BACKDROP_ALPHA, TITLE_BACKDROP_VIEW, TITLE_LAYOUT, TITLE_PANEL, t
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { GOLD, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { debugFlag, querySeed } from './shot';
-import { loadWorldTilemap } from './titleBackdrop';
+import { loadWorldTilemap } from './worldTilemap';
 
 const CONTROL_KEYS = [
   'controls.move',
@@ -152,15 +152,10 @@ export class TitleScene extends Phaser.Scene {
     const tree = i18nOf(this);
     const content = contentOf(this);
     const startRoom = content.manifest.startRoom;
-    const startRuntime = content.runtime.find((room) => room.id === startRoom) as
-      | { tilesetMargin?: number; tilesetSpacing?: number }
-      | undefined;
-    this.backdrop = loadWorldTilemap(this, startRoom, {
-      alpha: TITLE_BACKDROP_ALPHA,
-      offsetX: TITLE_BACKDROP_VIEW.offsetX,
-      offsetY: TITLE_BACKDROP_VIEW.offsetY,
-      tilesetMargin: startRuntime?.tilesetMargin,
-      tilesetSpacing: startRuntime?.tilesetSpacing,
+    const startRuntime = content.runtime.find((room) => room.id === startRoom);
+    this.backdrop = loadWorldTilemap(this, startRoom, startRuntime, TITLE_BACKDROP_ALPHA, {
+      x: TITLE_BACKDROP_VIEW.offsetX,
+      y: TITLE_BACKDROP_VIEW.offsetY,
     });
     const veil = this.add.rectangle(
       SCREEN_W / 2,

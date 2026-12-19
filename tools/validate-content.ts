@@ -78,6 +78,18 @@ export function formatSummary(content: ContentDB, mode?: ContentMode): string {
   ].join(', ');
 }
 
+function pngSize(file: string): { width: number; height: number } | null {
+  try {
+    const buf = readFileSync(file);
+    if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
+      return null;
+    }
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  } catch {
+    return null;
+  }
+}
+
 export async function validateAt(
   rootDir: string,
   mode?: ContentMode,
@@ -86,6 +98,7 @@ export async function validateAt(
   const content = await loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
   const result = validateContentDetailed(content, {
     fileExists: (file) => existsSync(path.join(root, file)),
+    imageSize: (file) => pngSize(path.join(root, file)),
     mode,
   });
   return { content, mode: result.mode, errors: result.errors };

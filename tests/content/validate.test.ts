@@ -8,6 +8,50 @@ import { buildLegacyContent, buildPrototypeContent, clonePrototype } from './pro
 
 const opts = { fileExists: () => true } as const;
 
+describe('ContentValidate tileset contract (issue #43)', () => {
+  it('accepts the real 2048x1024 x16 tileset and rejects a 128x64 sheet for 256px tiles', () => {
+    const db = buildPrototypeContent();
+    expect(validateContent(db, opts)).toEqual([]);
+    expect(
+      validateContent(db, {
+        ...opts,
+        imageSize: () => ({ width: 2048, height: 1024 }),
+      }),
+    ).toEqual([]);
+    const tooSmall = validateContent(db, {
+      ...opts,
+      imageSize: () => ({ width: 128, height: 64 }),
+    });
+    expect(tooSmall.some((error) => error.includes('tileset image is 128x64, expected 2048x1024'))).toBe(true);
+  });
+
+  it('rejects mismatched tileset tile size, grid metadata and margin/spacing', () => {
+    const wrongTile = buildPrototypeContent();
+    const room = wrongTile.runtime[0];
+    if (!room) throw new Error('runtime');
+    room.tilesetTileWidth = 8;
+    expect(validateContent(wrongTile, opts).some((error) => error.includes('tileset tile size must be'))).toBe(true);
+
+    const wrongGrid = buildPrototypeContent();
+    const gridRoom = wrongGrid.runtime[0];
+    if (!gridRoom) throw new Error('runtime');
+    gridRoom.tilesetImageWidth = 128;
+    gridRoom.tilesetImageHeight = 64;
+    expect(
+      validateContent(wrongGrid, opts).some((error) => error.includes('does not slice into 256x256 tiles')),
+    ).toBe(true);
+
+    const badPadding = buildPrototypeContent();
+    const padded = badPadding.runtime[0];
+    if (!padded) throw new Error('runtime');
+    padded.tilesetMargin = 3;
+    padded.tilesetSpacing = 1;
+    expect(
+      validateContent(badPadding, opts).some((error) => error.includes('does not slice into 256x256 tiles')),
+    ).toBe(true);
+  });
+});
+
 function eventOf(db: ContentDB, id: string): EventDef {
   const event = db.events.find((entry) => entry.id === id);
   if (!event) throw new Error(`event ${id}`);

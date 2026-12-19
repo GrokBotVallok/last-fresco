@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
-import { FONT, GOLD, INK, SCREEN_W } from './theme';
+import { TOAST_LAYOUT } from './modalLayout';
+import { FONT, GOLD, INK, STRIP_FILL } from './theme';
 
 export function panel(
   g: Phaser.GameObjects.Graphics,
@@ -89,18 +90,16 @@ export class DrawList {
   }
 }
 
-/** Toast strip shared by the HUD and modal screens (03 §3.4). */
-export function toastOverlay(draw: DrawList, text: string, until: number, y = 30): void {
+/** Toast strip shared by modal screens, scaled ×4 via TOAST_LAYOUT (03 §3.4, #52). */
+export function toastOverlay(draw: DrawList, text: string, until: number, y = TOAST_LAYOUT.y): void {
   if (!text || Date.now() > until) return;
-  const width = Math.min(SCREEN_W - 160, 300);
-  const x = (SCREEN_W - width) / 2;
   const g = draw.gfx();
-  panel(g, x, y, width, 20, 0x0e1116, 0.95);
-  const labelNode = draw.text(SCREEN_W / 2, y + 5, text, {
-    size: 9,
+  panel(g, TOAST_LAYOUT.x, y, TOAST_LAYOUT.width, TOAST_LAYOUT.height, STRIP_FILL, TOAST_LAYOUT.alpha);
+  const labelNode = draw.text(TOAST_LAYOUT.textX, y + TOAST_LAYOUT.textY - TOAST_LAYOUT.y, text, {
+    size: TOAST_LAYOUT.textSize,
     color: GOLD,
     align: 'center',
-    width: width - 8,
+    width: TOAST_LAYOUT.textWidth,
   });
   labelNode.setOrigin(0.5, 0);
 }

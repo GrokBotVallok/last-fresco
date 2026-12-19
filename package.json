@@ -16,6 +16,8 @@
     "validate-content": "tsx tools/validate-content.ts --mode prototype",
     "validate-content:full": "tsx tools/validate-content.ts --mode full",
     "build:maps": "node tools/build-maps.mjs",
+    "build:tileset": "node tools/build-tileset.mjs",
+    "art:battle-sprites": "node tools/upscale-battle-sprites.mjs",
     "gen:audio": "node tools/gen-assets.mjs"
   },
   "dependencies": {

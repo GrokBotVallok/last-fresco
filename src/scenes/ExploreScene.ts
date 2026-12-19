@@ -13,12 +13,20 @@ export class ExploreScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private map: Phaser.Tilemaps.Tilemap | null = null;
   private roomId = '';
+  private onResume = (): void => {
+    this.redrawActors();
+  };
 
   constructor() {
     super('Explore');
   }
 
   create(): void {
+    // The tilemap is destroyed on shutdown, but roomId would skip rebuilding the same room.
+    this.roomId = '';
+    this.map?.destroy();
+    this.map = null;
+    this.events.off('resume', this.onResume);
     this.cameras.main.setBackgroundColor(BACKDROP);
     if (!this.scene.isActive('UI')) this.scene.launch('UI');
     this.scene.bringToTop('UI');
@@ -30,13 +38,15 @@ export class ExploreScene extends Phaser.Scene {
       offState();
       offRoom();
       offFx();
+      this.events.off('resume', this.onResume);
       this.map?.destroy();
       this.map = null;
+      this.roomId = '';
       this.draw.clear();
     };
     this.events.once('shutdown', shutdown);
     this.events.once('destroy', shutdown);
-    this.events.on('resume', () => this.redrawActors());
+    this.events.on('resume', this.onResume);
     const roomId = activeGroup(session.state)?.roomId ?? session.content.manifest.startRoom;
     this.showRoom(roomId);
     const shot = takeShot();

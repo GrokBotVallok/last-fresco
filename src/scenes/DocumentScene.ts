@@ -44,6 +44,7 @@ export class DocumentScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor('#0e1116');
     this.scroll = 0;
+    this.maxScroll = 0;
     const session = sessionOf(this);
     const doc = session.doc;
     if (!doc) {

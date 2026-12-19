@@ -8,6 +8,7 @@ import { AudioBus } from './ui/audio';
 import { mountDebug } from './ui/debugPanel';
 import { InputAdapter } from './ui/InputAdapter';
 import { mountOrientation } from './ui/orientation';
+import { installErrorReporting } from './ui/reportError';
 import { mountTouch } from './ui/touchControls';
 import { BattleScene } from './scenes/BattleScene';
 import { BootScene } from './scenes/BootScene';
@@ -27,6 +28,8 @@ import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
 import { WarningScene } from './scenes/WarningScene';
 import './styles.css';
+
+installErrorReporting();
 
 const input = new InputAdapter();
 const audio = new AudioBus();

@@ -166,3 +166,22 @@ body[data-mode="qte"] #touch .acts button.qte {
 canvas:focus {
   outline: none;
 }
+
+#error-overlay {
+  position: fixed;
+  z-index: 20;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  max-height: 40vh;
+  overflow: auto;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  background: #3a1414;
+  color: #f3e6d0;
+  border: 2px solid #d9433a;
+  font: 14px/1.35 "PT Sans", sans-serif;
+  white-space: pre-wrap;
+  text-align: left;
+}

@@ -33,9 +33,12 @@ export class BattleScene extends Phaser.Scene {
 
   create(): void {
     // Phaser keeps the scene instance, so fields set during the previous battle survive.
+    this.autoToken += 1;
     this.done = false;
     this.waiting = false;
     this.phase = 'command';
+    this.targetMode = 'attack';
+    this.targetItemId = '';
     this.cmd = 0;
     this.target = 0;
     this.item = 0;
@@ -54,6 +57,7 @@ export class BattleScene extends Phaser.Scene {
     this.engine = new BattleEngine(config);
     session.battleKey = (code) => this.onKey(code);
     this.events.once('shutdown', () => {
+      this.autoToken += 1;
       session.battleKey = null;
       this.draw.clear();
     });
@@ -254,7 +258,9 @@ export class BattleScene extends Phaser.Scene {
           this.time.delayedCall(plan.durationMs, () => flash.destroy());
         }
       }
+      const generation = this.autoToken;
       const ack = () => {
+        if (generation !== this.autoToken) return;
         this.waiting = false;
         if (!this.scene.isActive()) return;
         this.engine.ack();

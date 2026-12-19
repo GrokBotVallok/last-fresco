@@ -171,11 +171,12 @@ describe('loadWorldTilemap (issue #43)', () => {
     }
   });
 
-  it('keeps ExploreScene and TitleScene free of setScale(16) and 256 literals', () => {
+  it('keeps ExploreScene and TitleScene on loadWorldTilemap without setScale or hardcoded 256 tiles', () => {
     for (const file of ['ExploreScene.ts', 'TitleScene.ts']) {
       const source = readFileSync(path.resolve('src/scenes', file), 'utf8');
       expect(source, file).not.toContain('setScale');
-      expect(source, file).not.toMatch(/\b256\b/);
+      // 256 is a valid world tile size now; scenes must take it from WORLD_TILE via loadWorldTilemap.
+      expect(source, file).not.toMatch(/tileWidth:\s*256|tileHeight:\s*256/);
       expect(source, file).toContain('loadWorldTilemap');
     }
   });

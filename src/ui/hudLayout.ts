@@ -9,6 +9,25 @@ import { HUD_H, HUD_Y, SCREEN_SCALE, SCREEN_W, TOP_BAR_H } from '../core/constan
  */
 const s = (base: number): number => base * SCREEN_SCALE;
 
+/**
+ * Bottom-bar hint column (#66): starts at the 8 px base inset and stops short of
+ * the I/J key chips so a wrapped tutorial line can never touch their labels or zones.
+ */
+const HINT_X = s(8);
+/** Gap between the hint column and the key-chip click zones (480×270 base 8 px, #66). */
+const CHIP_COLUMN_GAP = s(8);
+/** Left edge of the I/J chip click zones (480×270 base: 480 − 154 = 326 px, #48). */
+const CHIP_ZONE_X = SCREEN_W - s(154);
+/** Text column width available to the bottom-bar hints (#66). */
+const HINT_TEXT_WIDTH = CHIP_ZONE_X - CHIP_COLUMN_GAP - HINT_X;
+/**
+ * Conservative height of one 8 px base font line (base 10 px): two tutorial lines
+ * starting at y = HUD_Y + s(23) still fit the 46 px base HUD strip (#66).
+ */
+const HINT_LINE_HEIGHT = s(10);
+/** Wrapped lines reserved for the tutorial strip (content hints fit in two at HINT_TEXT_WIDTH). */
+const HINT_MAX_LINES = 2;
+
 export const HUD_LAYOUT = {
   /** Explore toast under the top bar (03 §3.4). */
   toast: {
@@ -61,7 +80,7 @@ export const HUD_LAYOUT = {
     height: HUD_H,
     alpha: 0.95,
     hint: {
-      x: s(8),
+      x: HINT_X,
       y: HUD_Y + s(7),
       size: s(9),
       width: s(300),
@@ -73,10 +92,12 @@ export const HUD_LAYOUT = {
       height: s(26),
     },
     tutorial: {
-      x: s(8),
+      x: HINT_X,
       y: HUD_Y + s(23),
       size: s(8),
-      width: s(318),
+      width: HINT_TEXT_WIDTH,
+      lineHeight: HINT_LINE_HEIGHT,
+      maxLines: HINT_MAX_LINES,
     },
     inventoryChip: {
       x: SCREEN_W - s(150),
@@ -84,7 +105,7 @@ export const HUD_LAYOUT = {
       size: s(8),
       width: s(70),
       zone: {
-        x: SCREEN_W - s(154),
+        x: CHIP_ZONE_X,
         y: HUD_Y + s(18),
         width: s(72),
         height: s(22),

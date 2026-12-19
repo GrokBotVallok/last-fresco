@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { BOOT_SPRITESHEETS } from '../../src/bootConfig';
 import { TILE } from '../../src/core/constants';
+import uiSpritesheets from '../../src/uiSpritesheets.json';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import { spawnIndex, type MapObject, type RoomRuntime } from '../../src/core/roomRuntime';
 import {
@@ -1126,6 +1128,20 @@ export function writePrototypeRoot(rootDir: string): void {
   for (const asset of ASSETS) {
     const target = path.join(rootDir, asset);
     mkdirSync(path.dirname(target), { recursive: true });
+    const sheetKey = Object.entries(BOOT_SPRITESHEETS).find(([, sheet]) => sheet.url === asset)?.[0];
+    if (sheetKey) {
+      // Valid PNG header at the target sheet size so spritesheet slicing validation passes.
+      const sheet = BOOT_SPRITESHEETS[sheetKey as keyof typeof BOOT_SPRITESHEETS];
+      const grid = (uiSpritesheets.sheets as Record<string, { targetColumns: number; targetRows: number }>)[
+        sheetKey
+      ]!;
+      const buf = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+      buf.writeUInt32BE(sheet.frameWidth * grid.targetColumns, 16);
+      buf.writeUInt32BE(sheet.frameHeight * grid.targetRows, 20);
+      writeFileSync(target, buf);
+      continue;
+    }
     writeFileSync(target, Buffer.alloc(0));
   }
 }

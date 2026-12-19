@@ -8,7 +8,7 @@
 | Команда | Результат |
 |---|---|
 | `npm.cmd run build:maps` | ✅ `maps written: 10`, рабочее дерево без изменений (генерация детерминирована) |
-| `npm.cmd run gen:assets` | ✅ `assets written`, рабочее дерево без изменений (генерация детерминирована) |
+| `npm.cmd run gen:audio` | ✅ `audio written: 14 files`, рабочее дерево без изменений (генерация детерминирована); PNG в `public/tilesets` и `public/art` не затрагиваются |
 | `npm.cmd run build` | ✅ `tsc --noEmit && vite build`, `dist/` собран |
 | `npm.cmd run lint` | ✅ `eslint .` без замечаний |
 | `npm.cmd test` | ✅ 59 файлов, 410 тестов passed |

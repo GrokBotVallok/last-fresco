@@ -15,5 +15,5 @@ export const BACKDROP = '#100c0a';
 export const PANEL = '#1c1412';
 
 // Screen geometry lives in core/constants.ts so scenes, touch controls and
-// tests share one contract (480x270 target; see PLAN §2.1 / #5).
+// tests share one contract (1920x1080 canvas = 480x270 base × SCREEN_SCALE).
 export { HUD_H, HUD_Y, SCREEN_H, SCREEN_W };

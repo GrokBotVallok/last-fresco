@@ -54,13 +54,54 @@ function listFiles(dir: string): string[] {
   return out.sort();
 }
 
+const canonicalAudio = [
+  'audio/amb_z1.wav',
+  'audio/amb_z2.wav',
+  'audio/amb_z3.wav',
+  'audio/sfx_camera.wav',
+  'audio/sfx_ui_move.wav',
+  'audio/sfx_ui_confirm.wav',
+  'audio/sfx_ui_deny.wav',
+  'audio/sfx_hit.wav',
+  'audio/sfx_heal.wav',
+  'audio/sfx_truth.wav',
+  'audio/sfx_death.wav',
+  'audio/explore.wav',
+  'audio/battle.wav',
+  'audio/ui.wav',
+];
+
+const paintedArtFiles = [
+  'tilesets/mansion.png',
+  'art/sprites/heroes.png',
+  'art/portraits.png',
+  'art/icons.png',
+  'art/sprites/wet_shadow.png',
+  'art/sprites/mold_rat.png',
+  'art/sprites/rag_doll.png',
+  'art/sprites/boss_butler.png',
+  'art/notes/note_01.png',
+  'art/notes/note_02.png',
+  'art/notes/note_03.png',
+  'art/frescoes/fresco_01.png',
+  'art/frescoes/fresco_02.png',
+  'art/frescoes/fresco_02_revealed.png',
+];
+
 describe('generator entry points', () => {
-  it('exposes separate scripts for maps and art/sound', () => {
+  it('exposes separate scripts for maps and audio only', () => {
     const pkg = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as {
       scripts: Record<string, string>;
     };
     expect(pkg.scripts['build:maps']).toBe('node tools/build-maps.mjs');
-    expect(pkg.scripts['gen:assets']).toBe('node tools/gen-assets.mjs');
+    expect(pkg.scripts['gen:audio']).toBe('node tools/gen-assets.mjs');
+    expect(pkg.scripts['gen:assets']).toBeUndefined();
+  });
+
+  it('keeps the Pages workflow from regenerating or overwriting art', () => {
+    const workflow = readFileSync(path.join(repoRoot, '.github/workflows/pages.yml'), 'utf8');
+    expect(workflow).not.toContain('gen:assets');
+    expect(workflow).not.toMatch(/gen-assets|gen:art|gen-art/);
   });
 
   it('generates maps only from content-src sources', () => {
@@ -262,72 +303,68 @@ describe('generator entry points', () => {
     expect(listFiles(out)).toEqual([]);
   });
 
-  it('art/sound generator writes the same asset contract and no maps', () => {
-    const out = tempDir('assets-out');
+  it('audio generator writes only the canonical audio set and no art or maps', () => {
+    const out = tempDir('audio-out');
     const result = runTool('gen-assets.mjs', ['--out', out]);
-    expect(result.status).toBe(0);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('audio written');
 
     const generatedFiles = listFiles(out);
-    const requiredPng: Record<string, [number, number]> = {
-      'tilesets/mansion.png': [128, 64],
-      'art/sprites/heroes.png': [64, 120],
-      'art/portraits.png': [160, 40],
-      'art/icons.png': [208, 16],
-      'art/sprites/wet_shadow.png': [64, 64],
-      'art/sprites/mold_rat.png': [64, 64],
-      'art/sprites/rag_doll.png': [64, 64],
-      'art/sprites/boss_butler.png': [80, 80],
-      'art/notes/note_01.png': [160, 200],
-      'art/notes/note_02.png': [160, 200],
-      'art/notes/note_03.png': [160, 200],
-      'art/frescoes/fresco_01.png': [320, 180],
-      'art/frescoes/fresco_02.png': [320, 180],
-      'art/frescoes/fresco_02_revealed.png': [320, 180],
-    };
-    const requiredAudio = [
-      'audio/amb_z1.wav',
-      'audio/amb_z2.wav',
-      'audio/amb_z3.wav',
-      'audio/sfx_camera.wav',
-      'audio/sfx_ui_move.wav',
-      'audio/sfx_ui_confirm.wav',
-      'audio/sfx_ui_deny.wav',
-      'audio/sfx_hit.wav',
-      'audio/sfx_heal.wav',
-      'audio/sfx_truth.wav',
-      'audio/sfx_death.wav',
-      'audio/explore.wav',
-      'audio/battle.wav',
-      'audio/ui.wav',
-    ];
-    expect(generatedFiles).toEqual([...Object.keys(requiredPng), ...requiredAudio].sort());
+    expect(generatedFiles).toEqual(canonicalAudio.slice().sort());
+    expect(generatedFiles.some((file) => file.endsWith('.png'))).toBe(false);
+    expect(generatedFiles.some((file) => file.endsWith('.tmj'))).toBe(false);
     expect(generatedFiles).not.toContain('audio/hit.wav');
     expect(generatedFiles).not.toContain('audio/heal.wav');
+    for (const dir of ['art', 'tilesets', 'maps']) {
+      expect(existsSync(path.join(out, dir)), dir).toBe(false);
+    }
 
     for (const file of generatedFiles) {
       const generated = readFileSync(path.join(out, file));
-      if (file.endsWith('.png')) {
-        expect(generated.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-        const size = requiredPng[file];
-        if (size) {
-          expect(generated.readUInt32BE(16)).toBe(size[0]);
-          expect(generated.readUInt32BE(20)).toBe(size[1]);
-        }
-      } else if (file.endsWith('.wav')) {
-        expect(generated.subarray(0, 4).toString('ascii')).toBe('RIFF');
-        expect(generated.subarray(8, 12).toString('ascii')).toBe('WAVE');
-      }
+      expect(generated.subarray(0, 4).toString('ascii')).toBe('RIFF');
+      expect(generated.subarray(8, 12).toString('ascii')).toBe('WAVE');
       const committed = path.join(repoRoot, 'public', file);
-      if (existsSync(committed)) expect(generated.equals(readFileSync(committed))).toBe(true);
+      expect(existsSync(committed), file).toBe(true);
+      expect(generated.equals(readFileSync(committed)), file).toBe(true);
     }
-
-    expect(existsSync(path.join(out, 'maps'))).toBe(false);
-    expect(generatedFiles.some((file) => file.endsWith('.tmj'))).toBe(false);
 
     const committedAudio = readdirSync(path.join(repoRoot, 'public', 'audio'))
       .map((file) => `audio/${file}`)
       .sort();
-    expect(committedAudio).toEqual(requiredAudio.slice().sort());
+    expect(committedAudio).toEqual(canonicalAudio.slice().sort());
+  });
+
+  it('accepts the explicit --audio flag and writes into --out', () => {
+    const out = tempDir('audio-flag-out');
+    const result = runTool('gen-assets.mjs', ['--audio', '--out', out]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(listFiles(out)).toEqual(canonicalAudio.slice().sort());
+  });
+
+  it('leaves existing PNG art in tilesets and art untouched when audio is generated', () => {
+    const out = tempDir('audio-keep-art');
+    const sentinel = Buffer.from('painted-art-sentinel');
+    for (const file of paintedArtFiles) {
+      const target = path.join(out, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, sentinel);
+    }
+
+    const result = runTool('gen-assets.mjs', ['--out', out]);
+    expect(result.status, result.stderr).toBe(0);
+
+    for (const file of paintedArtFiles) {
+      expect(readFileSync(path.join(out, file)).equals(sentinel), file).toBe(true);
+    }
+    const pngs = listFiles(out).filter((file) => file.endsWith('.png'));
+    expect(pngs).toEqual(paintedArtFiles.slice().sort());
+    expect(listFiles(out).filter((file) => file.endsWith('.wav'))).toEqual(canonicalAudio.slice().sort());
+  });
+
+  it('no longer contains PNG drawing code in the generator script', () => {
+    const source = readFileSync(path.join(repoRoot, 'tools/gen-assets.mjs'), 'utf8');
+    expect(source).not.toContain('.png');
+    expect(source).not.toMatch(/generateArt|generateAssets|drawTileset|drawFrescoes|drawSprites|drawPortraits|drawIcons|drawMonsters|drawNotes/);
   });
 
   it('ships every prototype art asset referenced by PrototypeSpec and notes.json', () => {
@@ -405,16 +442,6 @@ describe('generator entry points', () => {
       for (let i = 3; i < png.pixels.length; i += 4) if (png.pixels[i] > 0) opaque += 1;
       expect(opaque, `${id} opaque pixels`).toBeGreaterThan(400);
     }
-  });
-
-  it('uses only full #RRGGBB literals so rgba() never receives malformed colors', () => {
-    const source = readFileSync(path.join(repoRoot, 'tools/gen-assets.mjs'), 'utf8');
-    const literalColors = [...source.matchAll(/['"]#([0-9a-fA-F]+)['"]/g)];
-    const invalid = literalColors.filter((match) => match[1].length !== 6).map((match) => match[0]);
-    expect(invalid).toEqual([]);
-    const rgbaColors = [...source.matchAll(/rgba\('#([0-9a-fA-F]+)'/g)];
-    const badRgba = rgbaColors.filter((match) => match[1].length !== 6).map((match) => match[0]);
-    expect(badRgba).toEqual([]);
   });
 
   it('tears the note_01 notebook edge with real transparency', () => {

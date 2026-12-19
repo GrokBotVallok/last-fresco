@@ -16,7 +16,7 @@
     "validate-content": "tsx tools/validate-content.ts --mode prototype",
     "validate-content:full": "tsx tools/validate-content.ts --mode full",
     "build:maps": "node tools/build-maps.mjs",
-    "gen:assets": "node tools/gen-assets.mjs"
+    "gen:audio": "node tools/gen-assets.mjs"
   },
   "dependencies": {
     "@fontsource/pt-sans": "^5.2.5",

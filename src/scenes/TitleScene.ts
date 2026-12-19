@@ -8,10 +8,11 @@ import { t } from '../core/i18n';
 import { saveContextFor } from '../systems/SaveSystem';
 import { downloadJsonFile, pickJsonFile } from '../ui/saveFiles';
 import { TitleController, type TitleRow } from '../ui/titleController';
-import { titleLayout, TITLE_PANEL } from '../ui/titleLayout';
+import { TITLE_BACKDROP_ALPHA, titleLayout, TITLE_PANEL } from '../ui/titleLayout';
 import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { debugFlag, querySeed } from './shot';
+import { loadWorldTilemap } from './worldTilemap';
 
 const CONTROL_KEYS = [
   'controls.move',
@@ -143,16 +144,10 @@ export class TitleScene extends Phaser.Scene {
     this.backdrop = null;
     this.draw.clear();
     const tree = i18nOf(this);
-    const startRoom = contentOf(this).manifest.startRoom;
-    if (this.cache.tilemap.exists(startRoom)) {
-      const map = this.make.tilemap({ key: startRoom });
-      const tiles = map.addTilesetImage('mansion', 'mansion');
-      if (tiles) {
-        map.createLayer('ground', tiles, 0, 0)?.setAlpha(0.45);
-        map.createLayer('walls', tiles, 0, 0)?.setAlpha(0.45);
-        this.backdrop = map;
-      }
-    }
+    const content = contentOf(this);
+    const startRoom = content.manifest.startRoom;
+    const startRuntime = content.runtime.find((room) => room.id === startRoom);
+    this.backdrop = loadWorldTilemap(this, startRoom, startRuntime, TITLE_BACKDROP_ALPHA);
     const veil = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, 0x0e1116, 0.66);
     this.draw.add(veil);
     const g = this.draw.gfx();

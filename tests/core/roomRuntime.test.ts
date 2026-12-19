@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TILE } from '../../src/core/constants';
+import { TILE, WORLD_TILE } from '../../src/core/constants';
 import type { TmjMap } from '../../src/core/schemas';
 import { buildRuntime, isTileBlocked, spawnIndex } from '../../src/core/roomRuntime';
 
@@ -115,6 +115,42 @@ describe('roomRuntime', () => {
     if (spawn) delete spawn.properties;
     const runtime = buildRuntime('test_room', tmj);
     expect(spawnIndex([runtime]).test_room?.party_a).toEqual({ x: 2, y: 1 });
+  });
+
+  it('derives tile coordinates from tmj tile size rather than the TILE constant', () => {
+    const tmj = map();
+    tmj.tilewidth = WORLD_TILE;
+    tmj.tileheight = WORLD_TILE;
+    const layer = tmj.layers.find((entry) => entry.name === 'objects');
+    const spawn = layer?.objects?.[0];
+    if (spawn) {
+      delete spawn.properties;
+      spawn.x = 2 * WORLD_TILE + 3;
+      spawn.y = 1 * WORLD_TILE + 5;
+    }
+    const desk = layer?.objects?.[2];
+    if (desk) {
+      desk.x = 0;
+      desk.y = 2 * WORLD_TILE;
+    }
+    const runtime = buildRuntime('test_room', tmj);
+    expect(runtime.tileWidth).toBe(WORLD_TILE);
+    expect(spawnIndex([runtime]).test_room?.party_a).toEqual({ x: 2, y: 1 });
+    expect(runtime.objects.find((obj) => obj.name === 'desk')).toMatchObject({ x: 0, y: 2 });
+  });
+
+  it('keeps tileset margin and spacing from tmj (0 when absent)', () => {
+    const plain = buildRuntime('test_room', map());
+    expect(plain.tilesetMargin).toBe(0);
+    expect(plain.tilesetSpacing).toBe(0);
+    const tmj = map();
+    const tileset = tmj.tilesets[0];
+    if (!tileset) throw new Error('tileset');
+    tileset.margin = 2;
+    tileset.spacing = 1;
+    const padded = buildRuntime('test_room', tmj);
+    expect(padded.tilesetMargin).toBe(2);
+    expect(padded.tilesetSpacing).toBe(1);
   });
 
   it('throws when the map has no tileset', () => {

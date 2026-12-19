@@ -263,6 +263,8 @@ function makeRuntime(spec: RoomSpec): RoomRuntime {
     tileHeight: 16,
     layers: ['ground', 'walls', 'objects'],
     tileset: 'mansion',
+    tilesetMargin: 0,
+    tilesetSpacing: 0,
     blocked,
     objects,
   };

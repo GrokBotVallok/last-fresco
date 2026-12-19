@@ -167,7 +167,14 @@ function attach(
     textures: { exists: (key: string) => boolean; getTextureKeys: () => string[]; get: (key: string) => { setFilter: () => void } };
     time: { delayedCall: (delay: number, cb: () => void) => void };
     cache: { tilemap: { exists: (key: string) => boolean } };
-    make: { tilemap: (opts: { key: string }) => { addTilesetImage: () => unknown; createLayer: () => { setAlpha: () => void }; destroy: () => void } };
+    make: {
+      tilemap: (opts: { key: string }) => {
+        setBaseTileSize: () => void;
+        addTilesetImage: () => unknown;
+        createLayer: () => { setAlpha: () => void };
+        destroy: () => void;
+      };
+    };
     load: {
       setBaseURL: () => void;
       image: () => void;
@@ -227,6 +234,7 @@ function attach(
     tilemap: ({ key }) => {
       builtMaps.push(key);
       return {
+        setBaseTileSize: () => undefined,
         addTilesetImage: () => ({}),
         createLayer: () => ({ setAlpha: () => undefined }),
         destroy: () => undefined,

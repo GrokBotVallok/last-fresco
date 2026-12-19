@@ -1,5 +1,5 @@
-import { TILE } from './constants';
 import type { TmjMap } from './schemas';
+import { DEFAULT_TILESET_MARGIN, DEFAULT_TILESET_SPACING } from './tilemapConfig';
 
 export interface MapObject {
   name: string;
@@ -22,6 +22,9 @@ export interface RoomRuntime {
   layers: string[];
   /** Name of the first tileset, or null when absent. */
   tileset: string | null;
+  /** Tileset edge margin/spacing in source pixels from tmj (0 for the temporary tileset). */
+  tilesetMargin: number;
+  tilesetSpacing: number;
   blocked: boolean[][];
   objects: MapObject[];
 }
@@ -54,8 +57,8 @@ export function buildRuntime(roomId: string, tmj: TmjMap): RoomRuntime {
   const objects: MapObject[] = [];
   const layer = tmj.layers.find((entry) => entry.name === 'objects');
   for (const obj of layer?.objects ?? []) {
-    const tileX = Number(prop(obj.properties, 'tileX') ?? Math.floor(obj.x / TILE));
-    const tileY = Number(prop(obj.properties, 'tileY') ?? Math.floor(obj.y / TILE));
+    const tileX = Number(prop(obj.properties, 'tileX') ?? Math.floor(obj.x / tmj.tilewidth));
+    const tileY = Number(prop(obj.properties, 'tileY') ?? Math.floor(obj.y / tmj.tileheight));
     const until = prop(obj.properties, 'untilFlag');
     const trigger = prop(obj.properties, 'trigger') === 'step' ? 'step' : 'interact';
     objects.push({
@@ -76,6 +79,8 @@ export function buildRuntime(roomId: string, tmj: TmjMap): RoomRuntime {
     tileHeight: tmj.tileheight,
     layers: tmj.layers.map((entry) => entry.name),
     tileset: tmj.tilesets[0]?.name ?? null,
+    tilesetMargin: tileset.margin ?? DEFAULT_TILESET_MARGIN,
+    tilesetSpacing: tileset.spacing ?? DEFAULT_TILESET_SPACING,
     blocked,
     objects,
   };

@@ -566,6 +566,10 @@ export const TmjSchema = z.object({
     z.object({
       firstgid: z.number().int(),
       name: z.string().optional(),
+      tilewidth: z.number().int().positive().optional(),
+      tileheight: z.number().int().positive().optional(),
+      margin: z.number().int().nonnegative().optional(),
+      spacing: z.number().int().nonnegative().optional(),
       tiles: z
         .array(
           z.object({

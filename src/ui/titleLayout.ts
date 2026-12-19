@@ -2,6 +2,8 @@
 
 export const TITLE_PANEL = { x: 84, y: 18, w: 312, h: 234 } as const;
 export const TITLE_PANEL_BOTTOM = TITLE_PANEL.y + TITLE_PANEL.h;
+/** Title backdrop map layers are dimmed so the menu panel stays readable (TitleScene). */
+export const TITLE_BACKDROP_ALPHA = 0.45;
 const PANEL_PADDING = 6;
 
 export interface TitleLayoutInput {

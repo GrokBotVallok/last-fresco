@@ -1,3 +1,4 @@
+import { MAP_H, MAP_W, TILE } from '../core/constants';
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
 import type { Action, Condition, EventDef, HeroDef, I18nTree, ItemDef, MonsterDef } from '../core/schemas';
@@ -323,8 +324,8 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
       fail(`runtime ${room.id}`);
       continue;
     }
-    if (runtime.width !== 30 || runtime.height !== 14) fail(`map size ${room.id} must be 30x14`);
-    if (runtime.tileWidth !== 16 || runtime.tileHeight !== 16) fail(`map ${room.id} tiles must be 16px`);
+    if (runtime.width !== MAP_W || runtime.height !== MAP_H) fail(`map size ${room.id} must be 30x14`);
+    if (runtime.tileWidth !== TILE || runtime.tileHeight !== TILE) fail(`map ${room.id} tiles must be 16px`);
     for (const layer of ['ground', 'walls', 'objects']) {
       if (!runtime.layers.includes(layer)) fail(`map ${room.id} missing layer ${layer}`);
     }

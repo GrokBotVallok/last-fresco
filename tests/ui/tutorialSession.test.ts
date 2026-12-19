@@ -44,6 +44,8 @@ function runtimeFor(id: string, objects: MapObject[]): RoomRuntime {
     tileHeight: TILE,
     layers: ['ground', 'walls', 'objects'],
     tileset: 'mansion',
+    tilesetMargin: 0,
+    tilesetSpacing: 0,
     blocked,
     objects,
   };

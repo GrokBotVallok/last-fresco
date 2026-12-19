@@ -15,13 +15,13 @@ function source(name: string): string {
 }
 
 describe('480x270 screen contract', () => {
-  it('uses the 480x270 canvas with the 46px HUD strip under a 30x14 map', () => {
-    expect(constants.SCREEN_W).toBe(480);
-    expect(constants.SCREEN_H).toBe(270);
-    expect(constants.HUD_H).toBe(46);
-    expect(constants.HUD_Y).toBe(224);
-    expect(constants.MAP_W * constants.TILE).toBe(constants.SCREEN_W);
-    expect(constants.MAP_H * constants.TILE).toBe(constants.HUD_Y);
+  it('uses the 480x270 base canvas scaled x4 with the 46px HUD strip under a 30x14 map', () => {
+    expect(constants.SCREEN_W).toBe(480 * constants.SCREEN_SCALE);
+    expect(constants.SCREEN_H).toBe(270 * constants.SCREEN_SCALE);
+    expect(constants.HUD_H).toBe(46 * constants.SCREEN_SCALE);
+    expect(constants.HUD_Y).toBe(constants.SCREEN_H - constants.HUD_H);
+    expect(constants.MAP_W * constants.TILE).toBe(480);
+    expect(constants.MAP_H * constants.TILE).toBe(270 - 46);
     expect(constants.HUD_Y + constants.HUD_H).toBe(constants.SCREEN_H);
   });
 
@@ -97,6 +97,10 @@ describe('prototype scenes registration', () => {
     expect(ui).toContain("session.handleKey('KeyI')");
     expect(ui).toContain("session.handleKey('KeyJ')");
     expect(ui).toContain("session.handleKey('Enter')");
+    expect(ui).toContain("const INTERACT_HINT = 'E/Enter/Z';");
+    expect(ui).not.toMatch(/(?<!E\/)Enter\/Z —/);
+    // All four context-hint branches (floor, locked, interact, fallback) use the E prefix.
+    expect(ui.match(/\$\{INTERACT_HINT\} — /g)).toHaveLength(4);
     expect(ui).toContain('this.draw.zone(');
   });
 

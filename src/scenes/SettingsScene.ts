@@ -12,7 +12,7 @@ import {
   type SettingsData,
 } from '../ui/settings';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { DrawList, isCancel, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { resetHints } from '../ui/tutorial';
 
 interface SettingsSceneData {
@@ -120,7 +120,7 @@ export class SettingsScene extends Phaser.Scene {
     } else if (isCancel(code)) {
       this.back();
       return;
-    } else if (isConfirm(code) || code === 'KeyE') {
+    } else if (isConfirmOrInteract(code)) {
       this.activate(this.cursor);
     }
     if (this.scene.isActive()) this.redraw();

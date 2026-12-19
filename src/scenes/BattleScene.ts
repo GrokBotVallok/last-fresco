@@ -5,7 +5,7 @@ import { audioOf, sessionOf } from '../ui/registry';
 import { effectiveShake, fxPlan } from '../ui/settings';
 import { hintById } from '../ui/tutorial';
 import { DANGER, GOLD, GOOD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
-import { DrawList, bar, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, bar, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
 const COMMANDS = ['ui.attack', 'ui.item', 'ui.pray', 'ui.flee'] as const;
 
@@ -67,7 +67,7 @@ export class BattleScene extends Phaser.Scene {
   private onKey(code: string): void {
     if (!this.scene.isActive()) return;
     if (this.done) {
-      if (isConfirm(code) || code === 'KeyE' || code === 'Escape') sessionOf(this).resolveBattle(this.engine.result());
+      if (isConfirmOrInteract(code) || code === 'Escape') sessionOf(this).resolveBattle(this.engine.result());
       return;
     }
     if (this.waiting) return;
@@ -115,7 +115,7 @@ export class BattleScene extends Phaser.Scene {
     const commands = this.commands();
     if (dir === 'up') this.cmd = (this.cmd + commands.length - 1) % commands.length;
     else if (dir === 'down') this.cmd = (this.cmd + 1) % commands.length;
-    else if (isConfirm(code) || code === 'KeyE') {
+    else if (isConfirmOrInteract(code)) {
       const hero = this.engine.combatant(heroId);
       const command = commands[Math.min(this.cmd, commands.length - 1)];
       if (command === 'ui.attack') {
@@ -139,7 +139,7 @@ export class BattleScene extends Phaser.Scene {
     const at = Math.max(0, living.indexOf(this.target));
     if (dir === 'left' || dir === 'up') this.target = living[(at - 1 + living.length) % living.length] ?? 0;
     else if (dir === 'right' || dir === 'down') this.target = living[(at + 1) % living.length] ?? 0;
-    else if (isConfirm(code) || code === 'KeyE') {
+    else if (isConfirmOrInteract(code)) {
       if (this.targetMode === 'attack') this.submit({ type: 'attack', targetIndex: this.target });
       else if (this.targetMode === 'pray') this.submit({ type: 'pray', targetIndex: this.target });
       else this.submit({ type: 'item', itemId: this.targetItemId, targetIndex: this.target });
@@ -156,7 +156,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (dir === 'up') this.item = (this.item + items.length - 1) % items.length;
     else if (dir === 'down') this.item = (this.item + 1) % items.length;
-    else if (isConfirm(code) || code === 'KeyE') {
+    else if (isConfirmOrInteract(code)) {
       const chosen = items[this.item];
       if (!chosen) return;
       if (chosen.kind === 'none') {
@@ -181,7 +181,7 @@ export class BattleScene extends Phaser.Scene {
     const heroes = this.engine.status().kind === 'input' ? this.livingHeroes() : [];
     if (dir === 'up') this.ally = (this.ally + heroes.length - 1) % Math.max(1, heroes.length);
     else if (dir === 'down') this.ally = (this.ally + 1) % Math.max(1, heroes.length);
-    else if (isConfirm(code) || code === 'KeyE') {
+    else if (isConfirmOrInteract(code)) {
       const items = this.engine.combatant(heroId).items;
       const chosen = items[this.item];
       const target = heroes[this.ally];

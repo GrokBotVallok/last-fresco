@@ -111,12 +111,26 @@ export function clock(seconds: number): string {
   return `${min}:${sec.toString().padStart(2, '0')}`;
 }
 
+/** Confirm keys without the E alias (03 §3.3; QTE checks `spec.keys` and must reject E). */
+const CONFIRM_KEYS: readonly string[] = ['Enter', 'Space', 'NumpadEnter', 'KeyZ'];
+
+/** Cancel/back keys (03 §3.3). */
+const CANCEL_KEYS: readonly string[] = ['Escape', 'KeyX'];
+
+/** Alias for "look/interact" — accepted like confirm outside QTE (#65). */
+export const INTERACT_ALIAS_KEY = 'KeyE';
+
 export function isConfirm(code: string): boolean {
-  return code === 'Enter' || code === 'Space' || code === 'NumpadEnter' || code === 'KeyZ';
+  return CONFIRM_KEYS.includes(code);
 }
 
 export function isCancel(code: string): boolean {
-  return code === 'Escape' || code === 'KeyX';
+  return CANCEL_KEYS.includes(code);
+}
+
+/** Confirm in menus/battle/dialog, or interact/look in exploration; E is an alias for confirm/interact. */
+export function isConfirmOrInteract(code: string): boolean {
+  return isConfirm(code) || code === INTERACT_ALIAS_KEY;
 }
 
 export function menuDir(code: string): 'up' | 'down' | 'left' | 'right' | null {

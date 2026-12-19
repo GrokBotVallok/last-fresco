@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { i18nOf, inputOf } from '../ui/registry';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { consumeWarning } from '../ui/settings';
-import { DrawList, isConfirm, menuDir, panel } from '../ui/widgets';
+import { DrawList, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
 const ROWS = [
   { key: 'warning.continue', action: 'continue' as const },
@@ -47,7 +47,7 @@ export class WarningScene extends Phaser.Scene {
       this.redraw();
       return;
     }
-    if (isConfirm(code) || code === 'KeyE') {
+    if (isConfirmOrInteract(code)) {
       const row = ROWS[this.cursor];
       if (row?.action === 'continue') this.scene.start('Title');
       else if (row?.action === 'settings') this.scene.start('Settings', { returnTo: 'Warning' });

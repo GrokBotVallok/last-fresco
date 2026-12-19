@@ -3,7 +3,7 @@ import type { Session } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { inventoryModel, itemWhereLabel, type InventoryItemView } from '../ui/views';
-import { DrawList, isCancel, isConfirm, menuDir, panel, toastOverlay } from '../ui/widgets';
+import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 interface Entry {
   heroId: string;
@@ -60,7 +60,7 @@ export class InventoryScene extends Phaser.Scene {
           this.targeting.targetIndex = (this.targeting.targetIndex - 1 + list.length) % list.length;
         } else if (dir === 'down' && list.length > 0) {
           this.targeting.targetIndex = (this.targeting.targetIndex + 1) % list.length;
-        } else if (isConfirm(code) || code === 'KeyE') {
+        } else if (isConfirmOrInteract(code)) {
           const target = list[this.targeting.targetIndex];
           if (target) {
             session.useItem(this.targeting.entry.heroId, this.targeting.entry.item.itemId, target.id);
@@ -85,7 +85,7 @@ export class InventoryScene extends Phaser.Scene {
       if (entries.length > 0) {
         if (dir === 'up') this.cursor = (this.cursor - 1 + entries.length) % entries.length;
         else if (dir === 'down') this.cursor = (this.cursor + 1) % entries.length;
-        else if (isConfirm(code) || code === 'KeyE') {
+        else if (isConfirmOrInteract(code)) {
           if (this.tab === 0) {
             const entry = entries[this.cursor] as Entry | undefined;
             if (entry && entry.item.itemId === 'medkit') {

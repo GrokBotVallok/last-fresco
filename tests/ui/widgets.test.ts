@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { describe, expect, it } from 'vitest';
-import { DrawList, bar, clock, isConfirm, menuDir, panel, toastOverlay } from '../../src/ui/widgets';
+import { DrawList, bar, clock, isConfirm, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../../src/ui/widgets';
 
 interface FakeNode {
   destroyed: number;
@@ -141,6 +141,12 @@ describe('widget helpers', () => {
     expect(isConfirm('Space')).toBe(true);
     expect(isConfirm('NumpadEnter')).toBe(true);
     expect(isConfirm('KeyE')).toBe(false);
+    expect(isConfirmOrInteract('KeyE')).toBe(true);
+    for (const code of ['Enter', 'Space', 'NumpadEnter', 'KeyZ']) {
+      expect(isConfirmOrInteract(code), code).toBe(true);
+    }
+    expect(isConfirmOrInteract('Escape')).toBe(false);
+    expect(isConfirmOrInteract('KeyX')).toBe(false);
   });
 
   it('formats the play clock', () => {

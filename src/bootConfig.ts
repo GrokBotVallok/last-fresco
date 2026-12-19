@@ -1,34 +1,32 @@
-import { SCREEN_SCALE, SCREEN_W, WORLD_SCALE, WORLD_TILE } from './core/constants';
+import { SCREEN_SCALE, SCREEN_W, WORLD_SCALE } from './core/constants';
+import uiSpritesheets from './uiSpritesheets.json';
 
 /**
  * BootScene asset frame sizes, loading-progress layout and error-screen layout
  * (#53, #63, PLAN.md §1.3).
  * Values are derived from the base 480×270 density via WORLD_SCALE / SCREEN_SCALE;
- * comments name the source so no magic literals live in the scene.
+ * sheet grids and base frames come from src/uiSpritesheets.json, shared with
+ * tools/upscale-ui-sprites.mjs so the upscaler and BootScene cannot drift.
  */
 
-/** Base hero frame width at 480×270 density (план-х16.md, «Мир, ×16»: было 16×24). */
-const HERO_FRAME_BASE_W = 16;
-/** Base hero frame height at 480×270 density (план-х16.md, «Мир, ×16»: было 16×24). */
-const HERO_FRAME_BASE_H = 24;
+const { heroes, portraits, icons } = uiSpritesheets.sheets;
+
 /** Hero sprite frame in world ×16 density: 256×384 (план-х16.md, «Мир, ×16», #56). */
-export const HERO_FRAME_W = HERO_FRAME_BASE_W * WORLD_SCALE;
-export const HERO_FRAME_H = HERO_FRAME_BASE_H * WORLD_SCALE;
+export const HERO_FRAME_W = heroes.targetBaseFrameW * WORLD_SCALE;
+export const HERO_FRAME_H = heroes.targetBaseFrameH * WORLD_SCALE;
 
 /**
  * Floor item icon frame: one world tile 256×256 (план-х16.md, «Мир, ×16»).
  * The sheet itself is packed as a 2D grid row-major in #59; Phaser slices
  * any grid by frame size, so the frame stays 256×256 regardless of columns.
  */
-export const ICON_FRAME_W = WORLD_TILE;
-export const ICON_FRAME_H = WORLD_TILE;
+export const ICON_FRAME_W = icons.targetBaseFrameW * WORLD_SCALE;
+export const ICON_FRAME_H = icons.targetBaseFrameH * WORLD_SCALE;
 
-/** Base portrait source size from issue #33 (48×48), scaled to screen ×4 density. */
-const PORTRAIT_FRAME_BASE = 48;
 /** Portrait source frame 192×192 (план-х16.md, «Экран, ×4», #61: 192×192). */
-export const PORTRAIT_FRAME_SIZE = PORTRAIT_FRAME_BASE * SCREEN_SCALE;
+export const PORTRAIT_FRAME_SIZE = portraits.targetBaseFrameW * SCREEN_SCALE;
 export const PORTRAIT_FRAME_W = PORTRAIT_FRAME_SIZE;
-export const PORTRAIT_FRAME_H = PORTRAIT_FRAME_SIZE;
+export const PORTRAIT_FRAME_H = portraits.targetBaseFrameH * SCREEN_SCALE;
 
 /**
  * Spritesheet definitions loaded in BootScene.preload (#53).
@@ -37,17 +35,17 @@ export const PORTRAIT_FRAME_H = PORTRAIT_FRAME_SIZE;
  */
 export const BOOT_SPRITESHEETS = {
   heroes: {
-    url: 'art/sprites/heroes.webp',
+    url: heroes.url,
     frameWidth: HERO_FRAME_W,
     frameHeight: HERO_FRAME_H,
   },
   portraits: {
-    url: 'art/portraits.webp',
+    url: portraits.url,
     frameWidth: PORTRAIT_FRAME_W,
     frameHeight: PORTRAIT_FRAME_H,
   },
   icons: {
-    url: 'art/icons.webp',
+    url: icons.url,
     frameWidth: ICON_FRAME_W,
     frameHeight: ICON_FRAME_H,
   },

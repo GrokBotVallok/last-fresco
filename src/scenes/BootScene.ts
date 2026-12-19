@@ -84,17 +84,18 @@ export class BootScene extends Phaser.Scene {
         }),
         audioOf(this).load(base),
       ]);
-      const texture = this.textures.exists(TILESET_KEY) ? this.textures.get(TILESET_KEY) : null;
-      const source = texture?.getSourceImage() as { width?: number; height?: number } | undefined;
-      const width = source?.width;
-      const height = source?.height;
-      const imageSize =
-        typeof width === 'number' && typeof height === 'number'
-          ? (file: string) => (file === TILESET_ASSET ? { width, height } : null)
-          : undefined;
+      const tilesetSize = this.textureSize(TILESET_KEY);
+      const imageSize = tilesetSize
+        ? (file: string) => (file === TILESET_ASSET ? tilesetSize : null)
+        : undefined;
+      const spritesheetSizes: Record<string, { width: number; height: number } | null> = {};
+      for (const key of Object.keys(BOOT_SPRITESHEETS)) {
+        spritesheetSizes[key] = this.textureSize(key);
+      }
       const errors = validateContent(content, {
         fileExists: () => true,
         imageSize,
+        spritesheetSizes,
         mode: content.manifest.mode,
       });
       if (errors.length > 0) throw new Error(errors.slice(0, 8).join('\n'));
@@ -113,6 +114,15 @@ export class BootScene extends Phaser.Scene {
       const message = error instanceof Error ? error.message : 'boot';
       this.showError(message);
     }
+  }
+
+  /** Real pixel size of a loaded Phaser texture, or null when unavailable (#73). */
+  private textureSize(key: string): { width: number; height: number } | null {
+    const texture = this.textures.exists(key) ? this.textures.get(key) : null;
+    const source = texture?.getSourceImage() as { width?: number; height?: number } | undefined;
+    return typeof source?.width === 'number' && typeof source?.height === 'number'
+      ? { width: source.width, height: source.height }
+      : null;
   }
 
   /** Removes the loader progress UI and progress listener (#63). */

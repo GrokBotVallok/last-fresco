@@ -1,9 +1,17 @@
+import uiSpritesheets from '../uiSpritesheets.json';
+
 export const SCHEMA_VERSION = 2;
 
-/** World detail scale (×16): world-space art dimensions are base × WORLD_SCALE. */
-export const WORLD_SCALE = 16;
-/** Screen layer scale (×4): the 480×270 base canvas becomes 1920×1080. */
-export const SCREEN_SCALE = 4;
+/**
+ * World detail scale (×16): world-space art dimensions are base × WORLD_SCALE.
+ * Shared with tools/upscale-ui-sprites.mjs through src/uiSpritesheets.json (PLAN.md §1.3).
+ */
+export const WORLD_SCALE = uiSpritesheets.worldScale;
+/**
+ * Screen layer scale (×4): the 480×270 base canvas becomes 1920×1080.
+ * Shared with tools/upscale-ui-sprites.mjs through src/uiSpritesheets.json (PLAN.md §1.3).
+ */
+export const SCREEN_SCALE = uiSpritesheets.screenScale;
 
 /**
  * Logical tile size used for tile coordinates (maps, saves, movement).

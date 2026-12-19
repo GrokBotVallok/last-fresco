@@ -6,4 +6,6 @@ coverage
 .vite
 playwright-report
 test-results
-/.worktrees/
+.worktrees/
+bom.json
+.env

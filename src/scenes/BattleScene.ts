@@ -4,6 +4,16 @@ import type { BattleItem, Command, EngineStatus } from '../battle/types';
 import { audioOf, sessionOf } from '../ui/registry';
 import { effectiveShake, fxPlan } from '../ui/settings';
 import { hintById } from '../ui/tutorial';
+import {
+  BATTLE_ALPHA,
+  BATTLE_COLORS,
+  BATTLE_FONTS,
+  BATTLE_LAYOUT as L,
+  BATTLE_RULES,
+  BATTLE_TIMING,
+  BOSS_DISPLAY_SIZE,
+  ENEMY_DISPLAY_SIZE,
+} from '../ui/battleLayout';
 import { DANGER, GOLD, GOOD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, bar, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
@@ -47,7 +57,7 @@ export class BattleScene extends Phaser.Scene {
     this.signaledAfterFirst = false;
     this.signaledBossRound2 = false;
     this.signaledBossSeams = false;
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(BATTLE_COLORS.backdropCss);
     const session = sessionOf(this);
     const config = session.battleConfig;
     if (!config) {
@@ -249,12 +259,12 @@ export class BattleScene extends Phaser.Scene {
       audioOf(this).play(sfx);
       if (status.anim.sfx === 'hit') {
         if (effectiveShake(session.settings) && typeof this.cameras.main.shake === 'function') {
-          this.cameras.main.shake(80, 0.006);
+          this.cameras.main.shake(BATTLE_TIMING.shakeMs, BATTLE_TIMING.shakeIntensity);
         }
-        const plan = fxPlan('flash', 60, session.settings);
+        const plan = fxPlan('flash', BATTLE_TIMING.flashMs, session.settings);
         if (typeof this.add.rectangle === 'function') {
           const flash = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, plan.color, plan.alpha);
-          flash.setDepth(800);
+          flash.setDepth(BATTLE_TIMING.flashDepth);
           this.time.delayedCall(plan.durationMs, () => flash.destroy());
         }
       }
@@ -266,15 +276,15 @@ export class BattleScene extends Phaser.Scene {
         this.engine.ack();
         this.present();
       };
-      if (session.autoplay) window.setTimeout(ack, 30);
-      else this.time.delayedCall(460, ack);
+      if (session.autoplay) window.setTimeout(ack, BATTLE_TIMING.autoAckMs);
+      else this.time.delayedCall(BATTLE_TIMING.animAckMs, ack);
       return;
     }
     if (!session.autoplay) return;
     if (status.kind === 'over') {
       window.setTimeout(() => {
         if (this.scene.isActive() && this.engine.status().kind === 'over') session.resolveBattle(this.engine.result());
-      }, 40);
+      }, BATTLE_TIMING.overResolveMs);
       return;
     }
     if (status.kind !== 'input') return;
@@ -282,7 +292,7 @@ export class BattleScene extends Phaser.Scene {
     window.setTimeout(() => {
       if (token !== this.autoToken || !this.scene.isActive() || this.waiting) return;
       this.autoAct();
-    }, 20);
+    }, BATTLE_TIMING.autoActMs);
   }
 
   private autoAct(): void {
@@ -292,9 +302,9 @@ export class BattleScene extends Phaser.Scene {
     const kit = hero.items.find((item) => item.kind === 'heal');
     const foes = this.livingEnemyIndexes();
     let command: Command = { type: 'attack', targetIndex: foes[0] ?? 0 };
-    if (kit && hero.hp <= hero.maxHp * 0.62) {
+    if (kit && hero.hp <= hero.maxHp * BATTLE_RULES.autoHealRatio) {
       command = { type: 'item', itemId: kit.id, targetIndex: this.engine.heroIndex(hero.id) };
-    } else if (hero.prayer > 0 && hero.hp <= hero.maxHp * 0.85) {
+    } else if (hero.prayer > 0 && hero.hp <= hero.maxHp * BATTLE_RULES.autoPrayRatio) {
       command = { type: 'pray', targetIndex: foes[0] ?? 0 };
     }
     this.submit(command);
@@ -333,7 +343,7 @@ export class BattleScene extends Phaser.Scene {
     const config = session.battleConfig;
     if (!config) return;
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 1);
+    g.fillStyle(BATTLE_COLORS.backdrop, BATTLE_ALPHA.opaque);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
 
     // Turn order strip (heroes before enemies on equal SPD).
@@ -341,113 +351,179 @@ export class BattleScene extends Phaser.Scene {
       ...config.heroes.map((hero) => ({ id: hero.id, hero: true, spd: this.engine.combatant(hero.id).spd })),
       ...config.enemies.map((enemy) => ({ id: enemy.id, hero: false, spd: this.engine.combatant(enemy.id).spd })),
     ].sort((a, b) => (b.spd - a.spd) || (Number(b.hero) - Number(a.hero)));
-    panel(g, 0, 0, SCREEN_W, 20, 0x1c232b, 0.9);
+    const strip = L.turnStrip;
+    panel(g, strip.x, strip.y, strip.width, strip.height, BATTLE_COLORS.strip, BATTLE_ALPHA.strip);
     const activeId = status.kind === 'input' ? status.heroId : '';
     order.forEach((entry, index) => {
       const live = this.engine.combatant(entry.id);
       const current = entry.id === activeId;
-      this.draw.text(6 + index * 54, 5, this.nameOf(entry.id), {
-        size: 8,
+      this.draw.text(strip.textX + index * strip.stepX, strip.textY, this.nameOf(entry.id), {
+        size: BATTLE_FONTS.small,
         color: !live.alive ? MUTED : current ? GOLD : INK,
-        width: 52,
+        width: strip.textWidth,
       });
     });
 
     // Target plate.
+    const plate = L.targetPlate;
     const enemyIndex = this.targetEnemyIndex();
     const enemy = config.enemies[enemyIndex];
-    panel(g, 0, 20, SCREEN_W, 20, 0x1c232b, 0.85);
+    panel(g, plate.x, plate.y, plate.width, plate.height, BATTLE_COLORS.plate, BATTLE_ALPHA.plate);
     if (enemy) {
       const live = this.engine.combatant(enemy.id);
-      const label = this.draw.text(8, 25, `${this.nameOf(enemy.id)}  ${live.hp}/${live.maxHp}`, {
-        size: 8,
+      const label = this.draw.text(plate.textX, plate.textY, `${this.nameOf(enemy.id)}  ${live.hp}/${live.maxHp}`, {
+        size: BATTLE_FONTS.small,
         color: live.alive ? INK : MUTED,
       });
       const statuses = this.statusLabels(enemy.id).join(' · ');
       if (statuses) {
-        this.draw.text(label.x + label.width + 10, 25, statuses, { size: 8, color: GOLD, width: 240 });
+        this.draw.text(label.x + label.width + plate.statusGap, plate.textY, statuses, {
+          size: BATTLE_FONTS.small,
+          color: GOLD,
+          width: plate.statusWidth,
+        });
       }
     }
 
     // Enemies.
+    const enemyLayout = L.enemy;
     config.enemies.forEach((entry, index) => {
       const live = this.engine.combatant(entry.id);
-      const x = SCREEN_W / 2 + (index - (config.enemies.length - 1) / 2) * 80;
-      const size = live.boss ? 80 : 64;
+      const x = enemyLayout.centerX + (index - (config.enemies.length - 1) / 2) * enemyLayout.spacing;
+      const size = live.boss ? BOSS_DISPLAY_SIZE : ENEMY_DISPLAY_SIZE;
       if (this.phase === 'target' && index === this.target) {
-        g.lineStyle(1, 0xd9b36a, 1);
-        g.strokeRect(x - size / 2 - 2, 122 - size - 2, size + 4, size + 4);
+        g.lineStyle(enemyLayout.targetFrameLine, BATTLE_COLORS.target, BATTLE_ALPHA.targetLine);
+        const pad = enemyLayout.targetFramePad;
+        g.strokeRect(
+          x - size / 2 - pad,
+          enemyLayout.groundY - size - pad,
+          size + pad * 2,
+          size + pad * 2,
+        );
       }
       if (this.textures.exists(entry.defId)) {
-        const sprite = this.draw.image(x, 122, entry.defId);
+        const sprite = this.draw.image(x, enemyLayout.groundY, entry.defId);
         sprite.setOrigin(0.5, 1);
         sprite.setDisplaySize(size, size);
-        if (!live.alive) sprite.setAlpha(0.25);
+        if (!live.alive) sprite.setAlpha(BATTLE_ALPHA.deadEnemy);
       }
-      this.draw.text(x, 126, this.nameOf(entry.id), { size: 8, color: live.alive ? INK : MUTED }).setOrigin(0.5, 0);
-      bar(g, x - 22, 138, 44, 4, live.maxHp === 0 ? 0 : live.hp / live.maxHp, 0xd9433a);
+      this.draw
+        .text(x, enemyLayout.nameY, this.nameOf(entry.id), {
+          size: BATTLE_FONTS.small,
+          color: live.alive ? INK : MUTED,
+        })
+        .setOrigin(0.5, 0);
+      bar(
+        g,
+        x - enemyLayout.hpBarOffsetX,
+        enemyLayout.hpBarY,
+        enemyLayout.hpBarWidth,
+        enemyLayout.hpBarHeight,
+        live.maxHp === 0 ? 0 : live.hp / live.maxHp,
+        BATTLE_COLORS.enemyHp,
+      );
     });
 
     // Battle log.
-    panel(g, 8, 146, 286, 42, 0x0e1116, 0.94);
+    const log = L.log;
+    panel(g, log.x, log.y, log.width, log.height, BATTLE_COLORS.log, BATTLE_ALPHA.log);
     this.recent().forEach((line, index) => {
-      this.draw.text(14, 151 + index * 14, line, { size: 9, color: INK, width: 274 });
+      this.draw.text(log.textX, log.textY + index * log.lineStep, line, {
+        size: BATTLE_FONTS.log,
+        color: INK,
+        width: log.textWidth,
+      });
     });
     const hint = session.peekHint();
     if (hint && hintById(hint.id)?.modes.includes('battle')) {
-      this.draw.text(14, 174, hint.text, { size: 8, color: GOLD, width: 274 });
+      this.draw.text(log.textX, log.hintY, hint.text, {
+        size: BATTLE_FONTS.small,
+        color: GOLD,
+        width: log.textWidth,
+      });
       session.ackHint(hint.id);
     }
     if (status.kind === 'input') {
-      this.draw.text(8, 192, session.text('battle.your', { name: this.nameOf(status.heroId) }), {
-        size: 8,
+      this.draw.text(log.x, log.yourY, session.text('battle.your', { name: this.nameOf(status.heroId) }), {
+        size: BATTLE_FONTS.small,
         color: GOLD,
       });
     }
 
     // Hero cards.
+    const card = L.heroCard;
     config.heroes.forEach((hero, index) => {
       const live = this.engine.combatant(hero.id);
-      const y = 204 + index * 17;
+      const y = card.startY + index * card.stepY;
       const current = status.kind === 'input' && status.heroId === hero.id;
-      this.draw.text(8, y, this.nameOf(hero.id), { size: 8, color: current ? GOLD : live.alive ? INK : MUTED, width: 72 });
-      bar(g, 84, y + 3, 60, 4, live.maxHp === 0 ? 0 : live.hp / live.maxHp, live.alive ? 0x9aa394 : 0x5a4038);
-      this.draw.text(150, y, `${live.hp}/${live.maxHp}`, { size: 8, color: live.hp > 0 ? GOOD : DANGER });
+      this.draw.text(card.nameX, y, this.nameOf(hero.id), {
+        size: BATTLE_FONTS.small,
+        color: current ? GOLD : live.alive ? INK : MUTED,
+        width: card.nameWidth,
+      });
+      bar(
+        g,
+        card.hpBarX,
+        y + card.hpBarOffsetY,
+        card.hpBarWidth,
+        card.hpBarHeight,
+        live.maxHp === 0 ? 0 : live.hp / live.maxHp,
+        live.alive ? BATTLE_COLORS.heroHp : BATTLE_COLORS.heroHpDead,
+      );
+      this.draw.text(card.hpTextX, y, `${live.hp}/${live.maxHp}`, {
+        size: BATTLE_FONTS.small,
+        color: live.hp > 0 ? GOOD : DANGER,
+      });
       const heroStatuses = this.statusLabels(hero.id).join(' · ');
-      if (heroStatuses) this.draw.text(200, y, heroStatuses, { size: 8, color: GOLD, width: 92 });
+      if (heroStatuses) {
+        this.draw.text(card.statusX, y, heroStatuses, {
+          size: BATTLE_FONTS.small,
+          color: GOLD,
+          width: card.statusWidth,
+        });
+      }
     });
 
     if (status.kind === 'over') {
       this.done = true;
       const key =
         status.outcome === 'victory' ? 'battle.win' : status.outcome === 'fled' ? 'battle.escape' : 'battle.wipe';
-      panel(g, 140, 160, SCREEN_W - 280, 74, 0x1c232b, 0.98);
-      this.draw.text(156, 172, session.text(key), { size: 12, color: GOLD, width: SCREEN_W - 312 });
-      this.draw.text(156, 206, session.text('ui.confirm'), { size: 8, color: MUTED });
+      const over = L.over;
+      panel(g, over.x, over.y, over.width, over.height, BATTLE_COLORS.over, BATTLE_ALPHA.over);
+      this.draw.text(over.titleX, over.titleY, session.text(key), {
+        size: BATTLE_FONTS.overTitle,
+        color: GOLD,
+        width: over.titleWidth,
+      });
+      this.draw.text(over.confirmX, over.confirmY, session.text('ui.confirm'), {
+        size: BATTLE_FONTS.small,
+        color: MUTED,
+      });
       return;
     }
     if (status.kind !== 'input') return;
 
     // Command / item / ally panel.
-    panel(g, 300, 146, 172, 116, 0x1c232b, 0.96);
+    const menu = L.menu;
+    panel(g, menu.x, menu.y, menu.width, menu.height, BATTLE_COLORS.menu, BATTLE_ALPHA.menu);
     if (this.phase === 'item' || this.phase === 'ally') {
       const items = this.engine.combatant(status.heroId).items;
       const list = this.phase === 'ally' ? this.livingHeroes() : items.map((entry) => entry.id);
       const selected = this.phase === 'ally' ? this.ally : this.item;
-      const visible = 7;
+      const visible = menu.visibleItems;
       const start = Math.max(0, Math.min(selected - visible + 1, list.length - visible));
       list.slice(start, start + visible).forEach((id, offset) => {
         const index = start + offset;
         const isSelected = index === selected;
         const passive = this.phase === 'item' && this.isPassive(items[index]);
         const label = this.phase === 'ally' ? this.nameOf(id) : session.itemName(id);
-        const y = 150 + offset * 14;
-        this.draw.text(312, y, passive ? `${label} · ${session.text('ui.passive')}` : label, {
-          size: 8,
+        const y = menu.listStartY + offset * menu.listStepY;
+        this.draw.text(menu.listTextX, y, passive ? `${label} · ${session.text('ui.passive')}` : label, {
+          size: BATTLE_FONTS.small,
           color: isSelected ? GOLD : passive ? MUTED : INK,
-          width: 154,
+          width: menu.listTextWidth,
         });
-        this.draw.zone(304, y, 160, 14, () => {
+        this.draw.zone(menu.listZoneX, y, menu.listZoneWidth, menu.listZoneHeight, () => {
           if (this.phase === 'item') this.item = index;
           else this.ally = index;
           this.onKey('Enter');
@@ -456,17 +532,17 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     this.commands().forEach((key, index) => {
-      const y = 156 + index * 20;
+      const y = menu.commandStartY + index * menu.commandStepY;
       const selected = this.phase === 'command' && index === this.cmd;
-      this.draw.text(312, y, session.text(key), {
-        size: 10,
+      this.draw.text(menu.listTextX, y, session.text(key), {
+        size: BATTLE_FONTS.command,
         color: selected ? GOLD : INK,
       });
       if (selected && session.settings.contrastFocus) {
-        g.lineStyle(2, 0xe2b14a, 0.9);
-        g.strokeRect(306, y - 1, 158, 16);
+        g.lineStyle(menu.focusLine, BATTLE_COLORS.contrastFocus, BATTLE_ALPHA.contrastFocus);
+        g.strokeRect(menu.focusX, y + menu.focusYOffset, menu.focusWidth, menu.focusHeight);
       }
-      this.draw.zone(304, y, 160, 18, () => {
+      this.draw.zone(menu.commandZoneX, y, menu.commandZoneWidth, menu.commandZoneHeight, () => {
         this.phase = 'command';
         this.cmd = index;
         this.onKey('Enter');
@@ -480,7 +556,7 @@ export class BattleScene extends Phaser.Scene {
 
   private recent(): string[] {
     const session = sessionOf(this);
-    const lines = this.engine.logTail(2).map((entry) =>
+    const lines = this.engine.logTail(BATTLE_RULES.logTail).map((entry) =>
       session.text(entry.key, {
         actor: this.nameOf(entry.actorId),
         target: entry.targetId ? this.nameOf(entry.targetId) : '',

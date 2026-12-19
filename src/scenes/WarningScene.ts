@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { i18nOf, inputOf } from '../ui/registry';
-import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
+import { GOLD, GOLD_FILL, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { consumeWarning } from '../ui/settings';
+import { WARNING_LAYOUT } from '../ui/warningLayout';
 import { DrawList, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
 const ROWS = [
@@ -12,6 +13,7 @@ const ROWS = [
 /**
  * 18+ and photosensitivity warning shown before the title (03 §4.1).
  * `Esc/X` does not close it; clicks outside the buttons are ignored.
+ * Layout is scaled ×4 for the 1920×1080 screen layer (#51).
  */
 export class WarningScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -25,7 +27,7 @@ export class WarningScene extends Phaser.Scene {
     this.cursor = 0;
     // Mark this page launch as warned (used when the startup toggle is off).
     consumeWarning({ showWarning: true }, typeof sessionStorage !== 'undefined' ? sessionStorage : null);
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(SCREEN_BG);
     this.events.once('shutdown', () => this.draw.clear());
     void data;
     this.redraw();
@@ -66,37 +68,41 @@ export class WarningScene extends Phaser.Scene {
       }
       return typeof node === 'string' ? node : key;
     };
+    const layout = WARNING_LAYOUT;
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 1);
+    g.fillStyle(STRIP_FILL, layout.backgroundAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 40, 24, SCREEN_W - 80, SCREEN_H - 48, 0x1c232b, 0.98);
-    const title = this.draw.text(SCREEN_W / 2, 40, text('warning.title'), {
-      size: 22,
+    panel(g, layout.panel.x, layout.panel.y, layout.panel.width, layout.panel.height, HINT_FILL, layout.panel.alpha);
+    const title = this.draw.text(layout.title.x, layout.title.y, text('warning.title'), {
+      size: layout.title.size,
       color: GOLD,
       align: 'center',
     });
     title.setOrigin(0.5, 0);
-    const body = this.draw.text(SCREEN_W / 2, 84, text('warning.body'), {
-      size: 9,
+    const body = this.draw.text(layout.body.x, layout.body.y, text('warning.body'), {
+      size: layout.body.size,
       color: INK,
       align: 'center',
-      width: SCREEN_W - 120,
+      width: layout.body.width,
     });
     body.setOrigin(0.5, 0);
+    const rows = layout.rows;
     ROWS.forEach((row, index) => {
-      const y = 172 + index * 28;
+      const y = rows.firstY + index * rows.stepY;
       const selected = index === this.cursor;
       const label = this.draw.text(SCREEN_W / 2, y, text(row.key), {
-        size: 10,
+        size: rows.size,
         color: selected ? GOLD : MUTED,
         align: 'center',
       });
       label.setOrigin(0.5, 0);
+      const zoneX = SCREEN_W / 2 - rows.zoneOffsetX;
+      const zoneY = y - rows.zoneOffsetY;
       if (selected) {
-        g.lineStyle(2, 0xe2b14a, 1);
-        g.strokeRect(SCREEN_W / 2 - 120, y - 3, 240, 18);
+        g.lineStyle(rows.lineWidth, GOLD_FILL, rows.lineAlpha);
+        g.strokeRect(zoneX, zoneY, rows.zoneWidth, rows.zoneHeight);
       }
-      this.draw.zone(SCREEN_W / 2 - 120, y - 3, 240, 18, () => {
+      this.draw.zone(zoneX, zoneY, rows.zoneWidth, rows.zoneHeight, () => {
         this.cursor = index;
         this.onKey('Enter');
       });

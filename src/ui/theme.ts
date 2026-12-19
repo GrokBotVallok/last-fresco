@@ -17,6 +17,8 @@ export const PANEL = '#1c1412';
 /** Converts a `#rrggbb` palette string to a Phaser Graphics integer fill. */
 const fill = (color: string): number => Number.parseInt(color.slice(1), 16);
 
+/** Screen/camera clear colour string, #0e1116 (03 §3.3–3.4). */
+export const SCREEN_BG = '#0e1116';
 /** HUD/top-bar/dialog strip fill, #0e1116 (03 §3.3–3.4). */
 export const STRIP_FILL = 0x0e1116;
 /** CSS form of STRIP_FILL used for scene camera backgrounds. */

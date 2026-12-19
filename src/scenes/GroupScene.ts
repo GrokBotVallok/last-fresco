@@ -1,8 +1,21 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
+import { GROUP_LAYOUT as L } from '../ui/modalLayout';
 import { audioOf, sessionOf } from '../ui/registry';
+import {
+  GOLD,
+  GOLD_LINE_FILL,
+  HINT_FILL,
+  INK,
+  LINE_FILL,
+  MUTED,
+  SCREEN_H,
+  SCREEN_W,
+  SELECTED_FILL,
+  STRIP_FILL,
+  STRIP_FILL_CSS,
+} from '../ui/theme';
 import { hintById } from '../ui/tutorial';
-import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import {
   groupActionState,
   groupHeroSelectable,
@@ -36,7 +49,7 @@ export class GroupScene extends Phaser.Scene {
     this.cursor = 0;
     this.selected.clear();
     this.confirmMerge = false;
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
     const offRefresh = session.bus.on('ui:refresh', () => {
@@ -165,104 +178,176 @@ export class GroupScene extends Phaser.Scene {
     this.draw.clear();
     const model = groupModel(session.state, session.content, session.i18n);
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 0.86);
+    g.fillStyle(STRIP_FILL, L.backdropAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 10, 8, SCREEN_W - 20, SCREEN_H - 16, 0x1c232b, 0.98);
-    this.draw.text(20, 14, session.text('group_screen.title'), { size: 14, color: GOLD });
+    panel(g, L.panel.x, L.panel.y, L.panel.width, L.panel.height, HINT_FILL, L.panel.alpha);
+    this.draw.text(L.title.x, L.title.y, session.text('group_screen.title'), {
+      size: L.title.size,
+      color: GOLD,
+    });
 
+    const c = L.cards;
     const cardCount = Math.max(1, model.cards.length);
-    const cardW = cardCount === 2 ? 220 : 300;
-    const startX = cardCount === 2 ? 18 : (SCREEN_W - cardW) / 2;
+    const cardW = cardCount === 2 ? c.pairWidth : c.singleWidth;
+    const startX = cardCount === 2 ? c.pairStartX : (SCREEN_W - cardW) / 2;
     const rows = this.rows(model);
     if (this.cursor >= rows.length) this.cursor = 0;
     let heroRow = 0;
     model.cards.forEach((card, index) => {
-      const x = startX + index * (cardW + 8);
-      const y = 36;
-      panel(g, x, y, cardW, 126, 0x0e1116, 0.92);
+      const x = startX + index * (cardW + c.gap);
+      const y = c.y;
+      panel(g, x, y, cardW, c.height, STRIP_FILL, c.fillAlpha);
       if (card.active) {
-        g.lineStyle(2, 0xd9b36a, 1);
-        g.strokeRect(x, y, cardW, 126);
+        g.lineStyle(c.activeBorderWidth, GOLD_LINE_FILL, 1);
+        g.strokeRect(x, y, cardW, c.height);
       }
-      this.draw.text(x + 8, y + 6, card.label, { size: 10, color: card.active ? GOLD : INK });
+      this.draw.text(x + c.labelOffsetX, y + c.labelOffsetY, card.label, {
+        size: c.labelSize,
+        color: card.active ? GOLD : INK,
+      });
       if (card.active) {
-        this.draw.text(x + cardW - 8, y + 6, session.text('ui.active'), { size: 8, color: GOLD }).setOrigin(1, 0);
+        this.draw
+          .text(x + cardW - c.labelOffsetX, y + c.labelOffsetY, session.text('ui.active'), {
+            size: c.activeSize,
+            color: GOLD,
+          })
+          .setOrigin(1, 0);
       }
-      this.draw.text(x + 8, y + 18, `${card.roomName} (${card.x},${card.y})`, { size: 8, color: MUTED });
-      this.drawHeroes(session, card, x, y + 30, cardW, rows, heroRow);
+      this.draw.text(x + c.labelOffsetX, y + c.roomOffsetY, `${card.roomName} (${card.x},${card.y})`, {
+        size: c.roomSize,
+        color: MUTED,
+      });
+      this.drawHeroes(session, card, x, y + c.heroesOffsetY, cardW, rows, heroRow);
       heroRow += card.heroes.length;
     });
 
+    const loss = L.losses;
     if (model.losses.length > 0) {
-      const ly = 170;
-      this.draw.text(20, ly, session.text('group_screen.losses'), { size: 9, color: MUTED });
-      model.losses.forEach((loss, index) => {
-        const lx = 22 + index * 90;
+      const ly = loss.y;
+      this.draw.text(loss.titleX, ly, session.text('group_screen.losses'), {
+        size: loss.titleSize,
+        color: MUTED,
+      });
+      model.losses.forEach((entry, index) => {
+        const lx = loss.startX + index * loss.stepX;
         if (this.textures.exists('portraits')) {
-          const portrait = this.draw.image(lx, ly + 14, 'portraits', loss.portraitRow);
+          const portrait = this.draw.image(lx, ly + loss.portraitOffsetY, 'portraits', entry.portraitRow);
           portrait.setOrigin(0, 0);
-          portrait.setDisplaySize(16, 20);
-          portrait.setAlpha(0.45);
+          portrait.setDisplaySize(loss.portraitWidth, loss.portraitHeight);
+          portrait.setAlpha(loss.portraitAlpha);
         }
-        g.lineStyle(1, 0x9aa394, 0.8);
-        g.lineBetween(lx + 2, ly + 16, lx + 14, ly + 30);
-        this.draw.text(lx + 20, ly + 18, loss.name, { size: 8, color: MUTED, width: 68 });
+        g.lineStyle(loss.cross.width, LINE_FILL, loss.cross.alpha);
+        g.lineBetween(
+          lx + loss.cross.padX,
+          ly + loss.cross.y1,
+          lx + loss.cross.x2,
+          ly + loss.cross.y2,
+        );
+        this.draw.text(lx + loss.nameOffsetX, ly + loss.nameOffsetY, entry.name, {
+          size: loss.nameSize,
+          color: MUTED,
+          width: loss.nameWidth,
+        });
       });
     }
 
-    const actionCount = 5;
-    const firstAction = rows.length - actionCount;
+    const firstAction = rows.length - L.actions.count;
     rows.forEach((row, index) => {
       if (row.kind !== 'action' || !row.action) return;
       const actionIndex = index - firstAction;
-      const y = 198 + actionIndex * 13;
+      const y = L.actions.startY + actionIndex * L.actions.stepY;
       const isFocused = index === this.cursor;
       if (isFocused) {
-        g.fillStyle(0x2a3540, 0.9);
-        g.fillRect(20, y - 1, 210, 13);
+        g.fillStyle(SELECTED_FILL, L.actions.focusAlpha);
+        g.fillRect(
+          L.actions.focusX,
+          y - L.actions.focusPadY,
+          L.actions.focusWidth,
+          L.actions.focusHeight,
+        );
       }
-      this.draw.text(24, y, this.actionLabel(session, row.action), {
-        size: 8,
+      this.draw.text(L.actions.textX, y, this.actionLabel(session, row.action), {
+        size: L.actions.textSize,
         color: isFocused ? GOLD : row.enabled ? INK : MUTED,
-        width: 200,
+        width: L.actions.textWidth,
       });
-      this.draw.zone(20, y - 1, 210, 13, () => {
-        this.cursor = index;
-        this.onKey('Enter', session);
-      });
+      this.draw.zone(
+        L.actions.focusX,
+        y - L.actions.focusPadY,
+        L.actions.focusWidth,
+        L.actions.focusHeight,
+        () => {
+          this.cursor = index;
+          this.onKey('Enter', session);
+        },
+      );
     });
 
     if (this.selected.size > 0) {
       const names = [...this.selected].map((id) => session.heroName(id)).join(', ');
-      this.draw.text(238, 198, names, { size: 8, color: GOLD, width: SCREEN_W - 258 });
+      this.draw.text(L.selection.x, L.selection.y, names, {
+        size: L.selection.size,
+        color: GOLD,
+        width: L.selection.width,
+      });
     }
     if (model.cards.length === 2 && !model.sameRoom) {
-      this.draw.text(238, 216, session.text('ui.different_rooms'), { size: 8, color: MUTED, width: SCREEN_W - 258 });
+      this.draw.text(
+        L.differentRooms.x,
+        L.differentRooms.y,
+        session.text('ui.different_rooms'),
+        { size: L.differentRooms.size, color: MUTED, width: L.differentRooms.width },
+      );
     }
     const hint = session.peekHint();
     if (hint && hintById(hint.id)?.modes.includes('groups')) {
-      this.draw.text(238, 232, hint.text, { size: 8, color: GOLD, width: SCREEN_W - 258 });
+      this.draw.text(L.hint.x, L.hint.y, hint.text, {
+        size: L.hint.size,
+        color: GOLD,
+        width: L.hint.width,
+      });
       session.ackHint(hint.id);
     }
-    this.draw.text(SCREEN_W - 20, SCREEN_H - 20, session.text('ui.close_hint'), {
-      size: 8,
-      color: MUTED,
-    }).setOrigin(1, 0);
+    this.draw
+      .text(SCREEN_W - L.closeHint.right, L.closeHint.y, session.text('ui.close_hint'), {
+        size: L.closeHint.size,
+        color: MUTED,
+      })
+      .setOrigin(1, 0);
 
     if (this.confirmMerge) {
-      panel(g, 90, 94, SCREEN_W - 180, 82, 0x1c232b, 0.99);
-      this.draw.text(104, 106, session.text('ui.merge_confirm'), {
-        size: 9,
+      const m = L.confirmMerge;
+      panel(g, m.panelX, m.panelY, m.panelWidth, m.panelHeight, HINT_FILL, m.panelAlpha);
+      this.draw.text(m.textX, m.textY, session.text('ui.merge_confirm'), {
+        size: m.textSize,
         color: INK,
         align: 'center',
-        width: SCREEN_W - 208,
+        width: m.textWidth,
       });
-      const confirm = this.draw.text(SCREEN_W / 2, 138, session.text('menu.confirm'), { size: 10, color: GOLD });
+      const confirm = this.draw.text(SCREEN_W / 2, m.confirmY, session.text('menu.confirm'), {
+        size: m.buttonSize,
+        color: GOLD,
+      });
       confirm.setOrigin(0.5, 0);
-      this.draw.zone(SCREEN_W / 2 - 60, 134, 120, 16, () => this.onKey('Enter', session));
-      const cancel = this.draw.text(SCREEN_W / 2, 156, session.text('menu.cancel'), { size: 10, color: MUTED });
+      this.draw.zone(
+        SCREEN_W / 2 - m.zoneOffsetX,
+        m.confirmY - m.zoneOffsetY,
+        m.zoneWidth,
+        m.zoneHeight,
+        () => this.onKey('Enter', session),
+      );
+      const cancel = this.draw.text(SCREEN_W / 2, m.cancelY, session.text('menu.cancel'), {
+        size: m.buttonSize,
+        color: MUTED,
+      });
       cancel.setOrigin(0.5, 0);
-      this.draw.zone(SCREEN_W / 2 - 60, 152, 120, 16, () => this.onKey('Escape', session));
+      this.draw.zone(
+        SCREEN_W / 2 - m.zoneOffsetX,
+        m.cancelY - m.zoneOffsetY,
+        m.zoneWidth,
+        m.zoneHeight,
+        () => this.onKey('Escape', session),
+      );
     }
     toastOverlay(this.draw, session.toastText, session.toastUntil);
   }
@@ -276,8 +361,9 @@ export class GroupScene extends Phaser.Scene {
     rows: Row[],
     offset: number,
   ): void {
+    const r = L.heroRow;
     card.heroes.forEach((hero, index) => {
-      const rowY = y + index * 30;
+      const rowY = y + index * r.stepY;
       const rowIndex = offset + index;
       const row = rows[rowIndex];
       const focused = rowIndex === this.cursor;
@@ -285,27 +371,27 @@ export class GroupScene extends Phaser.Scene {
       const enabled = row?.enabled !== false;
       if (focused) {
         const g = this.draw.gfx();
-        g.fillStyle(0x2a3540, 0.9);
-        g.fillRect(x + 4, rowY - 2, width - 8, 27);
+        g.fillStyle(SELECTED_FILL, r.focusAlpha);
+        g.fillRect(x + r.focusPadX, rowY - r.focusPadY, width - r.focusPadX * 2, r.focusHeight);
       }
       if (this.textures.exists('portraits')) {
-        const portrait = this.draw.image(x + 8, rowY, 'portraits', hero.portraitRow);
+        const portrait = this.draw.image(x + r.portraitOffsetX, rowY, 'portraits', hero.portraitRow);
         portrait.setOrigin(0, 0);
-        portrait.setDisplaySize(18, 24);
-        if (!enabled) portrait.setAlpha(0.5);
+        portrait.setDisplaySize(r.portraitWidth, r.portraitHeight);
+        if (!enabled) portrait.setAlpha(r.disabledAlpha);
       }
       const mark = selected ? '● ' : '○ ';
-      this.draw.text(x + 30, rowY, `${mark}${hero.name}`, {
-        size: 9,
+      this.draw.text(x + r.textOffsetX, rowY, `${mark}${hero.name}`, {
+        size: r.nameSize,
         color: !enabled ? MUTED : focused ? GOLD : INK,
-        width: 110,
+        width: r.nameWidth,
       });
-      this.draw.text(x + 30, rowY + 11, `${hero.hp}/${hero.maxHp} · ${hero.uniqueName}`, {
-        size: 8,
+      this.draw.text(x + r.textOffsetX, rowY + r.hpOffsetY, `${hero.hp}/${hero.maxHp} · ${hero.uniqueName}`, {
+        size: r.hpSize,
         color: MUTED,
-        width: width - 40,
+        width: width - r.hpWidthTrim,
       });
-      this.draw.zone(x + 4, rowY - 2, width - 8, 27, () => {
+      this.draw.zone(x + r.zonePadX, rowY - r.zonePadY, width - r.zonePadX * 2, r.zoneHeight, () => {
         this.cursor = rowIndex;
         this.onKey('Enter', session);
       });

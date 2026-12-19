@@ -1,8 +1,19 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
+import { JOURNAL_LAYOUT as L } from '../ui/modalLayout';
 import { audioOf, sessionOf } from '../ui/registry';
+import {
+  GOLD,
+  HINT_FILL,
+  INK,
+  LINE_FILL,
+  MUTED,
+  SCREEN_H,
+  SCREEN_W,
+  STRIP_FILL,
+  STRIP_FILL_CSS,
+} from '../ui/theme';
 import { hintById } from '../ui/tutorial';
-import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { journalModel, type JournalDocView, type JournalModel } from '../ui/views';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
@@ -18,7 +29,7 @@ export class JournalScene extends Phaser.Scene {
   create(): void {
     this.tab = 0;
     this.cursor = 0;
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
     const offRefresh = session.bus.on('ui:refresh', () => {
@@ -47,7 +58,7 @@ export class JournalScene extends Phaser.Scene {
     }
     const dir = menuDir(code);
     if (dir === 'left' || dir === 'right') {
-      if (this.tab !== 2) {
+      if (this.tab !== L.stubTab) {
         this.tab = dir === 'left' ? 0 : 1;
         this.cursor = 0;
         audioOf(this).play('sfx_ui_move');
@@ -73,17 +84,25 @@ export class JournalScene extends Phaser.Scene {
   private redraw(session: Session): void {
     this.draw.clear();
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 0.85);
+    g.fillStyle(STRIP_FILL, L.backdropAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 10, 8, SCREEN_W - 20, SCREEN_H - 16, 0x1c232b, 0.98);
-    const title = this.draw.text(20, 14, session.text('journal.title'), { size: 14, color: GOLD });
-    void title;
+    panel(g, L.panel.x, L.panel.y, L.panel.width, L.panel.height, HINT_FILL, L.panel.alpha);
+    this.draw.text(L.title.x, L.title.y, session.text('journal.title'), {
+      size: L.title.size,
+      color: GOLD,
+    });
     const model = journalModel(session.state, session.content, session.i18n);
     const truth = session.text('journal.truth', { n: model.truth });
     const truthFull = session.text('journal.truth_full', { n: model.truth });
-    const truthText = this.draw.text(SCREEN_W - 20, 14, truth, { size: 8, color: GOLD });
+    const truthText = this.draw.text(L.truth.right, L.truth.y, truth, {
+      size: L.truth.size,
+      color: GOLD,
+    });
     truthText.setOrigin(1, 0);
-    this.draw.text(SCREEN_W - 20, 24, truthFull, { size: 8, color: MUTED }).setOrigin(1, 0);
+    this.draw.text(L.truthFull.right, L.truthFull.y, truthFull, {
+      size: L.truthFull.size,
+      color: MUTED,
+    }).setOrigin(1, 0);
 
     const tabs = [
       session.text('journal.notes', { n: model.notes.length }),
@@ -91,29 +110,29 @@ export class JournalScene extends Phaser.Scene {
       session.text('journal.cassettes', { n: model.cassettes.length }),
     ];
     tabs.forEach((label, index) => {
-      const x = 20 + index * 120;
+      const x = L.tabs.startX + index * L.tabs.stepX;
       const selected = index === this.tab;
-      this.draw.text(x, 46, label, {
-        size: 9,
-        color: selected ? GOLD : index === 2 ? MUTED : INK,
-        width: 112,
+      this.draw.text(x, L.tabs.textY, label, {
+        size: L.tabs.size,
+        color: selected ? GOLD : index === L.stubTab ? MUTED : INK,
+        width: L.tabs.width,
       });
-      this.draw.zone(x, 42, 116, 18, () => {
-        if (index === 2) return;
+      this.draw.zone(x, L.tabs.zoneY, L.tabs.zoneWidth, L.tabs.zoneHeight, () => {
+        if (index === L.stubTab) return;
         this.tab = index;
         this.cursor = 0;
         this.redraw(session);
       });
     });
-    g.lineStyle(1, 0x9aa394, 0.8);
-    g.lineBetween(20, 60, SCREEN_W - 20, 60);
+    g.lineStyle(L.divider.width, LINE_FILL, L.divider.alpha);
+    g.lineBetween(L.divider.x1, L.divider.y, L.divider.x2, L.divider.y);
 
-    if (this.tab === 2) {
-      this.draw.text(SCREEN_W / 2, 116, session.text('journal.cassettes_stub'), {
-        size: 10,
+    if (this.tab === L.stubTab) {
+      this.draw.text(L.stub.x, L.stub.y, session.text('journal.cassettes_stub'), {
+        size: L.stub.size,
         color: MUTED,
         align: 'center',
-        width: 360,
+        width: L.stub.width,
       }).setOrigin(0.5, 0);
       this.drawClose(session);
       return;
@@ -121,69 +140,111 @@ export class JournalScene extends Phaser.Scene {
     const list = this.docs(model, this.tab);
     if (list.length === 0) {
       const empty = model.totalFound === 0 ? session.text('journal.empty') : session.text('journal.empty_tab');
-      this.draw.text(SCREEN_W / 2, 116, empty, {
-        size: 10,
+      this.draw.text(L.stub.x, L.stub.y, empty, {
+        size: L.stub.size,
         color: MUTED,
         align: 'center',
-        width: 360,
+        width: L.stub.width,
       }).setOrigin(0.5, 0);
       this.drawClose(session);
       return;
     }
     if (this.cursor >= list.length) this.cursor = 0;
     list.forEach((doc, index) => {
-      const y = 72 + index * 22;
+      const y = L.list.startY + index * L.list.stepY;
       const selected = index === this.cursor;
-      this.draw.text(24, y, doc.title, { size: 10, color: selected ? GOLD : INK, width: 196 });
-      this.draw.zone(20, y - 2, 204, 20, () => {
+      this.draw.text(L.list.textX, y, doc.title, {
+        size: L.list.size,
+        color: selected ? GOLD : INK,
+        width: L.list.width,
+      });
+      this.draw.zone(L.list.zoneX, y - L.list.zonePadY, L.list.zoneWidth, L.list.zoneHeight, () => {
         this.cursor = index;
         session.openJournalDoc(doc.id);
       });
     });
     const selected = list[this.cursor];
     if (selected) {
-      panel(g, 232, 68, SCREEN_W - 252, 164, 0x0e1116, 0.95);
-      const imgX = 240;
-      const imgY = 74;
+      const d = L.detail;
+      panel(g, d.panelX, d.panelY, d.panelWidth, d.panelHeight, STRIP_FILL, d.panelAlpha);
       if (selected.kind === 'note') {
         if (this.textures.exists(selected.imageKey)) {
-          const img = this.draw.image(imgX, imgY, selected.imageKey);
+          const img = this.draw.image(d.imageX, d.imageY, selected.imageKey);
           img.setOrigin(0, 0);
-          img.setDisplaySize(64, 80);
+          img.setDisplaySize(d.noteImageWidth, d.noteImageHeight);
         }
-        this.draw.text(imgX + 74, imgY, selected.title, { size: 9, color: GOLD, width: SCREEN_W - 252 - 86 });
+        this.draw.text(
+          d.imageX + d.noteTextOffsetX,
+          d.imageY,
+          selected.title,
+          { size: d.titleSize, color: GOLD, width: d.noteTitleWidth },
+        );
         if (selected.truth) {
-          this.draw.text(imgX + 74, imgY + 28, session.text('ui.truth_plus'), { size: 8, color: GOLD });
+          this.draw.text(
+            d.imageX + d.noteTextOffsetX,
+            d.imageY + d.truthOffsetY,
+            session.text('ui.truth_plus'),
+            { size: d.metaSize, color: GOLD },
+          );
         }
-        this.draw.text(imgX + 74, imgY + 42, session.text('journal.found'), { size: 8, color: MUTED });
+        this.draw.text(
+          d.imageX + d.noteTextOffsetX,
+          d.imageY + d.foundOffsetY,
+          session.text('journal.found'),
+          { size: d.metaSize, color: MUTED },
+        );
       } else {
         if (this.textures.exists(selected.imageKey)) {
-          const img = this.draw.image(imgX, imgY, selected.imageKey);
+          const img = this.draw.image(d.imageX, d.imageY, selected.imageKey);
           img.setOrigin(0, 0);
-          img.setDisplaySize(112, 63);
+          img.setDisplaySize(d.frescoImageWidth, d.frescoImageHeight);
         }
-        this.draw.text(imgX, imgY + 72, selected.title, { size: 9, color: GOLD, width: SCREEN_W - 260 });
+        this.draw.text(d.imageX, d.imageY + d.frescoTitleOffsetY, selected.title, {
+          size: d.titleSize,
+          color: GOLD,
+          width: d.frescoTitleWidth,
+        });
         if (selected.truth) {
-          this.draw.text(imgX, imgY + 96, session.text('ui.truth_plus'), { size: 8, color: GOLD });
+          this.draw.text(
+            d.imageX,
+            d.imageY + d.frescoTruthOffsetY,
+            session.text('ui.truth_plus'),
+            { size: d.metaSize, color: GOLD },
+          );
         }
       }
       const openLabel = session.text('journal.open');
-      const openText = this.draw.text(SCREEN_W - 24, 206, openLabel, { size: 10, color: GOLD });
+      const openText = this.draw.text(d.openRight, d.openY, openLabel, {
+        size: d.openSize,
+        color: GOLD,
+      });
       openText.setOrigin(1, 0);
-      this.draw.zone(SCREEN_W - 100, 202, 82, 20, () => session.openJournalDoc(selected.id));
+      this.draw.zone(d.openZoneX, d.openZoneY, d.openZoneWidth, d.openZoneHeight, () =>
+        session.openJournalDoc(selected.id),
+      );
     }
     this.drawClose(session);
   }
 
   private drawClose(session: Session): void {
+    const f = L.footer;
     const hint = session.peekHint();
     if (hint && hintById(hint.id)?.modes.includes('journal')) {
-      this.draw.text(20, SCREEN_H - 24, hint.text, { size: 8, color: GOLD, width: 330 });
+      this.draw.text(f.hintX, f.y, hint.text, {
+        size: f.hintSize,
+        color: GOLD,
+        width: f.hintWidth,
+      });
       session.ackHint(hint.id);
     }
-    const close = this.draw.text(SCREEN_W - 20, SCREEN_H - 24, session.text('journal.close'), { size: 9, color: MUTED });
+    const close = this.draw.text(f.closeRight, f.y, session.text('journal.close'), {
+      size: f.closeSize,
+      color: MUTED,
+    });
     close.setOrigin(1, 0);
-    this.draw.zone(SCREEN_W - 100, SCREEN_H - 28, 84, 18, () => session.closeScreen());
+    this.draw.zone(f.closeZoneX, f.closeZoneY, f.closeZoneWidth, f.closeZoneHeight, () =>
+      session.closeScreen(),
+    );
     toastOverlay(this.draw, session.toastText, session.toastUntil);
   }
 }

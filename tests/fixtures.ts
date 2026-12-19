@@ -2,6 +2,12 @@ import { MAP_H, MAP_W, TILE } from '../src/core/constants';
 import type { ContentDB } from '../src/core/ContentLoader';
 import type { MapObject, RoomRuntime } from '../src/core/roomRuntime';
 import { spawnIndex } from '../src/core/roomRuntime';
+import {
+  TILESET_COLUMNS,
+  TILESET_IMAGE_HEIGHT,
+  TILESET_IMAGE_WIDTH,
+  TILESET_TILE_COUNT,
+} from '../src/core/tilemapConfig';
 import type {
   EncounterDef,
   EndingDef,
@@ -41,8 +47,14 @@ function roomRuntime(id: string, objects: MapObject[]): RoomRuntime {
     tileHeight: TILE,
     layers: ['ground', 'walls', 'objects'],
     tileset: 'mansion',
+    tilesetTileWidth: TILE,
+    tilesetTileHeight: TILE,
     tilesetMargin: 0,
     tilesetSpacing: 0,
+    tilesetImageWidth: TILESET_IMAGE_WIDTH,
+    tilesetImageHeight: TILESET_IMAGE_HEIGHT,
+    tilesetColumns: TILESET_COLUMNS,
+    tilesetTileCount: TILESET_TILE_COUNT,
     blocked,
     objects,
   };

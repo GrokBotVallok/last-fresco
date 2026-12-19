@@ -22,6 +22,21 @@ export const COLLIDE = [6, 7, 8, 9, 10, 11, 16, 17, 18, 19];
 /** Base ground tile per named floor from the prototype map source. */
 export const FLOOR_TILES = { wood: 0, plaster: 4, tile: 20 };
 
+/**
+ * Logical tile grid in `.tmj` stays 16 px (src/core/constants.ts TILE); the
+ * tileset PNG is upscaled by WORLD_SCALE=16 to 256 px tiles (#43) and Phaser
+ * raises the in-memory tile size to WORLD_TILE. `imagewidth/imageheight` in
+ * tmj describe the real committed PNG (8x4 tiles of 256 px = 2048x1024).
+ */
+export const TILE_SIZE = 16;
+export const WORLD_SCALE = 16;
+export const WORLD_TILE = TILE_SIZE * WORLD_SCALE;
+export const TILESET_COLUMNS = 8;
+export const TILESET_ROWS = 4;
+export const TILESET_TILE_COUNT = TILESET_COLUMNS * TILESET_ROWS;
+export const TILESET_IMAGE_WIDTH = TILESET_COLUMNS * WORLD_TILE;
+export const TILESET_IMAGE_HEIGHT = TILESET_ROWS * WORLD_TILE;
+
 const KNOWN_OBJECT_KEYS = new Set(['name', 'type', 'x', 'y', 'untilFlag', 'trigger', 'props']);
 
 function blank(floorChar, width, height) {
@@ -210,8 +225,8 @@ export function buildMapObject(source) {
     compressionlevel: -1,
     width: W,
     height: H,
-    tilewidth: 16,
-    tileheight: 16,
+    tilewidth: TILE_SIZE,
+    tileheight: TILE_SIZE,
     infinite: false,
     orientation: 'orthogonal',
     renderorder: 'right-down',
@@ -239,13 +254,13 @@ export function buildMapObject(source) {
       {
         firstgid: 1,
         name: 'mansion',
-        tilewidth: 16,
-        tileheight: 16,
-        tilecount: 32,
-        columns: 8,
+        tilewidth: TILE_SIZE,
+        tileheight: TILE_SIZE,
+        tilecount: TILESET_TILE_COUNT,
+        columns: TILESET_COLUMNS,
         image: '../tilesets/mansion.png',
-        imagewidth: 128,
-        imageheight: 64,
+        imagewidth: TILESET_IMAGE_WIDTH,
+        imageheight: TILESET_IMAGE_HEIGHT,
         margin: 0,
         spacing: 0,
         tiles: COLLIDE.map((id) => ({ id, properties: [{ name: 'collides', type: 'bool', value: true }] })),

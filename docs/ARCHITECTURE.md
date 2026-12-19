@@ -195,11 +195,12 @@ Phaser не создаёт объект сцены заново: `scene.start` /
 - `public/i18n/ru.json` — все читаемые строки (UI, события, записки, бой, подсказки).
 - `public/maps/*.tmj` — 10 карт 30×14, генерируются из `content-src/maps/*.json` (ASCII-сетка 14 строк по 30 символов + объекты; легенда — `content-src/map-legend.md`).
 
-Карты: слои `ground`/`walls`/`objects`, тайлсет `mansion` (`firstgid: 1`), тайлы 16×16. Символы `#` (стена), `D`/`?` (дверь/скрытый проход, коллизия + объект), `=` (завал), `T` (мебель), `C` (шкаф, тайл 11), `o` (декор), `S/N/F/I/K/R/B/W/P/M/E` — объекты; `floor` задаёт базовый тайл пола (`wood`/`plaster`/`tile`). Двухклеточная дверь превращается в два объекта с одним именем, ведущих к одному выходу/событию; `allowDisconnectedSpawns` используется в `z2_corridor`, где завал разделяет комнату на две компоненты.
+Карты: слои `ground`/`walls`/`objects`, тайлсет `mansion` (`firstgid: 1`), логические тайлы 16×16 в `.tmj`; в мире карта рисуется тайлами `WORLD_TILE = 256` (30×14 = 7680×3584) через `loadWorldTilemap` (`src/scenes/worldTilemap.ts`, `src/core/tilemapConfig.ts`) без `setScale`, а `public/tilesets/mansion.png` — временный увеличенный лист 2048×1024 (8×4 тайлов по 256, `margin`/`spacing` 0). Символы `#` (стена), `D`/`?` (дверь/скрытый проход, коллизия + объект), `=` (завал), `T` (мебель), `C` (шкаф, тайл 11), `o` (декор), `S/N/F/I/K/R/B/W/P/M/E` — объекты; `floor` задаёт базовый тайл пола (`wood`/`plaster`/`tile`). Двухклеточная дверь превращается в два объекта с одним именем, ведущих к одному выходу/событию; `allowDisconnectedSpawns` используется в `z2_corridor`, где завал разделяет комнату на две компоненты.
 
 ### Генераторы (`tools`)
 
 - `npm.cmd run build:maps` → `tools/build-maps.mjs`: читает `content-src/maps/*.json`, пишет `public/maps/<roomId>.tmj` и `src/core/mapIds.ts` (`MAP_IDS`). Общие таблицы тайлов/объектов и запись `.tmj` — `tools/lib/maps.mjs`.
+- `npm.cmd run build:tileset` → `tools/build-tileset.mjs` (флаги `--src`, `--out`): временно (#43) увеличивает `content-src/tilesets/mansion-16.png` 128×64 до `public/tilesets/mansion.png` 2048×1024 nearest-neighbour ×16; декодер/энкодер PNG — `tools/lib/image.mjs` (`readPng`, `Img`). В Pages-workflow не входит, живописный арт #57 заменит результат вручную.
 - `npm.cmd run gen:audio` → `tools/gen-assets.mjs` (флаги `--audio`, `--out <dir>`): генерирует только звук прототипа в `public/audio/` — `amb_z*`/`sfx_*`/`ui`/`battle`/`explore`; вспомогательный модуль — `tools/lib/audio.mjs`. Живописный арт (`public/tilesets/mansion.png`, `public/art/**`) хранится в репозитории и скриптом не генерируется и не перезаписывается.
 - `BootScene` загружает карты по списку `MAP_IDS`, а не по жёсткому перечню.
 
@@ -209,7 +210,7 @@ Phaser не создаёт объект сцены заново: `scene.start` /
 
 `src/systems/ContentValidate.ts`:
 
-- `validateGeneric` — общие проверки: уникальность id и ссылки, Zod-схемы, карты (30×14, слои/тайлсет, спавны/подходы), тексты в `ru.json` и запрещённые слова, ассеты, встречи, инварианты героев/групп, события/действия.
+- `validateGeneric` — общие проверки: уникальность id и ссылки, Zod-схемы, карты (30×14, слои `MAP_LAYER_*`, спавны/подходы, сетка тайлсета и `margin`/`spacing` относительно реального PNG и `tilesetTileWidth * WORLD_SCALE`), тексты в `ru.json` и запрещённые слова, ассеты, встречи, инварианты героев/групп, события/действия.
 - Режим `prototype` (`validatePrototype`) дополнительно требует точный канонический набор героев/предметов/монстров/встреч/комнат/записок, отсутствие legacy-id старого среза, выдачу `truth_count` только для truth-документов, параметры QTE/босса/окна обслуживания/люстры, тексты подсказок `HINT_IDS`, наличие `ASSETS`, и запускает BFS-валидатор `PrototypeValidator.ts` для всех 31 непустого подмножества живых героев (компоненты проходимости комнат + фиксированные правила достижимости фактов; цель — все `GOAL_FLAGS`, все 9 комнат и `z4_corridor`).
 - Режим `full` сейчас выполняет только `validateGeneric`; специфичные проверки полной версии не реализованы.
 - CLI `tools/validate-content.ts`: `--root <dir>` (по умолчанию `public`), `--mode prototype|full` (по умолчанию `manifest.mode`), `--prototype`; `formatSummary` печатает `content ok: ... (mode ...)`; ненулевой exit при ошибках. Скрипты: `validate-content` (`--mode prototype`), `validate-content:full` (`--mode full`).

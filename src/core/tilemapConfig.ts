@@ -8,14 +8,25 @@ import { MAP_H, MAP_W, WORLD_TILE } from './constants';
 
 /** Tileset name in every `public/maps/*.tmj` (tools/lib/maps.mjs). */
 export const TILESET_NAME = 'mansion';
-/** Texture key loaded in BootScene from `public/tilesets/mansion.png`. */
+/** Texture key loaded in BootScene from `TILESET_ASSET` (public/tilesets/mansion.png). */
 export const TILESET_KEY = 'mansion';
+/** Path under `public/` of the x16 upscaled temporary tileset (issue #43). */
+export const TILESET_ASSET = 'tilesets/mansion.png';
 /** Rendered layer names in every map (tools/lib/maps.mjs, ContentValidate). */
 export const MAP_LAYER_GROUND = 'ground';
 export const MAP_LAYER_WALLS = 'walls';
+export const MAP_LAYER_OBJECTS = 'objects';
 /** Temporary tileset has no margin/spacing (issue #43; painted tileset is #57). */
 export const DEFAULT_TILESET_MARGIN = 0;
 export const DEFAULT_TILESET_SPACING = 0;
+
+/** Logical tileset sheet grid in tmj: 32 tiles (8 columns x 4 rows) of TILE px. */
+export const TILESET_COLUMNS = 8;
+export const TILESET_ROWS = 4;
+export const TILESET_TILE_COUNT = TILESET_COLUMNS * TILESET_ROWS;
+/** Real x16 upscaled tileset PNG size: 8x4 tiles of WORLD_TILE = 2048x1024. */
+export const TILESET_IMAGE_WIDTH = TILESET_COLUMNS * WORLD_TILE;
+export const TILESET_IMAGE_HEIGHT = TILESET_ROWS * WORLD_TILE;
 
 /** World pixel size of a full 30x14 map: 7680x3584 (plan x16, issue #43). */
 export const MAP_WORLD_W = MAP_W * WORLD_TILE;

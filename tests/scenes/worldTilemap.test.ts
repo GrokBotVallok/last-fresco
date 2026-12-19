@@ -1,8 +1,21 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { WORLD_TILE } from '../../src/core/constants';
+import { MAP_H, MAP_W, TILE, WORLD_SCALE, WORLD_TILE } from '../../src/core/constants';
+import { loadContent } from '../../src/core/ContentLoader';
+import {
+  MAP_WORLD_H,
+  MAP_WORLD_W,
+  TILESET_COLUMNS,
+  TILESET_IMAGE_HEIGHT,
+  TILESET_IMAGE_WIDTH,
+  TILESET_KEY,
+  TILESET_NAME,
+  TILESET_ROWS,
+  TILESET_TILE_COUNT,
+} from '../../src/core/tilemapConfig';
 import { loadWorldTilemap } from '../../src/scenes/worldTilemap';
+import { TITLE_BACKDROP_ALPHA } from '../../src/ui/titleLayout';
 
 interface FakeLayer {
   alpha: number;
@@ -57,6 +70,10 @@ function fakeScene(options: { exists?: boolean; tileset?: boolean } = {}) {
   return { scene, calls, baseSize, tilesetArgs, layers };
 }
 
+async function realContent() {
+  return loadContent(async (file) => readFileSync(path.resolve('public', file), 'utf8'));
+}
+
 describe('loadWorldTilemap (issue #43)', () => {
   it('raises map and tileset tile size to 256 in memory without scaling layers', () => {
     const fake = fakeScene();
@@ -64,12 +81,15 @@ describe('loadWorldTilemap (issue #43)', () => {
       fake.scene as never,
       'z1_porch',
       { tilesetMargin: 2, tilesetSpacing: 1 },
-      0.45,
+      TITLE_BACKDROP_ALPHA,
     );
     expect(map).not.toBeNull();
     expect(fake.baseSize).toEqual([WORLD_TILE, WORLD_TILE]);
-    expect(fake.tilesetArgs).toEqual([['mansion', 'mansion', WORLD_TILE, WORLD_TILE, 2, 1]]);
-    expect(fake.layers.map((layer) => layer.name)).toEqual(['ground', 'walls']);
+    expect(fake.tilesetArgs).toEqual([[TILESET_NAME, TILESET_KEY, WORLD_TILE, WORLD_TILE, 2, 1]]);
+    expect(fake.layers).toEqual([
+      { name: 'ground', alpha: TITLE_BACKDROP_ALPHA },
+      { name: 'walls', alpha: TITLE_BACKDROP_ALPHA },
+    ]);
     expect(fake.calls).not.toContain('setScale');
   });
 
@@ -81,6 +101,74 @@ describe('loadWorldTilemap (issue #43)', () => {
     const noTiles = fakeScene({ tileset: false });
     expect(loadWorldTilemap(noTiles.scene as never, 'z1_porch')).toBeNull();
     expect(noTiles.calls).toContain('destroy');
+  });
+
+  it('slices the committed 2048x1024 tileset into 32 tiles of 256 covering every 30x14 map', async () => {
+    const png = readFileSync(path.resolve('public/tilesets', 'mansion.png'));
+    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const imageWidth = png.readUInt32BE(16);
+    const imageHeight = png.readUInt32BE(20);
+    expect(imageWidth).toBe(TILESET_IMAGE_WIDTH);
+    expect(imageHeight).toBe(TILESET_IMAGE_HEIGHT);
+    expect([imageWidth, imageHeight]).toEqual([2048, 1024]);
+
+    const columns = imageWidth / WORLD_TILE;
+    const rows = imageHeight / WORLD_TILE;
+    expect(columns).toBe(TILESET_COLUMNS);
+    expect(rows).toBe(TILESET_ROWS);
+    expect(columns * rows).toBe(TILESET_TILE_COUNT);
+    expect(MAP_W * WORLD_TILE).toBe(7680);
+    expect(MAP_H * WORLD_TILE).toBe(3584);
+    expect(MAP_WORLD_W).toBe(7680);
+    expect(MAP_WORLD_H).toBe(3584);
+
+    const content = await realContent();
+    expect(content.runtime).toHaveLength(10);
+    for (const runtime of content.runtime) {
+      expect(runtime.tileWidth, runtime.id).toBe(TILE);
+      expect(runtime.tileHeight, runtime.id).toBe(TILE);
+      expect(runtime.tilesetTileWidth, runtime.id).toBe(TILE);
+      expect(runtime.tilesetTileHeight, runtime.id).toBe(TILE);
+      expect(runtime.tilesetImageWidth, runtime.id).toBe(imageWidth);
+      expect(runtime.tilesetImageHeight, runtime.id).toBe(imageHeight);
+      expect(runtime.tilesetColumns, runtime.id).toBe(columns);
+      expect(runtime.tilesetTileCount, runtime.id).toBe(columns * rows);
+      expect(runtime.width * runtime.tileWidth * WORLD_SCALE, runtime.id).toBe(MAP_WORLD_W);
+      expect(runtime.height * runtime.tileHeight * WORLD_SCALE, runtime.id).toBe(MAP_WORLD_H);
+
+      // Same Phaser Tileset.updateTileData formula used by addTilesetImage.
+      const usableW = imageWidth - runtime.tilesetMargin * 2 + runtime.tilesetSpacing;
+      const usableH = imageHeight - runtime.tilesetMargin * 2 + runtime.tilesetSpacing;
+      const tileWorldW = runtime.tilesetTileWidth * WORLD_SCALE;
+      const tileWorldH = runtime.tilesetTileHeight * WORLD_SCALE;
+      expect(usableW % (tileWorldW + runtime.tilesetSpacing), runtime.id).toBe(0);
+      expect(usableH % (tileWorldH + runtime.tilesetSpacing), runtime.id).toBe(0);
+      expect(usableW / (tileWorldW + runtime.tilesetSpacing), runtime.id).toBe(columns);
+      expect(usableH / (tileWorldH + runtime.tilesetSpacing), runtime.id).toBe(rows);
+
+      const tmj = JSON.parse(readFileSync(path.resolve('public', 'maps', `${runtime.id}.tmj`), 'utf8')) as {
+        layers: Array<{ data?: number[] }>;
+        tilesets: Array<{ firstgid: number; imagewidth: number; imageheight: number; tilecount: number }>;
+      };
+      expect(tmj.tilesets[0]).toMatchObject({
+        imagewidth: imageWidth,
+        imageheight: imageHeight,
+        tilecount: columns * rows,
+      });
+      const firstgid = tmj.tilesets[0]?.firstgid ?? 1;
+      for (const layer of tmj.layers) {
+        for (const gid of layer.data ?? []) {
+          if (!gid) continue;
+          const local = gid - firstgid;
+          expect(local, `${runtime.id} gid ${gid}`).toBeGreaterThanOrEqual(0);
+          expect(local, `${runtime.id} gid ${gid}`).toBeLessThan(TILESET_TILE_COUNT);
+        }
+      }
+
+      const fake = fakeScene();
+      expect(loadWorldTilemap(fake.scene as never, runtime.id, runtime)).not.toBeNull();
+      expect(fake.tilesetArgs).toEqual([[TILESET_NAME, TILESET_KEY, WORLD_TILE, WORLD_TILE, 0, 0]]);
+    }
   });
 
   it('keeps ExploreScene and TitleScene free of setScale(16) and 256 literals', () => {

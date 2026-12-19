@@ -26,6 +26,7 @@ npm.cmd run dev
 
 # генерация из исходников (после правки content-src/ или tools/)
 npm.cmd run build:maps     # content-src/maps/*.json -> public/maps/*.tmj + src/core/mapIds.ts
+npm.cmd run build:tileset  # временный тайлсет ×16: content-src/tilesets/mansion-16.png -> public/tilesets/mansion.png (2048×1024)
 npm.cmd run gen:audio      # только аудио -> public/audio/*.wav (арт в public/art и public/tilesets не трогает)
 
 # проверки
@@ -39,7 +40,7 @@ npm.cmd run build          # tsc --noEmit && vite build -> dist/
 npm.cmd run preview        # http://localhost:4173
 ```
 
-`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav`. Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается.
+`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav`. Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается. `build:tileset` (`tools/build-tileset.mjs`) — отдельный временный инструмент #43: он детерминированно увеличивает исходник 128×64 из `content-src/tilesets/mansion-16.png` до 2048×1024 (8×4 тайлов по 256 px) для отрисовки карт на тайле 256 без `setScale(16)`; в Pages-workflow не входит.
 
 `validate-content` проверяет контент в режиме `prototype`: Zod-схемы, статические ссылки, тексты, ассеты, правила контента и BFS-проходимость для всех 31 непустых подмножеств живых героев (`src/systems/PrototypeValidator.ts`). `validate-content:full` принимает `--mode full`, но пока выполняет только общие проверки (`validateGeneric`); проверки полной версии ещё не реализованы. Точечный запуск:
 

@@ -185,7 +185,7 @@ Phaser не создаёт объект сцены заново: `scene.start` /
 ### Генераторы (`tools`)
 
 - `npm.cmd run build:maps` → `tools/build-maps.mjs`: читает `content-src/maps/*.json`, пишет `public/maps/<roomId>.tmj` и `src/core/mapIds.ts` (`MAP_IDS`). Общие таблицы тайлов/объектов и запись `.tmj` — `tools/lib/maps.mjs`.
-- `npm.cmd run gen:assets` → `tools/gen-assets.mjs`: процедурный арт/звук прототипа — `tilesets/mansion.png`, `art/sprites/heroes.png`, `art/portraits.png`, `art/icons.png`, спрайты монстров, записки, фрески, аудио `amb_z*`/`sfx_*`/`ui`/`battle`/`explore`; вспомогательные модули — `tools/lib/{image,hash,audio}.mjs`.
+- `npm.cmd run gen:audio` → `tools/gen-assets.mjs` (флаги `--audio`, `--out <dir>`): генерирует только звук прототипа в `public/audio/` — `amb_z*`/`sfx_*`/`ui`/`battle`/`explore`; вспомогательный модуль — `tools/lib/audio.mjs`. Живописный арт (`public/tilesets/mansion.png`, `public/art/**`) хранится в репозитории и скриптом не генерируется и не перезаписывается.
 - `BootScene` загружает карты по списку `MAP_IDS`, а не по жёсткому перечню.
 
 ## Валидатор и `PrototypeSpec`
@@ -209,7 +209,7 @@ Phaser не создаёт объект сцены заново: `scene.start` /
 - `tests/scenes`, `tests/ui` — контракты сцен 480×270, ввод, тема, тач, представления (`ui/views.ts`), аудио, debug-панель, настройки/подсказки, потоки титула (`titleController`/`titleLayout`), экспорт/импорт/удаление слотов, портретная заглушка (`orientation`), HUD-хелперы низкого HP. `tests/scenes/sceneReuse.test.ts` дважды запускает каждую сцену в одном процессе (второй бой `BattleScene` снова двигает курсор по `ArrowDown`). `tests/ui/reportError.test.ts` проверяет, что необработанное исключение попадает в оверлей и в консоль. Отдельного браузерного раннера (Playwright) в репозитории нет: проход «первый бой → второй бой без перезагрузки страницы» записан в ручном чек-листе `docs/CHECKLIST.md` §4; правила боя в одном процессе без Phaser покрывает `tests/content/playthrough.test.ts`.
 - `tests/tools` — CLI валидатора и генераторы.
 
-Команды (Windows PowerShell — `npm.cmd`): `npm.cmd run dev`, `npm.cmd run build` (`tsc --noEmit && vite build`), `npm.cmd test` (`vitest run`), `npm.cmd run lint` (`eslint .`), `npm.cmd run validate-content`, `npm.cmd run validate-content:full`, `npm.cmd run build:maps`, `npm.cmd run gen:assets`, `npm.cmd run preview`. `.github/workflows/pages.yml` — только определение публикации (вручную, `workflow_dispatch`), из репозитория ничего не публикуется.
+Команды (Windows PowerShell — `npm.cmd`): `npm.cmd run dev`, `npm.cmd run build` (`tsc --noEmit && vite build`), `npm.cmd test` (`vitest run`), `npm.cmd run lint` (`eslint .`), `npm.cmd run validate-content`, `npm.cmd run validate-content:full`, `npm.cmd run build:maps`, `npm.cmd run gen:audio`, `npm.cmd run preview`. `.github/workflows/pages.yml` — только определение публикации (вручную, `workflow_dispatch`), из репозитория ничего не публикуется; генераторы ассетов в workflow не запускаются, чтобы публикация не перезаписывала арт.
 
 ## Известные остатки (открытые Issues)
 

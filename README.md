@@ -26,7 +26,7 @@ npm.cmd run dev
 
 # генерация из исходников (после правки content-src/ или tools/)
 npm.cmd run build:maps     # content-src/maps/*.json -> public/maps/*.tmj + src/core/mapIds.ts
-npm.cmd run gen:assets     # тайлсет, спрайты, портреты, иконки, монстры, записки, фрески, аудио
+npm.cmd run gen:audio      # только аудио -> public/audio/*.wav (арт в public/art и public/tilesets не трогает)
 
 # проверки
 npm.cmd test
@@ -38,6 +38,8 @@ npm.cmd run validate-content:full   # tsx tools/validate-content.ts --mode full
 npm.cmd run build          # tsc --noEmit && vite build -> dist/
 npm.cmd run preview        # http://localhost:4173
 ```
+
+`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav`. Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается.
 
 `validate-content` проверяет контент в режиме `prototype`: Zod-схемы, статические ссылки, тексты, ассеты, правила контента и BFS-проходимость для всех 31 непустых подмножеств живых героев (`src/systems/PrototypeValidator.ts`). `validate-content:full` принимает `--mode full`, но пока выполняет только общие проверки (`validateGeneric`); проверки полной версии ещё не реализованы. Точечный запуск:
 

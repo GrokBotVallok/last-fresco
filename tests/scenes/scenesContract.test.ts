@@ -2,9 +2,19 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as constants from '../../src/core/constants';
+import { RENDER_CONFIG } from '../../src/renderConfig';
 import { SCENE_KEYS, SCREEN_SCENES } from '../../src/scenes/flow';
 
 const SCENES = path.resolve('src/scenes');
+
+/** Target screen-layer contract from план-х16 and #42 (base 480×270 canvas × SCREEN_SCALE). */
+const SCREEN_CONTRACT = {
+  width: 1920,
+  height: 1080,
+  topBarH: 120,
+  hudH: 184,
+  hudY: 896,
+} as const;
 
 function sceneFiles(): string[] {
   return readdirSync(SCENES).filter((name) => name.endsWith('.ts'));
@@ -14,29 +24,42 @@ function source(name: string): string {
   return readFileSync(path.join(SCENES, name), 'utf8');
 }
 
-describe('480x270 screen contract', () => {
-  it('uses the 480x270 base canvas scaled x4 with the 46px HUD strip under a 30x14 map', () => {
-    expect(constants.SCREEN_W).toBe(480 * constants.SCREEN_SCALE);
-    expect(constants.SCREEN_H).toBe(270 * constants.SCREEN_SCALE);
-    expect(constants.HUD_H).toBe(46 * constants.SCREEN_SCALE);
+describe('1920x1080 screen contract (#42)', () => {
+  it('uses the 1920x1080 x4 canvas with 120/184 top-bar and HUD strips', () => {
+    expect(constants.SCREEN_W).toBe(SCREEN_CONTRACT.width);
+    expect(constants.SCREEN_H).toBe(SCREEN_CONTRACT.height);
+    expect(constants.TOP_BAR_H).toBe(SCREEN_CONTRACT.topBarH);
+    expect(constants.HUD_H).toBe(SCREEN_CONTRACT.hudH);
+    expect(constants.HUD_Y).toBe(SCREEN_CONTRACT.hudY);
     expect(constants.HUD_Y).toBe(constants.SCREEN_H - constants.HUD_H);
-    expect(constants.MAP_W * constants.TILE).toBe(480);
-    expect(constants.MAP_H * constants.TILE).toBe(270 - 46);
     expect(constants.HUD_Y + constants.HUD_H).toBe(constants.SCREEN_H);
+    expect(constants.TOP_BAR_H).toBeLessThan(constants.HUD_Y);
   });
 
-  it('keeps old 480x320 / 256 screen literals out of main and scenes', () => {
+  it('renders the 30x14 map at 256px world tiles larger than the screen (#43)', () => {
+    expect(constants.WORLD_TILE).toBe(constants.TILE * constants.WORLD_SCALE);
+    expect(constants.MAP_W * constants.WORLD_TILE).toBeGreaterThan(constants.SCREEN_W);
+    expect(constants.MAP_H * constants.WORLD_TILE).toBeGreaterThan(constants.SCREEN_H);
+    // The map is no longer expected to equal the screen: it only fits the x1 base canvas logically.
+    expect(constants.MAP_W * constants.TILE).not.toBe(constants.SCREEN_W);
+    expect(constants.MAP_H * constants.TILE).not.toBe(constants.SCREEN_H);
+  });
+
+  it('keeps the legacy 320 screen literal and inline pixelArt out of main and scenes', () => {
     const files = [path.resolve('src/main.ts'), ...sceneFiles().map((name) => path.join(SCENES, name))];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
+      // 256 is now the world tile size (WORLD_TILE); only the old 320px screen literal is banned.
       expect(text, file).not.toMatch(/\b320\b/);
-      expect(text, file).not.toMatch(/\b256\b/);
     }
     const main = readFileSync(path.resolve('src/main.ts'), 'utf8');
     expect(main).toContain('width: SCREEN_W');
     expect(main).toContain('height: SCREEN_H');
     expect(main).toContain('roundPixels: true');
-    expect(main).toContain('pixelArt: true');
+    expect(main).toContain('pixelArt: RENDER_CONFIG.pixelArt');
+    expect(main).not.toContain('pixelArt: true');
+    expect(RENDER_CONFIG.pixelArt).toBe(false);
+    expect(RENDER_CONFIG.antialias).toBe(true);
   });
 });
 

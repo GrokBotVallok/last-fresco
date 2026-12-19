@@ -3,12 +3,13 @@ import { TILE, WORLD_TILE } from '../../src/core/constants';
 import type { TmjMap } from '../../src/core/schemas';
 import { buildRuntime, isTileBlocked, spawnIndex } from '../../src/core/roomRuntime';
 
-function map(): TmjMap {
+/** World-grid fixture (#43): rendered tiles are WORLD_TILE, while tmj may also keep TILE (16 px). */
+function map(tile: number = WORLD_TILE): TmjMap {
   return {
     width: 4,
     height: 3,
-    tilewidth: TILE,
-    tileheight: TILE,
+    tilewidth: tile,
+    tileheight: tile,
     tilesets: [
       {
         firstgid: 1,
@@ -38,8 +39,8 @@ function map(): TmjMap {
           {
             name: 'party_a',
             type: 'spawn',
-            x: 2 * TILE + 3,
-            y: 1 * TILE + 5,
+            x: 2 * tile + 3,
+            y: 1 * tile + 5,
             properties: [
               { name: 'tileX', value: 2 },
               { name: 'tileY', value: 1 },
@@ -48,8 +49,8 @@ function map(): TmjMap {
           {
             name: 'secret_door',
             type: 'exit',
-            x: 3 * TILE,
-            y: 2 * TILE,
+            x: 3 * tile,
+            y: 2 * tile,
             properties: [
               { name: 'untilFlag', value: 'secret_open' },
               { name: 'trigger', value: 'step' },
@@ -60,7 +61,7 @@ function map(): TmjMap {
             name: 'desk',
             type: 'interact',
             x: 0,
-            y: 2 * TILE,
+            y: 2 * tile,
           },
         ],
       },
@@ -118,25 +119,27 @@ describe('roomRuntime', () => {
   });
 
   it('derives tile coordinates from tmj tile size rather than the TILE constant', () => {
-    const tmj = map();
-    tmj.tilewidth = WORLD_TILE;
-    tmj.tileheight = WORLD_TILE;
-    const layer = tmj.layers.find((entry) => entry.name === 'objects');
-    const spawn = layer?.objects?.[0];
-    if (spawn) {
-      delete spawn.properties;
-      spawn.x = 2 * WORLD_TILE + 3;
-      spawn.y = 1 * WORLD_TILE + 5;
+    // Both the ×16 world grid (256 px) and the logical 16 px tmj metadata must work.
+    for (const tile of [TILE, WORLD_TILE]) {
+      const tmj = map(tile);
+      const layer = tmj.layers.find((entry) => entry.name === 'objects');
+      const spawn = layer?.objects?.[0];
+      if (spawn) {
+        delete spawn.properties;
+        spawn.x = 2 * tile + 3;
+        spawn.y = 1 * tile + 5;
+      }
+      const desk = layer?.objects?.[2];
+      if (desk) {
+        desk.x = 0;
+        desk.y = 2 * tile;
+      }
+      const runtime = buildRuntime('test_room', tmj);
+      expect(runtime.tileWidth).toBe(tile);
+      expect(runtime.tileHeight).toBe(tile);
+      expect(spawnIndex([runtime]).test_room?.party_a).toEqual({ x: 2, y: 1 });
+      expect(runtime.objects.find((obj) => obj.name === 'desk')).toMatchObject({ x: 0, y: 2 });
     }
-    const desk = layer?.objects?.[2];
-    if (desk) {
-      desk.x = 0;
-      desk.y = 2 * WORLD_TILE;
-    }
-    const runtime = buildRuntime('test_room', tmj);
-    expect(runtime.tileWidth).toBe(WORLD_TILE);
-    expect(spawnIndex([runtime]).test_room?.party_a).toEqual({ x: 2, y: 1 });
-    expect(runtime.objects.find((obj) => obj.name === 'desk')).toMatchObject({ x: 0, y: 2 });
   });
 
   it('keeps tileset margin and spacing from tmj (0 when absent)', () => {

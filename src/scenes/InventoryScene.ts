@@ -1,7 +1,19 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
+import { INVENTORY_LAYOUT as L } from '../ui/modalLayout';
 import { audioOf, sessionOf } from '../ui/registry';
-import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
+import {
+  GOLD,
+  GOLD_LINE_FILL,
+  HINT_FILL,
+  INK,
+  LINE_FILL,
+  MUTED,
+  SCREEN_H,
+  SCREEN_W,
+  STRIP_FILL,
+  STRIP_FILL_CSS,
+} from '../ui/theme';
 import { inventoryModel, itemWhereLabel, type InventoryItemView } from '../ui/views';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
@@ -24,7 +36,7 @@ export class InventoryScene extends Phaser.Scene {
     this.tab = 0;
     this.cursor = 0;
     this.targeting = null;
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
     const offRefresh = session.bus.on('ui:refresh', () => {
@@ -109,59 +121,92 @@ export class InventoryScene extends Phaser.Scene {
     this.draw.clear();
     const model = inventoryModel(session.state, session.content, session.i18n);
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 0.85);
+    g.fillStyle(STRIP_FILL, L.backdropAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 10, 8, SCREEN_W - 20, SCREEN_H - 16, 0x1c232b, 0.98);
-    this.draw.text(20, 14, session.text('inventory_screen.title'), { size: 14, color: GOLD });
+    panel(g, L.panel.x, L.panel.y, L.panel.width, L.panel.height, HINT_FILL, L.panel.alpha);
+    this.draw.text(L.title.x, L.title.y, session.text('inventory_screen.title'), {
+      size: L.title.size,
+      color: GOLD,
+    });
     const tabs = [session.text('inventory_screen.heroes'), session.text('inventory_screen.story_bag')];
     tabs.forEach((label, index) => {
-      const x = 20 + index * 136;
-      this.draw.text(x, 34, label, { size: 10, color: index === this.tab ? GOLD : INK, width: 130 });
-      this.draw.zone(x, 31, 130, 16, () => {
+      const x = L.tabs.startX + index * L.tabs.stepX;
+      this.draw.text(x, L.tabs.textY, label, {
+        size: L.tabs.size,
+        color: index === this.tab ? GOLD : INK,
+        width: L.tabs.width,
+      });
+      this.draw.zone(x, L.tabs.zoneY, L.tabs.width, L.tabs.zoneHeight, () => {
         this.tab = index === 0 ? 0 : 1;
         this.cursor = 0;
         this.redraw(session);
       });
     });
-    g.lineStyle(1, 0x9aa394, 0.8);
-    g.lineBetween(20, 48, SCREEN_W - 20, 48);
-    panel(g, 16, 52, 216, 188, 0x0e1116, 0.9);
-    panel(g, 238, 52, SCREEN_W - 254, 188, 0x0e1116, 0.9);
+    g.lineStyle(L.divider.width, LINE_FILL, L.divider.alpha);
+    g.lineBetween(L.divider.x1, L.divider.y, L.divider.x2, L.divider.y);
+    panel(g, L.leftPanel.x, L.leftPanel.y, L.leftPanel.width, L.leftPanel.height, STRIP_FILL, L.leftPanel.alpha);
+    panel(
+      g,
+      L.rightPanel.x,
+      L.rightPanel.y,
+      L.rightPanel.width,
+      L.rightPanel.height,
+      STRIP_FILL,
+      L.rightPanel.alpha,
+    );
 
     let selected: InventoryItemView | null = null;
     let selectedHeroId = '';
     if (this.tab === 0) {
+      const card = L.heroCard;
       const entries = this.heroEntries(session);
       if (this.cursor >= entries.length) this.cursor = 0;
       let flatIndex = 0;
       model.heroes.forEach((hero, heroIndex) => {
-        const cardY = 56 + heroIndex * 61;
-        const portrait = this.draw.image(22, cardY, 'portraits', hero.portraitRow);
+        const cardY = card.startY + heroIndex * card.stepY;
+        const portrait = this.draw.image(card.portraitX, cardY, 'portraits', hero.portraitRow);
         portrait.setOrigin(0, 0);
-        portrait.setDisplaySize(32, 40);
-        this.draw.text(58, cardY, hero.name, { size: 9, color: INK, width: 120 });
-        this.draw.text(58, cardY + 10, `${hero.hp}/${hero.maxHp}`, { size: 8, color: hero.hp > 0 ? INK : MUTED });
+        portrait.setDisplaySize(card.portraitWidth, card.portraitHeight);
+        this.draw.text(card.nameX, cardY, hero.name, {
+          size: card.nameSize,
+          color: INK,
+          width: card.nameWidth,
+        });
+        this.draw.text(card.nameX, cardY + card.hpOffsetY, `${hero.hp}/${hero.maxHp}`, {
+          size: card.hpSize,
+          color: hero.hp > 0 ? INK : MUTED,
+        });
         const rows: Array<{ item: InventoryItemView | null; label: string }> = [
           { item: hero.unique, label: hero.unique?.name ?? session.text('ui.empty_slot') },
           { item: hero.slots[0], label: hero.slots[0]?.name ?? session.text('ui.empty_slot') },
           { item: hero.slots[1], label: hero.slots[1]?.name ?? session.text('ui.empty_slot') },
         ];
         rows.forEach((row, rowIndex) => {
-          const y = cardY + 20 + rowIndex * 12;
+          const rowY = cardY + rowIndex * card.rowStepY;
           const index = flatIndex;
           const isSelected = row.item !== null && index === this.cursor;
           if (row.item !== null) flatIndex += 1;
           if (row.item) {
-            const icon = this.draw.image(58, y + 1, 'icons', row.item.icon);
+            const icon = this.draw.image(card.rowIconX, rowY, 'icons', row.item.icon);
             icon.setOrigin(0, 0);
-            icon.setDisplaySize(12, 12);
+            icon.setDisplaySize(card.rowIconSize, card.rowIconSize);
           }
-          this.draw.text(74, y, row.label, { size: 8, color: isSelected ? GOLD : row.item ? INK : MUTED, width: 150 });
+          this.draw.text(card.rowLabelX, rowY + card.rowLabelOffsetY, row.label, {
+            size: card.rowLabelSize,
+            color: isSelected ? GOLD : row.item ? INK : MUTED,
+            width: card.rowLabelWidth,
+          });
           if (row.item) {
-            this.draw.zone(54, y - 2, 174, 13, () => {
-              this.cursor = index;
-              this.onKey('Enter', session);
-            });
+            this.draw.zone(
+              card.rowIconX - card.rowZonePadX,
+              rowY,
+              card.rowZoneWidth,
+              card.rowZoneHeight,
+              () => {
+                this.cursor = index;
+                this.onKey('Enter', session);
+              },
+            );
           }
         });
       });
@@ -169,29 +214,30 @@ export class InventoryScene extends Phaser.Scene {
       selected = current?.item ?? null;
       selectedHeroId = current?.heroId ?? '';
     } else {
+      const bag = L.bag;
       if (this.cursor >= model.bag.length) this.cursor = 0;
       if (model.bag.length === 0) {
-        this.draw.text(124, 130, session.text('inventory_screen.empty_bag'), {
-          size: 10,
+        this.draw.text(bag.emptyX, bag.emptyY, session.text('inventory_screen.empty_bag'), {
+          size: bag.emptySize,
           color: MUTED,
           align: 'center',
-          width: 190,
+          width: bag.emptyWidth,
         }).setOrigin(0.5, 0);
       } else {
         model.bag.forEach((item, index) => {
-          const col = index % 6;
-          const row = Math.floor(index / 6);
-          const x = 24 + col * 34;
-          const y = 64 + row * 30;
+          const col = index % bag.columns;
+          const row = Math.floor(index / bag.columns);
+          const x = bag.startX + col * bag.stepX;
+          const y = bag.startY + row * bag.stepY;
           const isSelected = index === this.cursor;
           if (isSelected) {
-            g.lineStyle(1, 0xd9b36a, 1);
-            g.strokeRect(x - 2, y - 2, 20, 20);
+            g.lineStyle(bag.selectLine, GOLD_LINE_FILL, 1);
+            g.strokeRect(x - bag.selectPad, y - bag.selectPad, bag.selectSize, bag.selectSize);
           }
           const icon = this.draw.image(x, y, 'icons', item.icon);
           icon.setOrigin(0, 0);
-          icon.setDisplaySize(16, 16);
-          this.draw.zone(x - 2, y - 2, 20, 20, () => {
+          icon.setDisplaySize(bag.iconSize, bag.iconSize);
+          this.draw.zone(x - bag.selectPad, y - bag.selectPad, bag.selectSize, bag.selectSize, () => {
             this.cursor = index;
             this.redraw(session);
           });
@@ -201,50 +247,74 @@ export class InventoryScene extends Phaser.Scene {
     }
 
     if (selected) {
-      const icon = this.draw.image(246, 60, 'icons', selected.icon);
+      const d = L.detail;
+      const icon = this.draw.image(d.iconX, d.iconY, 'icons', selected.icon);
       icon.setOrigin(0, 0);
-      icon.setDisplaySize(32, 32);
-      this.draw.text(284, 60, selected.name, { size: 10, color: GOLD, width: 174 });
-      this.draw.text(246, 98, selected.desc, { size: 8, color: INK, width: SCREEN_W - 262 });
+      icon.setDisplaySize(d.iconSize, d.iconSize);
+      this.draw.text(d.nameX, d.nameY, selected.name, {
+        size: d.nameSize,
+        color: GOLD,
+        width: d.nameWidth,
+      });
+      this.draw.text(d.descX, d.descY, selected.desc, {
+        size: d.metaSize,
+        color: INK,
+        width: d.metaWidth,
+      });
       const whose = selectedHeroId ? session.heroName(selectedHeroId) : '';
-      this.draw.text(246, 166, itemWhereLabel(selected, whose, session.i18n), {
-        size: 8,
+      this.draw.text(d.descX, d.whereY, itemWhereLabel(selected, whose, session.i18n), {
+        size: d.metaSize,
         color: MUTED,
-        width: SCREEN_W - 262,
+        width: d.metaWidth,
       });
       const availableKey = selected.passive
         ? 'item.available_passive'
         : selected.category === 'story'
           ? 'item.available_door'
           : 'item.available_active';
-      this.draw.text(246, 180, session.text(availableKey), { size: 8, color: MUTED, width: SCREEN_W - 262 });
+      this.draw.text(d.descX, d.availableY, session.text(availableKey), {
+        size: d.metaSize,
+        color: MUTED,
+        width: d.metaWidth,
+      });
       if (this.tab === 0 && selected.itemId === 'medkit') {
-        this.draw.text(246, 202, session.text('inventory_screen.apply'), { size: 9, color: GOLD });
-        this.draw.zone(240, 198, 100, 18, () => this.onKey('Enter', session));
+        this.draw.text(d.applyX, d.applyY, session.text('inventory_screen.apply'), {
+          size: d.applySize,
+          color: GOLD,
+        });
+        this.draw.zone(d.applyZoneX, d.applyZoneY, d.applyZoneWidth, d.applyZoneHeight, () =>
+          this.onKey('Enter', session),
+        );
       }
     }
 
     if (this.targeting) {
-      panel(g, 238, 110, SCREEN_W - 254, 120, 0x1c232b, 0.99);
-      this.draw.text(246, 116, session.text('ui.target'), { size: 9, color: GOLD });
+      const t = L.targeting;
+      panel(g, t.panelX, t.panelY, t.panelWidth, t.panelHeight, HINT_FILL, t.panelAlpha);
+      this.draw.text(t.titleX, t.titleY, session.text('ui.target'), {
+        size: t.titleSize,
+        color: GOLD,
+      });
       model.targets.forEach((target, index) => {
-        const y = 134 + index * 16;
+        const y = t.startY + index * t.stepY;
         const isSelected = index === this.targeting?.targetIndex;
-        this.draw.text(246, y, `${target.name}  ${target.hp}/${target.maxHp}`, {
-          size: 8,
+        this.draw.text(t.titleX, y, `${target.name}  ${target.hp}/${target.maxHp}`, {
+          size: t.size,
           color: isSelected ? GOLD : target.hp < target.maxHp ? INK : MUTED,
         });
-        this.draw.zone(242, y - 2, SCREEN_W - 266, 15, () => {
+        this.draw.zone(t.zoneX, y - t.zonePadY, t.zoneWidth, t.zoneHeight, () => {
           if (this.targeting) this.targeting.targetIndex = index;
           this.onKey('Enter', session);
         });
       });
     }
 
-    const hint = this.draw.text(SCREEN_W / 2, SCREEN_H - 22, session.text(this.tab === 0 ? 'ui.apply_hint' : 'ui.close_hint'), {
-      size: 8,
-      color: MUTED,
-    });
+    const hint = this.draw.text(
+      L.footer.x,
+      L.footer.y,
+      session.text(this.tab === 0 ? 'ui.apply_hint' : 'ui.close_hint'),
+      { size: L.footer.size, color: MUTED },
+    );
     hint.setOrigin(0.5, 0);
     toastOverlay(this.draw, session.toastText, session.toastUntil);
   }

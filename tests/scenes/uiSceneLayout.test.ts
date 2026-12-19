@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HUD_H, HUD_Y, SCREEN_H, SCREEN_W, TOP_BAR_H } from '../../src/core/constants';
 import { Session, type GameLike } from '../../src/core/Session';
@@ -323,6 +325,12 @@ describe('UIScene ×4 layout contract (#48)', () => {
     expect(HUD_LAYOUT.dialog.x + HUD_LAYOUT.dialog.width).toBeLessThanOrEqual(SCREEN_W);
     expect(HUD_LAYOUT.dialog.y + HUD_LAYOUT.dialog.height).toBeLessThanOrEqual(SCREEN_H);
     expect(HUD_LAYOUT.topBar.member.portraitY).toBe(56);
+
+    // #66: the tutorial column stops short of the I/J chips and two lines fit the HUD strip.
+    const tutorial = HUD_LAYOUT.bottomBar.tutorial;
+    expect(tutorial.width).toBe(1240);
+    expect(tutorial.x + tutorial.width).toBeLessThan(HUD_LAYOUT.bottomBar.inventoryChip.zone.x);
+    expect(tutorial.y + tutorial.lineHeight * tutorial.maxLines).toBeLessThanOrEqual(HUD_Y + HUD_H);
   });
 
   it('renders scaled bars, portraits, fonts and interactive zones in explore HUD', async () => {
@@ -387,6 +395,61 @@ describe('UIScene ×4 layout contract (#48)', () => {
       const handleKey = vi.spyOn(session, 'handleKey').mockImplementation(() => undefined);
       for (const zone of host.zones) zone.handlers.get('pointerdown')?.();
       expect(handleKey.mock.calls.map((call) => call[0])).toEqual(['Enter', 'KeyI', 'KeyJ']);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('keeps the Vestibule tutorial hint clear of the I/J labels and click zones (#66)', async () => {
+    const ru = JSON.parse(readFileSync(path.resolve('public/i18n/ru.json'), 'utf8')) as {
+      hint: Record<string, string>;
+    };
+    const hintText = ru.hint.ui_tut_exchange;
+    expect(hintText).toContain('оба варианта проходимы');
+
+    const db = await content();
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, fakeAudio(), input);
+    const scene = new UIScene();
+    const host = attach(scene, session, input);
+    try {
+      session.mode = 'explore';
+      session.hint = { id: 'ui_tut_exchange', textKey: 'hint.ui_tut_exchange', text: hintText, acked: false };
+      scene.create();
+
+      const tutorial = host.texts.find((entry) => entry.text === hintText);
+      const tutorialLayout = HUD_LAYOUT.bottomBar.tutorial;
+      expect(tutorial).toMatchObject({
+        x: tutorialLayout.x,
+        y: tutorialLayout.y,
+        size: 32,
+        width: tutorialLayout.width,
+      });
+      expect((tutorial?.x ?? 0) + (tutorial?.width ?? 0)).toBeLessThan(HUD_LAYOUT.bottomBar.inventoryChip.zone.x);
+
+      const inventory = HUD_LAYOUT.bottomBar.inventoryChip;
+      const journal = HUD_LAYOUT.bottomBar.journalChip;
+      const inventoryLabel = host.texts.find((entry) => entry.text === `I ${session.text('ui.inventory')}`);
+      const journalLabel = host.texts.find((entry) => entry.text === `J ${session.text('ui.journal')}`);
+      expect(inventoryLabel).toMatchObject({ x: inventory.x, y: inventory.y });
+      expect(journalLabel).toMatchObject({ x: journal.x, y: journal.y });
+
+      const hintRight = (tutorial?.x ?? 0) + (tutorial?.width ?? 0);
+      const hintBottom = (tutorial?.y ?? 0) + tutorialLayout.lineHeight * tutorialLayout.maxLines;
+      expect(hintBottom).toBeLessThanOrEqual(HUD_Y + HUD_H);
+      for (const zone of [inventory.zone, journal.zone]) {
+        const overlaps =
+          (tutorial?.x ?? 0) < zone.x + zone.width &&
+          hintRight > zone.x &&
+          (tutorial?.y ?? 0) < zone.y + zone.height &&
+          hintBottom > zone.y;
+        expect(overlaps).toBe(false);
+      }
     } finally {
       session.destroy();
     }

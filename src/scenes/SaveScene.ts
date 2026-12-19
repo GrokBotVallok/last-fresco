@@ -1,9 +1,21 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
+import { SAVE_LAYOUT as L } from '../ui/modalLayout';
 import { audioOf, sessionOf } from '../ui/registry';
 import { emptyStore, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
+import {
+  DANGER,
+  GOLD,
+  HINT_FILL,
+  INK,
+  MUTED,
+  SCREEN_H,
+  SCREEN_W,
+  SELECTED_FILL,
+  STRIP_FILL,
+  STRIP_FILL_CSS,
+} from '../ui/theme';
 import { formatPlayTime } from '../ui/views';
-import { DANGER, GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 export class SaveScene extends Phaser.Scene {
@@ -21,7 +33,7 @@ export class SaveScene extends Phaser.Scene {
     this.cursor = 0;
     this.confirmSlot = null;
     this.note = '';
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
     const offRefresh = session.bus.on('ui:refresh', () => {
@@ -59,10 +71,11 @@ export class SaveScene extends Phaser.Scene {
       }
       return;
     }
-    if (dir === 'up') this.cursor = (this.cursor + 3) % 4;
-    else if (dir === 'down') this.cursor = (this.cursor + 1) % 4;
+    const rowCount = L.slots.count + 1;
+    if (dir === 'up') this.cursor = (this.cursor + rowCount - 1) % rowCount;
+    else if (dir === 'down') this.cursor = (this.cursor + 1) % rowCount;
     else if (isConfirmOrInteract(code)) {
-      if (this.cursor === 3) {
+      if (this.cursor === L.slots.count) {
         session.closeScreen();
         return;
       }
@@ -101,47 +114,71 @@ export class SaveScene extends Phaser.Scene {
   private redraw(session: Session): void {
     this.draw.clear();
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 0.72);
+    g.fillStyle(STRIP_FILL, L.backdropAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 60, 24, SCREEN_W - 120, SCREEN_H - 48, 0x1c232b, 0.98);
-    const title = this.draw.text(SCREEN_W / 2, 34, session.text('save_screen.title'), { size: 14, color: GOLD });
+    panel(g, L.panel.x, L.panel.y, L.panel.width, L.panel.height, HINT_FILL, L.panel.alpha);
+    const title = this.draw.text(L.title.x, L.title.y, session.text('save_screen.title'), {
+      size: L.title.size,
+      color: GOLD,
+    });
     title.setOrigin(0.5, 0);
-    for (let index = 0; index < 3; index += 1) {
-      const y = 64 + index * 40;
+    const s = L.slots;
+    for (let index = 0; index < s.count; index += 1) {
+      const y = s.startY + index * s.stepY;
       const label = this.slotLabel(session, index);
       const selected = this.cursor === index;
-      panel(g, 78, y, SCREEN_W - 156, 32, selected ? 0x2a3540 : 0x1c232b, 0.95);
-      this.draw.text(88, y + 5, label, { size: 9, color: selected ? GOLD : INK, width: SCREEN_W - 200 });
+      panel(g, s.panelX, y, s.panelWidth, s.panelHeight, selected ? SELECTED_FILL : HINT_FILL, s.panelAlpha);
+      this.draw.text(s.labelX, y + s.labelOffsetY, label, {
+        size: s.labelSize,
+        color: selected ? GOLD : INK,
+        width: s.labelWidth,
+      });
       const action = session.text('save_screen.save');
-      this.draw.text(SCREEN_W - 90, y + 10, action, { size: 9, color: selected ? GOLD : MUTED }).setOrigin(1, 0);
-      this.draw.zone(78, y, SCREEN_W - 156, 32, () => {
+      this.draw
+        .text(SCREEN_W - s.actionRight, y + s.actionOffsetY, action, {
+          size: s.actionSize,
+          color: selected ? GOLD : MUTED,
+        })
+        .setOrigin(1, 0);
+      this.draw.zone(s.panelX, y, s.panelWidth, s.panelHeight, () => {
         this.cursor = index;
         this.onKey('Enter', session);
       });
       if (this.confirmSlot === index) {
-        this.draw.text(88, y + 19, session.text('save.overwrite'), { size: 8, color: DANGER });
+        this.draw.text(s.labelX, y + s.overwriteOffsetY, session.text('save.overwrite'), {
+          size: s.overwriteSize,
+          color: DANGER,
+        });
       }
     }
-    const closeY = 64 + 3 * 40;
+    const closeY = s.startY + L.close.rowIndex * s.stepY;
     const closeLabel = session.text('save_screen.close');
-    this.draw.text(SCREEN_W / 2, closeY + 8, closeLabel, {
-      size: 10,
-      color: this.cursor === 3 ? GOLD : INK,
-    }).setOrigin(0.5, 0);
-    this.draw.zone(SCREEN_W / 2 - 80, closeY, 160, 24, () => {
-      this.cursor = 3;
-      this.onKey('Enter', session);
-    });
+    this.draw
+      .text(SCREEN_W / 2, closeY + L.close.labelOffsetY, closeLabel, {
+        size: L.close.labelSize,
+        color: this.cursor === L.close.rowIndex ? GOLD : INK,
+      })
+      .setOrigin(0.5, 0);
+    this.draw.zone(
+      SCREEN_W / 2 - L.close.zoneOffsetX,
+      closeY,
+      L.close.zoneWidth,
+      L.close.zoneHeight,
+      () => {
+        this.cursor = L.close.rowIndex;
+        this.onKey('Enter', session);
+      },
+    );
     if (this.note) {
-      this.draw.text(SCREEN_W / 2, SCREEN_H - 46, this.note, {
-        size: 8,
+      this.draw.text(L.note.x, L.note.y, this.note, {
+        size: L.note.size,
         color: MUTED,
         align: 'center',
-        width: SCREEN_W - 160,
+        width: L.note.width,
       }).setOrigin(0.5, 0);
     }
-    this.draw.text(SCREEN_W / 2, SCREEN_H - 30, session.text('ui.close_hint'), {
-      size: 8,
+    this.draw.text(L.hint.x, L.hint.y, session.text('ui.close_hint'), {
+      size: L.hint.size,
       color: MUTED,
     }).setOrigin(0.5, 0);
     toastOverlay(this.draw, session.toastText, session.toastUntil);

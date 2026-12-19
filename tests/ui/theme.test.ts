@@ -5,19 +5,22 @@ import * as constants from '../../src/core/constants';
 import * as theme from '../../src/ui/theme';
 
 describe('ui/theme prototype adaptation', () => {
-  it('re-exports screen geometry from core/constants instead of duplicating it', () => {
+  it('re-exports the 1920x1080 screen geometry from core/constants instead of duplicating it', () => {
     expect(theme.SCREEN_W).toBe(constants.SCREEN_W);
     expect(theme.SCREEN_H).toBe(constants.SCREEN_H);
+    expect(theme.HUD_H).toBe(constants.HUD_H);
     expect(theme.HUD_Y).toBe(constants.HUD_Y);
-    expect(theme.HUD_Y + constants.HUD_H).toBe(constants.SCREEN_H);
-    expect(theme.SCREEN_W).toBe(480 * constants.SCREEN_SCALE);
-    expect(theme.SCREEN_H).toBe(270 * constants.SCREEN_SCALE);
+    expect(theme.HUD_Y + theme.HUD_H).toBe(constants.SCREEN_H);
+    expect(theme.SCREEN_W).toBe(1920);
+    expect(theme.SCREEN_H).toBe(1080);
   });
 
-  it('keeps old screen literals out of theme.ts', () => {
+  it('re-exports screen geometry from core/constants instead of declaring literals', () => {
     const source = readFileSync(path.resolve('src/ui/theme.ts'), 'utf8');
-    expect(source).not.toMatch(/\b320\b|\b256\b/);
+    // 256 is the world tile size now, so it is not a banned screen literal in theme.ts.
+    expect(source).not.toMatch(/\b320\b/);
     expect(source).not.toMatch(/MAP_OX/);
+    expect(source).not.toMatch(/export\s+const\s+(SCREEN_W|SCREEN_H|HUD_H|HUD_Y)\b/);
     expect(source).toContain("from '../core/constants'");
   });
 

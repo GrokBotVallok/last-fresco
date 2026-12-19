@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatSummary, parseArgs, runCli, validateAt } from '../../tools/validate-content';
+import { formatSummary, imageSize, parseArgs, runCli, validateAt } from '../../tools/validate-content';
 import { buildPrototypeContent, writePrototypeRoot } from '../content/prototypeFixture';
 
 const tempDirs: string[] = [];
@@ -110,6 +110,14 @@ describe('validate-content CLI skeleton', () => {
   it('returns exit code 2 on usage errors', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await expect(runCli(['--wat'])).resolves.toBe(2);
+  });
+
+  it('reads PNG and WebP image dimensions from the committed assets (#63)', () => {
+    expect(imageSize(path.resolve('public/tilesets/mansion.webp'))).toEqual({ width: 2048, height: 1024 });
+    expect(imageSize(path.resolve('public/art/icons.webp'))).toEqual({ width: 208, height: 16 });
+    expect(imageSize(path.resolve('content-src/tilesets/mansion-16.png'))).toEqual({ width: 128, height: 64 });
+    expect(imageSize(path.resolve('public/content/notes.json'))).toBeNull();
+    expect(imageSize(path.resolve('missing-file.webp'))).toBeNull();
   });
 
   it('returns exit code 1 when the content root cannot be read', async () => {

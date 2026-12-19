@@ -410,7 +410,7 @@ function makeNotes(): NoteDef[] {
       kind: 'note',
       titleKey: 'note.note_01.title',
       bodyKey: 'note.note_01.body',
-      image: 'art/notes/note_01.png',
+      image: 'art/notes/note_01.webp',
       truth: 0,
     },
     {
@@ -418,7 +418,7 @@ function makeNotes(): NoteDef[] {
       kind: 'note',
       titleKey: 'note.note_02.title',
       bodyKey: 'note.note_02.body',
-      image: 'art/notes/note_02.png',
+      image: 'art/notes/note_02.webp',
       truth: 1,
     },
     {
@@ -426,7 +426,7 @@ function makeNotes(): NoteDef[] {
       kind: 'note',
       titleKey: 'note.note_03.title',
       bodyKey: 'note.note_03.body',
-      image: 'art/notes/note_03.png',
+      image: 'art/notes/note_03.webp',
       truth: 0,
     },
     {
@@ -434,7 +434,7 @@ function makeNotes(): NoteDef[] {
       kind: 'fresco',
       titleKey: 'note.fresco_01.title',
       bodyKey: 'note.fresco_01.body',
-      image: 'art/frescoes/fresco_01.png',
+      image: 'art/frescoes/fresco_01.webp',
       truth: 1,
     },
     {
@@ -442,8 +442,8 @@ function makeNotes(): NoteDef[] {
       kind: 'fresco',
       titleKey: 'note.fresco_02.title',
       bodyKey: 'note.fresco_02.body',
-      image: 'art/frescoes/fresco_02.png',
-      revealedImage: 'art/frescoes/fresco_02_revealed.png',
+      image: 'art/frescoes/fresco_02.webp',
+      revealedImage: 'art/frescoes/fresco_02_revealed.webp',
       truth: 1,
     },
   ];

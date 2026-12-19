@@ -8,10 +8,10 @@ import { MAP_H, MAP_W, WORLD_TILE } from './constants';
 
 /** Tileset name in every `public/maps/*.tmj` (tools/lib/maps.mjs). */
 export const TILESET_NAME = 'mansion';
-/** Texture key loaded in BootScene from `TILESET_ASSET` (public/tilesets/mansion.png). */
+/** Texture key loaded in BootScene from `TILESET_ASSET` (public/tilesets/mansion.webp). */
 export const TILESET_KEY = 'mansion';
-/** Path under `public/` of the x16 upscaled temporary tileset (issue #43). */
-export const TILESET_ASSET = 'tilesets/mansion.png';
+/** Path under `public/` of the x16 upscaled temporary tileset (issue #43, WebP since #63). */
+export const TILESET_ASSET = 'tilesets/mansion.webp';
 /** Rendered layer names in every map (tools/lib/maps.mjs, ContentValidate). */
 export const MAP_LAYER_GROUND = 'ground';
 export const MAP_LAYER_WALLS = 'walls';

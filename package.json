@@ -18,6 +18,7 @@
     "build:maps": "node tools/build-maps.mjs",
     "build:tileset": "node tools/build-tileset.mjs",
     "art:battle-sprites": "node tools/upscale-battle-sprites.mjs",
+    "art:compress": "node tools/compress-art.mjs",
     "gen:audio": "node tools/gen-assets.mjs"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
   "devDependencies": {
     "@types/node": "^22.13.10",
     "eslint": "^9.22.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.26.1",

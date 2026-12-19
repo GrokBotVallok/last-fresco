@@ -26,8 +26,9 @@ npm.cmd run dev
 
 # генерация из исходников (после правки content-src/ или tools/)
 npm.cmd run build:maps     # content-src/maps/*.json -> public/maps/*.tmj + src/core/mapIds.ts
-npm.cmd run build:tileset  # временный тайлсет ×16: content-src/tilesets/mansion-16.png -> public/tilesets/mansion.png (2048×1024)
+npm.cmd run build:tileset  # временный тайлсет ×16: content-src/tilesets/mansion-16.png -> public/tilesets/mansion.webp (2048×1024, lossless WebP)
 npm.cmd run gen:audio      # только аудио -> public/audio/*.wav (арт в public/art и public/tilesets не трогает)
+npm.cmd run art:compress   # PNG в public/** -> WebP рядом (lossless; --quality для живописного арта, --delete-source)
 
 # проверки
 npm.cmd test
@@ -40,7 +41,9 @@ npm.cmd run build          # tsc --noEmit && vite build -> dist/
 npm.cmd run preview        # http://localhost:4173
 ```
 
-`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav`. Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается. `build:tileset` (`tools/build-tileset.mjs`) — отдельный временный инструмент #43: он детерминированно увеличивает исходник 128×64 из `content-src/tilesets/mansion-16.png` до 2048×1024 (8×4 тайлов по 256 px) для отрисовки карт на тайле 256 без `setScale(16)`; в Pages-workflow не входит.
+`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav`. Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается. `build:tileset` (`tools/build-tileset.mjs`) — отдельный временный инструмент #43: он детерминированно увеличивает исходник 128×64 из `content-src/tilesets/mansion-16.png` до 2048×1024 (8×4 тайлов по 256 px) для отрисовки карт на тайле 256 без `setScale(16)` и кодирует результат в lossless WebP; в Pages-workflow не входит.
+
+Арт (`public/art/**`, `public/tilesets/mansion.webp`) с #63 поставляется в WebP: `art:compress` (`tools/compress-art.mjs`, флаги `--src`, `--out`, `--quality 1..100`, `--delete-source`) конвертирует PNG в WebP, по умолчанию lossless (точные пиксели пиксель-арта), а `--quality` включает lossy для будущей живописи #57. Прототипные 14 файлов сжались с ~104 КБ PNG до ~24 КБ WebP. `BootScene` во время `preload` показывает центрированный прогресс-бар (база 240×8 на 480×270, ×4 = 960×32) и подпись «Загрузка N%», обновляя их по событию `progress` загрузчика и снимая слушатель при повторном входе. Целевые браузеры поддерживают WebP: Chrome/Edge 32+, Firefox 65+, Safari 14+/iOS 14+, Android Chrome/WebView; анимации WebP не используются.
 
 `validate-content` проверяет контент в режиме `prototype`: Zod-схемы, статические ссылки, тексты, ассеты, правила контента и BFS-проходимость для всех 31 непустых подмножеств живых героев (`src/systems/PrototypeValidator.ts`). `validate-content:full` принимает `--mode full`, но пока выполняет только общие проверки (`validateGeneric`); проверки полной версии ещё не реализованы. Точечный запуск:
 

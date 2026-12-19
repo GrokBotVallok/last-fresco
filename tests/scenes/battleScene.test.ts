@@ -4,6 +4,7 @@ import { Session, type GameLike } from '../../src/core/Session';
 import { BattleScene } from '../../src/scenes/BattleScene';
 import { AudioBus } from '../../src/ui/audio';
 import { InputAdapter } from '../../src/ui/InputAdapter';
+import { BATTLE_LAYOUT } from '../../src/ui/battleLayout';
 import { GOLD } from '../../src/ui/theme';
 import { content } from '../helpers';
 
@@ -52,7 +53,9 @@ function chain(): Chainable {
 }
 
 function selectedCommand(texts: RecordedText[]): string | null {
-  const selected = texts.filter((entry) => !entry.destroyed && entry.x === 312 && entry.color === GOLD);
+  const selected = texts.filter(
+    (entry) => !entry.destroyed && entry.x === BATTLE_LAYOUT.menu.listTextX && entry.color === GOLD,
+  );
   if (selected.length > 1) throw new Error(`menu highlights: ${selected.length}`);
   return selected[0]?.text ?? null;
 }

@@ -1,0 +1,163 @@
+import { SCREEN_SCALE, SCREEN_W } from '../core/constants';
+
+/**
+ * Battle screen geometry at the screen layer scale (#49, plan-х16.md «Экран, ×4»).
+ * Base 480×270 coordinates are multiplied by SCREEN_SCALE (×4) so the battle
+ * fills the 1920×1080 canvas and enemy artwork is 256×256 (boss 320×320).
+ */
+const px = (base: number): number => base * SCREEN_SCALE;
+
+/** On-screen enemy sprite size: base 64×64 → 256×256. */
+export const ENEMY_DISPLAY_SIZE = px(64);
+/** On-screen boss sprite size: base 80×80 → 320×320. */
+export const BOSS_DISPLAY_SIZE = px(80);
+/** Horizontal step between enemy slots: base 80 → 320. */
+export const ENEMY_SPACING = px(80);
+
+export const BATTLE_FONTS = {
+  small: px(8),
+  log: px(9),
+  command: px(10),
+  overTitle: px(12),
+} as const;
+
+export const BATTLE_COLORS = {
+  backdrop: 0x0e1116,
+  backdropCss: '#0e1116',
+  strip: 0x1c232b,
+  plate: 0x1c232b,
+  log: 0x0e1116,
+  menu: 0x1c232b,
+  over: 0x1c232b,
+  target: 0xd9b36a,
+  contrastFocus: 0xe2b14a,
+  enemyHp: 0xd9433a,
+  heroHp: 0x9aa394,
+  heroHpDead: 0x5a4038,
+} as const;
+
+export const BATTLE_ALPHA = {
+  opaque: 1,
+  strip: 0.9,
+  plate: 0.85,
+  log: 0.94,
+  menu: 0.96,
+  over: 0.98,
+  targetLine: 1,
+  contrastFocus: 0.9,
+  deadEnemy: 0.25,
+} as const;
+
+/** Battle animation and autoplay timings (ms) kept out of the scene body. */
+export const BATTLE_TIMING = {
+  shakeMs: 80,
+  shakeIntensity: 0.006,
+  flashMs: 60,
+  flashDepth: 800,
+  autoAckMs: 30,
+  animAckMs: 460,
+  overResolveMs: 40,
+  autoActMs: 20,
+} as const;
+
+/** Battle gameplay tuning constants (auto-play only) and log size. */
+export const BATTLE_RULES = {
+  logTail: 2,
+  autoHealRatio: 0.62,
+  autoPrayRatio: 0.85,
+} as const;
+
+export const BATTLE_LAYOUT = {
+  turnStrip: {
+    x: 0,
+    y: 0,
+    width: SCREEN_W,
+    height: px(20),
+    textX: px(6),
+    textY: px(5),
+    stepX: px(54),
+    textWidth: px(52),
+  },
+  targetPlate: {
+    x: 0,
+    y: px(20),
+    width: SCREEN_W,
+    height: px(20),
+    textX: px(8),
+    textY: px(25),
+    statusGap: px(10),
+    statusWidth: px(240),
+  },
+  enemy: {
+    centerX: SCREEN_W / 2,
+    spacing: ENEMY_SPACING,
+    groundY: px(122),
+    nameY: px(126),
+    hpBarOffsetX: px(22),
+    hpBarY: px(138),
+    hpBarWidth: px(44),
+    hpBarHeight: px(4),
+    targetFramePad: px(2),
+    targetFrameLine: px(1),
+  },
+  log: {
+    x: px(8),
+    y: px(146),
+    width: px(286),
+    height: px(42),
+    textX: px(14),
+    textY: px(151),
+    lineStep: px(14),
+    textWidth: px(274),
+    hintY: px(174),
+    yourY: px(192),
+  },
+  heroCard: {
+    startY: px(204),
+    stepY: px(17),
+    nameX: px(8),
+    nameWidth: px(72),
+    hpBarX: px(84),
+    hpBarOffsetY: px(3),
+    hpBarWidth: px(60),
+    hpBarHeight: px(4),
+    hpTextX: px(150),
+    statusX: px(200),
+    statusWidth: px(92),
+  },
+  over: {
+    x: px(140),
+    y: px(160),
+    width: SCREEN_W - px(280),
+    height: px(74),
+    titleX: px(156),
+    titleY: px(172),
+    titleWidth: SCREEN_W - px(312),
+    confirmX: px(156),
+    confirmY: px(206),
+  },
+  menu: {
+    x: px(300),
+    y: px(146),
+    width: px(172),
+    height: px(116),
+    listTextX: px(312),
+    listStartY: px(150),
+    listStepY: px(14),
+    listTextWidth: px(154),
+    listZoneX: px(304),
+    listZoneWidth: px(160),
+    listZoneHeight: px(14),
+    visibleItems: 7,
+    commandStartY: px(156),
+    commandStepY: px(20),
+    focusX: px(306),
+    focusYOffset: px(-1),
+    focusWidth: px(158),
+    focusHeight: px(16),
+    focusLine: px(2),
+    commandZoneX: px(304),
+    commandZoneWidth: px(160),
+    commandZoneHeight: px(18),
+  },
+} as const;

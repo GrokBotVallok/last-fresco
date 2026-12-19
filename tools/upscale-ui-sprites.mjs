@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Temporary x16/x4 UI spritesheet upscaler (issue #70, WebP output since #63).
  *
@@ -10,7 +9,10 @@
  *
  * This tool deterministically upscales each frame with nearest-neighbour,
  * repacks the frames into the target grid and writes lossless WebP through
- * sharp, mirroring `src/bootConfig.ts` constants (#53). Painted art from
+ * sharp. Sheet grids, base frame sizes and ×16/×4 scales are read from the
+ * shared `src/uiSpritesheets.json` (PLAN.md §1.3), which also feeds
+ * `src/core/constants.ts` and `src/bootConfig.ts`; origins: legacy 480×270 art
+ * (#70), план-х16.md «Мир, ×16» / «Экран, ×4», #56/#59/#61. Painted art from
  * #56/#59/#61 will replace the output; an already target-sized sheet is left
  * untouched, so repeated runs produce an empty `git diff`.
  */
@@ -22,73 +24,36 @@ import sharp from 'sharp';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_ROOT = path.join(repoRoot, 'public');
 
-/** Mirrors src/core/constants.ts and src/bootConfig.ts (#53). */
-const WORLD_SCALE = 16;
-const SCREEN_SCALE = 4;
-const BASE_HERO_FRAME_W = 16;
-const BASE_HERO_FRAME_H = 24;
-const HERO_COLUMNS = 4;
-const HERO_ROWS = 5;
-const HERO_FRAME_W = BASE_HERO_FRAME_W * WORLD_SCALE;
-const HERO_FRAME_H = BASE_HERO_FRAME_H * WORLD_SCALE;
+/** Shared with src/core/constants.ts and src/bootConfig.ts (PLAN.md §1.3). */
+const UI_SPRITESHEET_CONFIG = JSON.parse(
+  readFileSync(path.join(repoRoot, 'src', 'uiSpritesheets.json'), 'utf8'),
+);
 
-/** Legacy portrait sheet: 5 heroes in a row, 32x40 per frame (PLAN.md, #61). */
-const BASE_PORTRAIT_FRAME_W = 32;
-const BASE_PORTRAIT_FRAME_H = 40;
-const PORTRAIT_COLUMNS = 5;
-const PORTRAIT_ROWS = 1;
-const PORTRAIT_FRAME_BASE = 48;
-const PORTRAIT_FRAME_SIZE = PORTRAIT_FRAME_BASE * SCREEN_SCALE;
-
-/** Legacy icon strip: 13 icons of 16x16; target 2D grid 4x4 (#59, #70). */
-const BASE_ICON_FRAME = 16;
-const ICON_FRAME_SIZE = BASE_ICON_FRAME * WORLD_SCALE;
-const ICON_COUNT = 13;
-const ICON_COLUMNS = 4;
-const ICON_ROWS = Math.ceil(ICON_COUNT / ICON_COLUMNS);
+const SCALES = {
+  world: UI_SPRITESHEET_CONFIG.worldScale,
+  screen: UI_SPRITESHEET_CONFIG.screenScale,
+};
 
 /** WebP encoder effort (0..6); keeps the lossless output deterministic. */
 const WEBP_EFFORT = 4;
 
-/** Single source->target sheet contract. */
-export const UI_SHEETS = [
-  {
-    name: 'heroes',
-    url: 'art/sprites/heroes.webp',
-    sourceColumns: HERO_COLUMNS,
-    sourceRows: HERO_ROWS,
-    sourceFrameW: BASE_HERO_FRAME_W,
-    sourceFrameH: BASE_HERO_FRAME_H,
-    targetColumns: HERO_COLUMNS,
-    targetRows: HERO_ROWS,
-    targetFrameW: HERO_FRAME_W,
-    targetFrameH: HERO_FRAME_H,
-  },
-  {
-    name: 'portraits',
-    url: 'art/portraits.webp',
-    sourceColumns: PORTRAIT_COLUMNS,
-    sourceRows: PORTRAIT_ROWS,
-    sourceFrameW: BASE_PORTRAIT_FRAME_W,
-    sourceFrameH: BASE_PORTRAIT_FRAME_H,
-    targetColumns: PORTRAIT_COLUMNS,
-    targetRows: PORTRAIT_ROWS,
-    targetFrameW: PORTRAIT_FRAME_SIZE,
-    targetFrameH: PORTRAIT_FRAME_SIZE,
-  },
-  {
-    name: 'icons',
-    url: 'art/icons.webp',
-    sourceColumns: ICON_COUNT,
-    sourceRows: 1,
-    sourceFrameW: BASE_ICON_FRAME,
-    sourceFrameH: BASE_ICON_FRAME,
-    targetColumns: ICON_COLUMNS,
-    targetRows: ICON_ROWS,
-    targetFrameW: ICON_FRAME_SIZE,
-    targetFrameH: ICON_FRAME_SIZE,
-  },
-];
+/** Single source->target sheet contract derived from the shared config. */
+export const UI_SHEETS = Object.entries(UI_SPRITESHEET_CONFIG.sheets).map(([name, sheet]) => {
+  const scale = SCALES[sheet.targetScale];
+  if (!scale) throw new Error(`${name}: unknown targetScale ${sheet.targetScale}`);
+  return {
+    name,
+    url: sheet.url,
+    sourceColumns: sheet.sourceColumns,
+    sourceRows: sheet.sourceRows,
+    sourceFrameW: sheet.sourceFrameW,
+    sourceFrameH: sheet.sourceFrameH,
+    targetColumns: sheet.targetColumns,
+    targetRows: sheet.targetRows,
+    targetFrameW: sheet.targetBaseFrameW * scale,
+    targetFrameH: sheet.targetBaseFrameH * scale,
+  };
+});
 
 /** Target sheet size derived from the target frame grid. */
 export function targetSize(sheet) {

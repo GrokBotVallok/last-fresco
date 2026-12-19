@@ -3,7 +3,8 @@ import type { GameState } from '../core/schemas';
 import type { Session } from '../core/Session';
 import { emptyStore, loadAutosave, loadSlot, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
 import { inputOf, sessionMaybe } from '../ui/registry';
-import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
+import { GOLD, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
+import { PROTOTYPE_END_LAYOUT } from '../ui/prototypeEndLayout';
 import { prototypeEndModel } from '../ui/views';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { showTitle } from './flow';
@@ -27,7 +28,7 @@ export class PrototypeEndScene extends Phaser.Scene {
     this.cursor = 0;
     this.pending = null;
     this.note = '';
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(SCREEN_BG);
     this.store = emptyStore();
     this.events.once('shutdown', () => this.draw.clear());
     this.redraw();
@@ -154,103 +155,133 @@ export class PrototypeEndScene extends Phaser.Scene {
   private redraw(): void {
     this.draw.clear();
     const session = this.session();
+    const layout = PROTOTYPE_END_LAYOUT;
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 1);
+    g.fillStyle(STRIP_FILL, layout.backgroundAlpha);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 14, 10, SCREEN_W - 28, SCREEN_H - 20, 0x1c232b, 0.98);
+    panel(g, layout.panel.x, layout.panel.y, layout.panel.width, layout.panel.height, HINT_FILL, layout.panel.alpha);
     if (!session) return;
     const tutorialHint = session.peekHint();
     if (tutorialHint?.id === 'ui_tut_ending_save') session.ackHint(tutorialHint.id);
-    const title = this.draw.text(SCREEN_W / 2, 18, session.text('prototype_end.title'), { size: 16, color: GOLD });
+    const title = this.draw.text(layout.title.x, layout.title.y, session.text('prototype_end.title'), {
+      size: layout.title.size,
+      color: GOLD,
+    });
     title.setOrigin(0.5, 0);
 
     if (this.page === 'root') {
-      this.draw.text(28, 42, session.text('prototype_end.p1'), { size: 9, color: INK, width: SCREEN_W - 56 });
-      this.draw.text(28, 62, session.text('prototype_end.p2'), { size: 9, color: INK, width: SCREEN_W - 56 });
+      const root = layout.root;
+      this.draw.text(root.paragraph1.x, root.paragraph1.y, session.text('prototype_end.p1'), {
+        size: root.statsSize,
+        color: INK,
+        width: root.paragraph1.width,
+      });
+      this.draw.text(root.paragraph2.x, root.paragraph2.y, session.text('prototype_end.p2'), {
+        size: root.paragraph2.size,
+        color: INK,
+        width: root.paragraph2.width,
+      });
       const model = prototypeEndModel(session.state, session.content, session.i18n);
-      const colX = 28;
-      const col2 = 250;
-      let y = 92;
-      this.draw.text(colX, y, `${session.text('prototype_end.stats.time')}: ${model.timeText}`, { size: 9, color: INK });
-      y += 16;
-      this.draw.text(colX, y, model.truthText, { size: 9, color: INK });
-      this.draw.text(colX, y + 11, model.truthFullText, { size: 8, color: MUTED });
-      y += 28;
+      const colX = root.columns.leftX;
+      const col2 = root.columns.rightX;
+      let y = root.columns.firstY;
+      this.draw.text(colX, y, `${session.text('prototype_end.stats.time')}: ${model.timeText}`, {
+        size: root.statsSize,
+        color: INK,
+      });
+      y += root.left.timeStepY;
+      this.draw.text(colX, y, model.truthText, { size: root.statsSize, color: INK });
+      this.draw.text(colX, y + root.left.truthFullOffsetY, model.truthFullText, {
+        size: root.left.truthFullSize,
+        color: MUTED,
+      });
+      y += root.left.notesGapY;
       this.draw.text(colX, y, session.text('prototype_end.stats.notes', { n: model.foundNotes, max: model.totalNotes }), {
-        size: 9,
+        size: root.statsSize,
         color: INK,
       });
-      y += 12;
+      y += root.left.notesStepY;
       this.draw.text(colX, y, model.foundTitles.join(', ') || session.text('ui.nobody'), {
-        size: 8,
+        size: root.left.titlesSize,
         color: MUTED,
-        width: 200,
+        width: root.left.titlesWidth,
       });
-      let y2 = 92;
-      this.draw.text(col2, y2, `${session.text('prototype_end.stats.survived')}: ${model.survived.join(', ') || session.text('ui.nobody')}`, {
-        size: 9,
-        color: INK,
-        width: 200,
-      });
-      y2 += 16;
-      this.draw.text(col2, y2, `${session.text('prototype_end.stats.died')}: ${model.died.join(', ') || session.text('ui.nobody')}`, {
-        size: 9,
-        color: MUTED,
-        width: 200,
-      });
-      y2 += 16;
+      let y2 = root.columns.firstY;
+      this.draw.text(
+        col2,
+        y2,
+        `${session.text('prototype_end.stats.survived')}: ${model.survived.join(', ') || session.text('ui.nobody')}`,
+        { size: root.statsSize, color: INK, width: root.columns.rightWidth },
+      );
+      y2 += root.right.stepY;
+      this.draw.text(
+        col2,
+        y2,
+        `${session.text('prototype_end.stats.died')}: ${model.died.join(', ') || session.text('ui.nobody')}`,
+        { size: root.statsSize, color: MUTED, width: root.columns.rightWidth },
+      );
+      y2 += root.right.stepY;
       if (model.bossDefeated) {
-        this.draw.text(col2, y2, session.text('prototype_end.stats.boss_defeated'), { size: 9, color: INK, width: 200 });
+        this.draw.text(col2, y2, session.text('prototype_end.stats.boss_defeated'), {
+          size: root.statsSize,
+          color: INK,
+          width: root.columns.rightWidth,
+        });
       }
     } else if (this.page === 'confirm' && this.pending) {
-      this.draw.text(28, 60, `${session.text('menu.confirm_load')}\n${this.pending.label}`, {
-        size: 10,
+      this.draw.text(layout.confirm.text.x, layout.confirm.text.y, `${session.text('menu.confirm_load')}\n${this.pending.label}`, {
+        size: layout.confirm.text.size,
         color: INK,
         align: 'center',
-        width: SCREEN_W - 56,
+        width: layout.confirm.text.width,
       });
     } else if (this.page === 'load') {
-      this.draw.text(SCREEN_W / 2, 46, session.text('prototype_end.buttons.load'), { size: 10, color: GOLD }).setOrigin(0.5, 0);
+      this.draw.text(layout.load.heading.x, layout.load.heading.y, session.text('prototype_end.buttons.load'), {
+        size: layout.load.heading.size,
+        color: GOLD,
+      }).setOrigin(0.5, 0);
     }
 
     const rows = this.rows();
     if (this.cursor >= rows.length) this.cursor = 0;
     if (this.page === 'root') {
+      const rowLayout = layout.root.rows;
       rows.forEach((row, index) => {
-        const x = 120 + index * 140;
-        const y = 232;
+        const x = rowLayout.firstX + index * rowLayout.stepX;
+        const y = rowLayout.y;
         const text = this.draw.text(x, y, row.label, {
-          size: 10,
+          size: rowLayout.size,
           color: index === this.cursor ? GOLD : INK,
           align: 'center',
-          width: 120,
+          width: rowLayout.width,
         });
         text.setOrigin(0.5, 0);
-        this.draw.zone(x - 60, y - 2, 120, 18, () => {
+        this.draw.zone(x - rowLayout.zoneOffsetX, y - rowLayout.zoneOffsetY, rowLayout.zoneWidth, rowLayout.zoneHeight, () => {
           this.cursor = index;
           this.onKey('Enter');
         });
       });
     } else {
+      const rowLayout = layout.load.rows;
       rows.forEach((row, index) => {
-        const y = 70 + index * 22;
-        this.draw.text(40, y, row.label, {
-          size: 9,
+        const y = rowLayout.firstY + index * rowLayout.stepY;
+        this.draw.text(rowLayout.x, y, row.label, {
+          size: rowLayout.size,
           color: index === this.cursor ? GOLD : row.enabled ? INK : MUTED,
-          width: SCREEN_W - 80,
+          width: rowLayout.width,
         });
-        this.draw.zone(30, y - 2, SCREEN_W - 60, 20, () => {
+        this.draw.zone(rowLayout.zoneX, y - rowLayout.zoneOffsetY, rowLayout.zoneWidth, rowLayout.zoneHeight, () => {
           this.cursor = index;
           this.onKey('Enter');
         });
       });
     }
     if (this.note) {
-      this.draw.text(SCREEN_W / 2, SCREEN_H - 24, this.note, {
-        size: 8,
+      this.draw.text(layout.note.x, SCREEN_H - layout.note.bottomInset, this.note, {
+        size: layout.note.size,
         color: MUTED,
         align: 'center',
-        width: SCREEN_W - 60,
+        width: layout.note.width,
       }).setOrigin(0.5, 0);
     }
   }

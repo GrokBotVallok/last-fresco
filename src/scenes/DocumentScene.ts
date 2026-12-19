@@ -1,13 +1,73 @@
 import Phaser from 'phaser';
+import {
+  CLOSE_H,
+  CLOSE_HINT_OFFSET_Y,
+  CLOSE_TEXT_INSET_X,
+  CLOSE_TEXT_INSET_Y,
+  DOC_BACKDROP_ALPHA,
+  DOC_BACKDROP_FILL,
+  DOC_BACKGROUND,
+  DOC_BODY_BOTTOM_GAP,
+  DOC_BODY_SIZE,
+  DOC_BODY_TOP_GAP,
+  DOC_CLOSE_SIZE,
+  DOC_COLUMN_Y,
+  DOC_FRESCO_FALLBACK_FILL,
+  DOC_HINT_GAP,
+  DOC_I18N,
+  DOC_LABEL_SIZE,
+  DOC_LINE_H,
+  DOC_NOTE_FALLBACK_FILL,
+  DOC_NOTE_TEXT_COLOR,
+  DOC_PANEL_ALPHA,
+  DOC_PANEL_FILL,
+  DOC_PANEL_H,
+  DOC_PANEL_W,
+  DOC_PANEL_X,
+  DOC_PANEL_Y,
+  DOC_ROW_GAP,
+  DOC_ROW_STEP,
+  DOC_SCROLLBAR_FILL,
+  DOC_TITLE_GAP,
+  DOC_TITLE_MIN_H,
+  DOC_TRUTH_BORDER_ALPHA,
+  DOC_TRUTH_BORDER_COLOR,
+  DOC_TRUTH_BORDER_EXTRA_H,
+  DOC_TRUTH_BORDER_EXTRA_W,
+  DOC_TRUTH_BORDER_PAD,
+  DOC_TRUTH_BORDER_W,
+  DOC_TRUTH_STEP,
+  FRESCO_COLUMN_W,
+  FRESCO_COLUMN_X,
+  FRESCO_H,
+  FRESCO_REVEALED_IMAGES,
+  FRESCO_SCROLL_INSET_RIGHT,
+  FRESCO_SCROLL_MIN_H,
+  FRESCO_W,
+  FRESCO_WRAP_CHARS,
+  FRESCO_X,
+  FRESCO_Y,
+  NOTE_COLUMN_W,
+  NOTE_COLUMN_X,
+  NOTE_H,
+  NOTE_MAX_LINES,
+  NOTE_SCROLL_MIN_H,
+  NOTE_SCROLL_TRACK_H,
+  NOTE_SCROLL_X,
+  NOTE_TEXT_W,
+  NOTE_TEXT_X,
+  NOTE_TEXT_Y,
+  NOTE_W,
+  NOTE_WRAP_CHARS,
+  NOTE_X,
+  NOTE_Y,
+  SCROLLBAR_ALPHA,
+  SCROLLBAR_W,
+} from '../documentConfig';
 import { sessionOf } from '../ui/registry';
 import { hintById } from '../ui/tutorial';
 import { GOLD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
-
-const NOTE_W = 160;
-const NOTE_H = 200;
-const FRESCO_W = SCREEN_W - 160;
-const FRESCO_H = 180;
 
 function wrapLines(text: string, maxChars: number): string[] {
   const lines: string[] = [];
@@ -42,7 +102,7 @@ export class DocumentScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(DOC_BACKGROUND);
     this.scroll = 0;
     this.maxScroll = 0;
     const session = sessionOf(this);
@@ -79,102 +139,135 @@ export class DocumentScene extends Phaser.Scene {
     if (!doc) return;
     const note = session.content.notes.find((entry) => entry.id === doc.id);
     const g = this.draw.gfx();
-    g.fillStyle(0x0e1116, 0.72);
+    g.fillStyle(DOC_BACKDROP_FILL, DOC_BACKDROP_ALPHA);
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    panel(g, 8, 12, SCREEN_W - 16, SCREEN_H - 24, 0x1c232b, 0.98);
+    panel(g, DOC_PANEL_X, DOC_PANEL_Y, DOC_PANEL_W, DOC_PANEL_H, DOC_PANEL_FILL, DOC_PANEL_ALPHA);
     const titleKey = note?.titleKey ?? doc.id;
-    const typeKey = doc.kind === 'fresco' ? 'ui.document_fresco' : 'ui.document_note';
+    const typeKey = doc.kind === 'fresco' ? DOC_I18N.frescoType : DOC_I18N.noteType;
     const bodyKey = doc.kind === 'fresco' && doc.revealed && note?.revealedKey ? note.revealedKey : note?.bodyKey;
     const showTruth = doc.firstRead === true && note?.truth === 1;
     const added = session.state.notesFound.includes(doc.id);
 
     if (doc.kind === 'note') {
       if (this.textures.exists(doc.id)) {
-        const image = this.draw.image(20, 30, doc.id);
+        const image = this.draw.image(NOTE_X, NOTE_Y, doc.id);
         image.setOrigin(0, 0);
         image.setDisplaySize(NOTE_W, NOTE_H);
       } else {
-        panel(g, 20, 30, NOTE_W, NOTE_H, 0xe6dcc4, 1);
+        panel(g, NOTE_X, NOTE_Y, NOTE_W, NOTE_H, DOC_NOTE_FALLBACK_FILL, 1);
       }
       const hint = session.peekHint();
       if (hint && hintById(hint.id)?.modes.includes('doc')) {
-        this.draw.text(196, 246, hint.text, { size: 8, color: MUTED, width: 260 });
+        this.draw.text(NOTE_X, NOTE_Y + NOTE_H + DOC_HINT_GAP, hint.text, {
+          size: DOC_LABEL_SIZE,
+          color: MUTED,
+          width: NOTE_W,
+        });
         session.ackHint(hint.id);
       }
       const body = bodyKey ? session.text(bodyKey) : '';
-      const lines = wrapLines(body, 22);
-      const maxLines = 12;
+      const lines = wrapLines(body, NOTE_WRAP_CHARS);
+      const maxLines = NOTE_MAX_LINES;
       this.maxScroll = Math.max(0, lines.length - maxLines);
       if (this.scroll > this.maxScroll) this.scroll = this.maxScroll;
       const visible = lines.slice(this.scroll, this.scroll + maxLines);
       visible.forEach((line, index) => {
-        this.draw.text(36, 46 + index * 12, line, {
-          size: 10,
-          color: '#2a211c',
-          width: NOTE_W - 32,
+        this.draw.text(NOTE_TEXT_X, NOTE_TEXT_Y + index * DOC_LINE_H, line, {
+          size: DOC_BODY_SIZE,
+          color: DOC_NOTE_TEXT_COLOR,
+          width: NOTE_TEXT_W,
         });
       });
       if (this.maxScroll > 0) {
         const ratio = maxLines / lines.length;
-        const top = 46 + (this.scroll / lines.length) * (NOTE_H - 36);
-        g.fillStyle(0x9aa394, 0.8);
-        g.fillRect(20 + NOTE_W - 6, top, 2, Math.max(12, (NOTE_H - 36) * ratio));
+        const top = NOTE_TEXT_Y + (this.scroll / lines.length) * NOTE_SCROLL_TRACK_H;
+        g.fillStyle(DOC_SCROLLBAR_FILL, SCROLLBAR_ALPHA);
+        g.fillRect(
+          NOTE_SCROLL_X,
+          top,
+          SCROLLBAR_W,
+          Math.max(NOTE_SCROLL_MIN_H, NOTE_SCROLL_TRACK_H * ratio),
+        );
       }
-      const x = 196;
-      this.drawRightColumn(session, x, 24, 456 - x, titleKey, typeKey, doc.id, added, showTruth);
+      const closeY = NOTE_Y + NOTE_H - CLOSE_H;
+      this.drawRightColumn(session, NOTE_COLUMN_X, DOC_COLUMN_Y, NOTE_COLUMN_W, titleKey, typeKey, doc.id, added, showTruth, closeY);
     } else {
-      const imageKey = doc.revealed && doc.id === 'fresco_02' ? 'fresco_02_revealed' : doc.id;
+      const revealedKey = doc.revealed ? FRESCO_REVEALED_IMAGES[doc.id] : undefined;
+      const imageKey = revealedKey ?? doc.id;
       if (this.textures.exists(imageKey)) {
-        const image = this.draw.image(20, 42, imageKey);
+        const image = this.draw.image(FRESCO_X, FRESCO_Y, imageKey);
         image.setOrigin(0, 0);
         image.setDisplaySize(FRESCO_W, FRESCO_H);
       } else {
-        panel(g, 20, 42, FRESCO_W, FRESCO_H, 0x2a211c, 1);
+        panel(g, FRESCO_X, FRESCO_Y, FRESCO_W, FRESCO_H, DOC_FRESCO_FALLBACK_FILL, 1);
       }
-      const x = 348;
-      const width = 456 - x;
-      const title = this.draw.text(x, 24, session.text(titleKey), { size: 8, color: GOLD, width });
-      let y = 24 + Math.max(24, title.height + 6);
-      this.draw.text(x, y, session.text(typeKey), { size: 8, color: MUTED });
-      y += 12;
-      const captionKey = `note.${doc.id}.caption`;
+      const x = FRESCO_COLUMN_X;
+      const width = FRESCO_COLUMN_W;
+      const title = this.draw.text(x, DOC_COLUMN_Y, session.text(titleKey), {
+        size: DOC_LABEL_SIZE,
+        color: GOLD,
+        width,
+      });
+      let y = DOC_COLUMN_Y + Math.max(DOC_TITLE_MIN_H, title.height + DOC_TITLE_GAP);
+      this.draw.text(x, y, session.text(typeKey), { size: DOC_LABEL_SIZE, color: MUTED });
+      y += DOC_ROW_STEP;
+      const captionKey = `${DOC_I18N.captionPrefix}${doc.id}${DOC_I18N.captionSuffix}`;
       const caption = session.text(captionKey);
       if (caption !== captionKey) {
-        const cap = this.draw.text(x, y, caption, { size: 8, color: MUTED, width });
-        y += cap.height + 4;
+        const cap = this.draw.text(x, y, caption, { size: DOC_LABEL_SIZE, color: MUTED, width });
+        y += cap.height + DOC_ROW_GAP;
       }
       if (added) {
-        this.draw.text(x, y, session.text('ui.document_added'), { size: 8, color: INK, width });
-        y += 12;
+        const addedText = this.draw.text(x, y, session.text(DOC_I18N.added), {
+          size: DOC_LABEL_SIZE,
+          color: INK,
+          width,
+        });
+        y += Math.max(DOC_ROW_STEP, addedText.height + DOC_ROW_GAP);
       }
       if (showTruth) {
-        const badge = this.draw.text(x, y, session.text('ui.truth_plus'), { size: 8, color: GOLD });
-        g.lineStyle(1, 0xd9b36a, 0.9);
-        g.strokeRect(x - 2, y - 2, badge.width + 8, badge.height + 4);
-        y += 16;
+        const badge = this.draw.text(x, y, session.text(DOC_I18N.truth), { size: DOC_LABEL_SIZE, color: GOLD });
+        g.lineStyle(DOC_TRUTH_BORDER_W, DOC_TRUTH_BORDER_COLOR, DOC_TRUTH_BORDER_ALPHA);
+        g.strokeRect(
+          x - DOC_TRUTH_BORDER_PAD,
+          y - DOC_TRUTH_BORDER_PAD,
+          badge.width + DOC_TRUTH_BORDER_EXTRA_W,
+          badge.height + DOC_TRUTH_BORDER_EXTRA_H,
+        );
+        y += DOC_TRUTH_STEP;
       }
       const hint = session.peekHint();
       if (hint && hintById(hint.id)?.modes.includes('doc')) {
-        this.draw.text(20, 246, hint.text, { size: 8, color: MUTED, width: SCREEN_W - 40 });
+        this.draw.text(FRESCO_X, FRESCO_Y + FRESCO_H + DOC_HINT_GAP, hint.text, {
+          size: DOC_LABEL_SIZE,
+          color: MUTED,
+          width: FRESCO_W,
+        });
         session.ackHint(hint.id);
       }
       const body = bodyKey ? session.text(bodyKey) : '';
-      const lines = wrapLines(body, 16);
-      const startY = y + 2;
-      const maxLines = 9;
+      const lines = wrapLines(body, FRESCO_WRAP_CHARS);
+      const startY = y + DOC_BODY_TOP_GAP;
+      const closeY = FRESCO_Y + FRESCO_H - CLOSE_H;
+      const maxLines = Math.max(1, Math.floor((closeY - DOC_BODY_BOTTOM_GAP - startY) / DOC_LINE_H));
       this.maxScroll = Math.max(0, lines.length - maxLines);
       if (this.scroll > this.maxScroll) this.scroll = this.maxScroll;
       const visible = lines.slice(this.scroll, this.scroll + maxLines);
       visible.forEach((line, index) => {
-        this.draw.text(x, startY + index * 12, line, { size: 10, color: INK, width });
+        this.draw.text(x, startY + index * DOC_LINE_H, line, { size: DOC_BODY_SIZE, color: INK, width });
       });
       if (this.maxScroll > 0) {
-        g.fillStyle(0x9aa394, 0.8);
-        const track = maxLines * 12;
+        g.fillStyle(DOC_SCROLLBAR_FILL, SCROLLBAR_ALPHA);
+        const track = maxLines * DOC_LINE_H;
         const ratio = maxLines / lines.length;
-        g.fillRect(x + width - 4, startY + (this.scroll / lines.length) * track, 2, Math.max(10, track * ratio));
+        g.fillRect(
+          x + width - FRESCO_SCROLL_INSET_RIGHT,
+          startY + (this.scroll / lines.length) * track,
+          SCROLLBAR_W,
+          Math.max(FRESCO_SCROLL_MIN_H, track * ratio),
+        );
       }
-      this.drawCloseButton(session, x, 228, width);
+      this.drawCloseButton(session, x, closeY, width);
     }
   }
 
@@ -188,35 +281,52 @@ export class DocumentScene extends Phaser.Scene {
     docId: string,
     added: boolean,
     showTruth: boolean,
+    closeY: number,
   ): void {
-    const title = this.draw.text(x, y, session.text(titleKey), { size: 8, color: GOLD, width });
-    let cursor = y + Math.max(24, title.height + 6);
-    this.draw.text(x, cursor, session.text(typeKey), { size: 8, color: MUTED });
-    cursor += 12;
-    const captionKey = `note.${docId}.caption`;
+    const title = this.draw.text(x, y, session.text(titleKey), { size: DOC_LABEL_SIZE, color: GOLD, width });
+    let cursor = y + Math.max(DOC_TITLE_MIN_H, title.height + DOC_TITLE_GAP);
+    this.draw.text(x, cursor, session.text(typeKey), { size: DOC_LABEL_SIZE, color: MUTED });
+    cursor += DOC_ROW_STEP;
+    const captionKey = `${DOC_I18N.captionPrefix}${docId}${DOC_I18N.captionSuffix}`;
     const captionText = session.text(captionKey);
     if (captionText !== captionKey) {
-      const capText = this.draw.text(x, cursor, captionText, { size: 8, color: MUTED, width });
-      cursor += capText.height + 4;
+      const capText = this.draw.text(x, cursor, captionText, { size: DOC_LABEL_SIZE, color: MUTED, width });
+      cursor += capText.height + DOC_ROW_GAP;
     }
     if (added) {
-      this.draw.text(x, cursor, session.text('ui.document_added'), { size: 8, color: INK, width });
-      cursor += 12;
+      const addedText = this.draw.text(x, cursor, session.text(DOC_I18N.added), {
+        size: DOC_LABEL_SIZE,
+        color: INK,
+        width,
+      });
+      cursor += Math.max(DOC_ROW_STEP, addedText.height + DOC_ROW_GAP);
     }
     if (showTruth) {
       const g = this.draw.gfx();
-      const badge = this.draw.text(x, cursor, session.text('ui.truth_plus'), { size: 8, color: GOLD });
-      g.lineStyle(1, 0xd9b36a, 0.9);
-      g.strokeRect(x - 2, cursor - 2, badge.width + 8, badge.height + 4);
+      const badge = this.draw.text(x, cursor, session.text(DOC_I18N.truth), { size: DOC_LABEL_SIZE, color: GOLD });
+      g.lineStyle(DOC_TRUTH_BORDER_W, DOC_TRUTH_BORDER_COLOR, DOC_TRUTH_BORDER_ALPHA);
+      g.strokeRect(
+        x - DOC_TRUTH_BORDER_PAD,
+        cursor - DOC_TRUTH_BORDER_PAD,
+        badge.width + DOC_TRUTH_BORDER_EXTRA_W,
+        badge.height + DOC_TRUTH_BORDER_EXTRA_H,
+      );
     }
-    this.drawCloseButton(session, x, 228, width);
+    this.drawCloseButton(session, x, closeY, width);
   }
 
   private drawCloseButton(session: ReturnType<typeof sessionOf>, x: number, y: number, width: number): void {
     const g = this.draw.gfx();
-    panel(g, x, y, width, 22, 0x1c232b, 1);
-    this.draw.text(x + 6, y + 6, session.text('ui.close'), { size: 9, color: GOLD });
-    this.draw.text(x, y + 26, session.text('ui.apply_hint'), { size: 8, color: MUTED, width });
-    this.draw.zone(x, y, width, 22, () => session.completeDoc());
+    panel(g, x, y, width, CLOSE_H, DOC_PANEL_FILL, 1);
+    this.draw.text(x + CLOSE_TEXT_INSET_X, y + CLOSE_TEXT_INSET_Y, session.text(DOC_I18N.close), {
+      size: DOC_CLOSE_SIZE,
+      color: GOLD,
+    });
+    this.draw.text(x, y + CLOSE_HINT_OFFSET_Y, session.text(DOC_I18N.applyHint), {
+      size: DOC_LABEL_SIZE,
+      color: MUTED,
+      width,
+    });
+    this.draw.zone(x, y, width, CLOSE_H, () => session.completeDoc());
   }
 }

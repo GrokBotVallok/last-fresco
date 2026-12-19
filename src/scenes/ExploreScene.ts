@@ -1,8 +1,22 @@
 import Phaser from 'phaser';
-import { SCREEN_H, SCREEN_W, TILE } from '../core/constants';
 import { DIR_FRAME } from '../core/dir';
 import type { RoomRuntime } from '../core/roomRuntime';
 import { activeGroup, heroById } from '../core/state';
+import {
+  EXPLORE_DEPTH,
+  FLOOR_ITEM_SIZE,
+  FX_OVERLAY,
+  HERO_NAME_FONT_SIZE,
+  INACTIVE_GROUP_ALPHA,
+  MARKER_ALPHA,
+  MARKER_COLOR,
+  ROOM_FADE_COLOR,
+  ROOM_FADE_MS,
+  floorItemPosition,
+  heroNamePosition,
+  heroPosition,
+  markerRect,
+} from '../exploreLayout';
 import { sessionOf } from '../ui/registry';
 import { fxPlan, transitionMs } from '../ui/settings';
 import { BACKDROP, GOLD, MUTED } from '../ui/theme';
@@ -68,7 +82,12 @@ export class ExploreScene extends Phaser.Scene {
       this.roomId = roomId;
       const runtime = session.content.runtime.find((room) => room.id === roomId);
       this.map = loadWorldTilemap(this, roomId, runtime);
-      this.cameras.main.fadeIn(transitionMs(250, session.settings), 14, 17, 22);
+      this.cameras.main.fadeIn(
+        transitionMs(ROOM_FADE_MS, session.settings),
+        ROOM_FADE_COLOR.r,
+        ROOM_FADE_COLOR.g,
+        ROOM_FADE_COLOR.b,
+      );
     }
     this.redrawActors();
   }
@@ -76,8 +95,15 @@ export class ExploreScene extends Phaser.Scene {
   private playFx(spec: { kind: 'flash' | 'fade'; durationMs?: number }): void {
     const session = sessionOf(this);
     const plan = fxPlan(spec.kind, spec.durationMs, session.settings);
-    const overlay = this.add.rectangle(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_H, plan.color, plan.alpha);
-    overlay.setDepth(900);
+    const overlay = this.add.rectangle(
+      FX_OVERLAY.x,
+      FX_OVERLAY.y,
+      FX_OVERLAY.width,
+      FX_OVERLAY.height,
+      plan.color,
+      plan.alpha,
+    );
+    overlay.setDepth(FX_OVERLAY.depth);
     this.time.delayedCall(plan.durationMs, () => overlay.destroy());
   }
 
@@ -90,13 +116,10 @@ export class ExploreScene extends Phaser.Scene {
     const here = session.state.floorItems[this.roomId] ?? [];
     here.forEach((item, index) => {
       const def = session.content.items.find((entry) => entry.id === item.itemId);
-      const icon = this.draw.image(
-        item.x * TILE + TILE / 2 + (index % 3) * 5,
-        item.y * TILE + 10,
-        'icons',
-        def?.icon ?? 0,
-      );
-      icon.setDepth(item.y * 10 + 2);
+      const pos = floorItemPosition(item.x, item.y, index);
+      const icon = this.draw.image(pos.x, pos.y, 'icons', def?.icon ?? 0);
+      icon.setDisplaySize(FLOOR_ITEM_SIZE, FLOOR_ITEM_SIZE);
+      icon.setDepth(item.y * EXPLORE_DEPTH.tileStep + EXPLORE_DEPTH.floorItemOffset);
     });
     const groups = session.state.groups.filter((group) => group.roomId === this.roomId);
     for (const group of groups) {
@@ -104,26 +127,29 @@ export class ExploreScene extends Phaser.Scene {
       const living = group.members.filter((id) => heroById(session.state, id).alive);
       living.forEach((id, index) => {
         const def = session.content.heroes.find((entry) => entry.id === id);
-        const ox = [0, 8, -8][index] ?? 0;
-        const oy = [0, 2, 3][index] ?? 0;
-        const x = group.x * TILE + TILE / 2 + ox + (active ? 0 : 3);
-        const y = group.y * TILE + TILE + oy;
+        const pos = heroPosition(group.x, group.y, index, active);
         const sprite = this.draw.image(
-          x,
-          y,
+          pos.x,
+          pos.y,
           'heroes',
           (def?.spriteRow ?? 0) * 4 + DIR_FRAME[group.dir],
         );
         sprite.setOrigin(0.5, 1);
-        sprite.setDepth(group.y * 10 + 5 + index + (active ? 3 : 0));
-        if (!active) sprite.setAlpha(0.8);
+        sprite.setDepth(
+          group.y * EXPLORE_DEPTH.tileStep +
+            EXPLORE_DEPTH.heroOffset +
+            index +
+            (active ? EXPLORE_DEPTH.activeGroupBonus : 0),
+        );
+        if (!active) sprite.setAlpha(INACTIVE_GROUP_ALPHA);
         if (index === 0) {
-          const name = this.draw.text(x, y - 26, session.heroName(id).split(' ')[0] ?? '', {
-            size: 10,
+          const namePos = heroNamePosition(pos.x, pos.y);
+          const name = this.draw.text(namePos.x, namePos.y, session.heroName(id).split(' ')[0] ?? '', {
+            size: HERO_NAME_FONT_SIZE,
             color: active ? GOLD : MUTED,
           });
           name.setOrigin(0.5, 1);
-          name.setDepth(400);
+          name.setDepth(EXPLORE_DEPTH.heroName);
         }
       });
     }
@@ -134,7 +160,7 @@ export class ExploreScene extends Phaser.Scene {
     const flags = session.state.flags;
     const room = session.content.rooms.find((entry) => entry.id === this.roomId);
     const g = this.draw.gfx();
-    g.setDepth(1);
+    g.setDepth(EXPLORE_DEPTH.markers);
     for (const obj of runtime.objects) {
       if (obj.type === 'spawn') continue;
       if (obj.untilFlag && flags[obj.untilFlag] !== true) continue;
@@ -145,8 +171,9 @@ export class ExploreScene extends Phaser.Scene {
       const blocked = runtime.blocked[obj.y]?.[obj.x] === true;
       const x = obj.x;
       const y = blocked ? Math.min(runtime.height - 1, obj.y + 1) : obj.y;
-      g.fillStyle(0xe2b14a, 0.9);
-      g.fillRect(x * TILE + 6, y * TILE + 12, 4, 4);
+      const rect = markerRect(x, y);
+      g.fillStyle(MARKER_COLOR, MARKER_ALPHA);
+      g.fillRect(rect.x, rect.y, rect.width, rect.height);
     }
   }
 }

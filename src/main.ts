@@ -4,6 +4,7 @@ import '@fontsource/pt-sans/latin-400.css';
 import '@fontsource/pt-sans/latin-700.css';
 import Phaser from 'phaser';
 import { SCREEN_H, SCREEN_W } from './core/constants';
+import { RENDER_CONFIG } from './renderConfig';
 import { AudioBus } from './ui/audio';
 import { mountDebug } from './ui/debugPanel';
 import { InputAdapter } from './ui/InputAdapter';
@@ -39,11 +40,14 @@ const game = new Phaser.Game({
   parent: 'app',
   width: SCREEN_W,
   height: SCREEN_H,
-  backgroundColor: '#0e1116',
-  pixelArt: true,
+  backgroundColor: RENDER_CONFIG.backgroundColor,
+  pixelArt: RENDER_CONFIG.pixelArt,
   roundPixels: true,
   banner: false,
-  render: { preserveDrawingBuffer: true, antialias: false },
+  render: {
+    preserveDrawingBuffer: RENDER_CONFIG.preserveDrawingBuffer,
+    antialias: RENDER_CONFIG.antialias,
+  },
   audio: { noAudio: true },
   scale: {
     mode: Phaser.Scale.FIT,

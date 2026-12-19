@@ -5,7 +5,7 @@
 
 ## 0. Итог пилота ×16 (актуализация #71)
 
-Дата: 19.12.2026. База: `main` @ `0b8f26e`.
+Дата: 19.12.2026. База: `main` @ `49c2ca3` (включая #71 и #73; ветка #72).
 
 - **Влито:** #42–#54 (константы `WORLD_SCALE = 16`/`SCREEN_SCALE = 4`, холст 1920×1080, мировой тайл 256, камера ExploreScene 412/476/832, сцены ×4, линейная фильтрация `pixelArt: false`, отделение аудио от арта, BootScene и контрактные тесты), #63 (WebP-ассеты и прогресс загрузки BootScene), #65 (`E` — взаимодействие/подтверждение, `Enter`/`Z`), #66 (подсказка вестибюля не перекрывает чипы `I`/`J`), #67 (клик «Далее» в диалоге не открывает журнал), #70 (листы heroes/portraits/icons под кадры BootScene), #73 (общий конфиг листов `src/uiSpritesheets.json` и строгая проверка нарезки `validateSpritesheets`).
 - **Не сделано:** живописный арт #55–#62 (герои #56, тайлсет #57, мир/предметы/маркеры/трупы/декали #58, иконки #59, враги/босс #60, портреты #61, записки/фрески #62) и анимация гибели/трупы/декали #32. В репозитории используются **временные увеличенные ассеты**: тайлсет 2048×1024 (#43), враги 256×256 и босс 320×320 (#49), листы героев 1024×1920, портретов 960×192 и иконок 1024×1024 (#70) — nearest-neighbour из прежнего арта; все 14 WebP-файлов занимают 44 696 Б.
@@ -13,7 +13,7 @@
 
 ## 1. Финальный прогон команд
 
-Актуальные результаты на `main` @ `0b8f26e` (19.12.2026):
+Актуальные результаты на ветке #72 (база `main` @ `49c2ca3`, 19.12.2026):
 
 | Команда | Результат |
 |---|---|
@@ -24,7 +24,7 @@
 | `npm.cmd run art:battle-sprites` | ✅ враги `already 256x256`, босс `already 320x320` (идемпотентно) |
 | `npm.cmd run build` | ✅ `tsc --noEmit && vite build`, `dist/` собран |
 | `npm.cmd run lint` | ✅ `eslint .` без замечаний |
-| `npm.cmd test` | ✅ 77 файлов, 565 тестов passed |
+| `npm.cmd test` | ✅ 76 файлов, 533 теста passed (после #72: дубли контрактных/source-substring тестов убраны, поведенческие пробелы закрыты) |
 | `npm.cmd run validate-content` | ✅ `content ok: 10 rooms, 43 events, 1 endings, 5 heroes, 12 items, 4 monsters, 7 encounter tables, 5 notes, 1 test saves, (mode prototype)` (включая BFS 31 подмножества) |
 
 Исторический прогон #40 (16.12.2026, `63ed0f2`): 59 файлов, 410 тестов; прежняя базовая геометрия и прежние ассеты заменены пилотом ×16.
@@ -61,7 +61,7 @@
 | Критерий | Статус | Проверка / примечание |
 |---|---|---|
 | Титульный экран ×4: название, 18+, слоты с датой/временем, временем игры `мм:сс` и составом активной связки, «Загрузить» с подтверждением/«Удалить», «Продолжить» только при автосейве, экспорт/импорт JSON, предупреждение о `localStorage`, без Sweet Home | ✅ (логика/раскладка) | `TitleController`/`titleLayout`/`TitleScene`/`SaveSystem`/`saveFiles.ts`; тесты `titleController.test.ts`, `titleLayout.test.ts`, `saveTransfer.test.ts`, `saveFiles.test.ts`, `screenScenesLayout.test.ts`; предупреждение 18+ — `WarningScene`/`BootScene`; строки Sweet Home отсутствуют. Браузерная визуальная проверка потоков титула — в §4 (ручная) |
-| Размеры/шрифты по §2 с поправкой плана ×16: холст 1920×1080 (×4), поле 30×14 (мировой тайл 256, 7680×3584), верхняя полоса 120, HUD 184 (`HUD_Y = 896`), `pixelArt: false`/`LINEAR`; шрифты, 9-slice, палитра; без обрезки | ⚠️ частично | геометрия ×4 и линейная фильтрация — ✅ по контрактам (`scenesContract.test.ts`, `constantsScale.test.ts`, `renderConfig.test.ts`, `uiSceneLayout.test.ts`, `modalLayout.test.ts`, `titleLayout.test.ts`, `exploreLayout.test.ts`). Шрифты/9-slice/целочисленный масштаб по #41 **не внедрены** (#41 закрыт как not planned): загружается только `@fontsource/pt-sans`, `widgets.ts` всегда рисует `FONT` (PT Sans), `DISPLAY_FONT`/`MONO_FONT`/`SERIF_FONT` из `src/ui/theme.ts` не используются, 9-slice панелей нет (обычный fill + stroke), масштаб — `Phaser.Scale.FIT`; #31 (палитра) также not planned. Визуальная проверка ×4 и временного арта — ручная (§4) |
+| Размеры/шрифты по §2 с поправкой плана ×16: холст 1920×1080 (×4), поле 30×14 (мировой тайл 256, 7680×3584), верхняя полоса 120, HUD 184 (`HUD_Y = 896`), `pixelArt: false`/`LINEAR`; шрифты, 9-slice, палитра; без обрезки | ⚠️ частично | геометрия ×4 и линейная фильтрация — ✅ по контрактам (`constants.test.ts`, `theme.test.ts`, `renderConfig.test.ts`, `uiSceneLayout.test.ts`, `modalLayout.test.ts`, `titleLayout.test.ts`, `exploreLayout.test.ts`). Шрифты/9-slice/целочисленный масштаб по #41 **не внедрены** (#41 закрыт как not planned): загружается только `@fontsource/pt-sans`, `widgets.ts` всегда рисует `FONT` (PT Sans), `DISPLAY_FONT`/`MONO_FONT`/`SERIF_FONT` из `src/ui/theme.ts` не используются, 9-slice панелей нет (обычный fill + stroke), масштаб — `Phaser.Scale.FIT`; #31 (палитра) также not planned. Визуальная проверка ×4 и временного арта — ручная (§4) |
 | HUD: активная связка, `Tab · B/A` при двух живых связках и `intro_vestibule_seen`, HP, низкое HP <30% цветом 13 + иконкой, контекстные подсказки, отказы §3.3 | ✅ | `UIScene.ts`/`ui/hud.ts`: при HP < 30% полоса цветом 13, число HP цветом текста, иконка `!` мигает не чаще раза в 1,2 с (при «Уменьшить анимации» — статично); тесты `hud.test.ts`, `session.test.ts`/`i18n.test.ts`; цвет 13 — из текущей палитры темы (#31 not planned) |
 | Тост «Правда +1» после закрытия документа, без дублей; `truth_count = 3` | ✅ | `Session.adopt`/`completeDoc`, `playthrough.test.ts` (`truth_count = 3`), `documents`-логика в `session.test.ts`/`views.test.ts` |
 | `DocumentScene`: тексты/заголовки по 01; показ ×4: записка 640×800, фреска 1280×720 (#50; исходники 160×200/320×180); повторное чтение без счётчиков; `fresco_02` без фотоаппарата; `fresco_02_revealed` | ✅ | `DocumentScene.ts`, `documentConfig.ts`, `documentConfig.test.ts`, `playthrough.test.ts`, `views.test.ts`, `validate-content`; текст документа рисуется общим `FONT` (PT Sans): `SERIF_FONT` («PT Serif») объявлен в `src/ui/theme.ts`, но нигде не используется, PT Serif не загружается (`@fontsource/pt-sans` — единственный шрифт), #41 закрыт как not planned |
@@ -70,7 +70,7 @@
 | `GroupScreen`: `G`, закрытие, `Esc/X`, `I/J/M`/`Tab` не работают внутри, передачи/разделение/слияние по 02 §3, тексты отказов, без встречи/шага | ✅ | `GroupScene.ts`, `groupModel`/`groupActionState` (`views.test.ts`), `party.test.ts`, `session.test.ts` |
 | `InventoryScene`: вкладки «Герои»/«Сюжетный мешок», 2 слота + уникальный, аптечка +15, запрет при полном HP, пометка про бой, пустые слоты | ✅ | `InventoryScene.ts`, `inventoryModel` (`views.test.ts`), `inventory.test.ts` |
 | `SaveScreen`: точки сохранения, 3 слота, подтверждение перезаписи, `QuotaExceededError`, автосейв после босса/гибели/перед концом, загрузка с титула/концовок, экспорт/импорт | ✅ | `SaveScene.ts`, `SaveSystem.ts`, `save.test.ts`, `saveTransfer.test.ts`, `adaptiveSave.test.ts`, `TitleScene`/`EndingScene`/`PrototypeEndScene` |
-| `BattleScene`: порядок хода, команды, скрытие «Бегства» при `noFlee`, цели/предметы, лог/статусы/урон, победа/поражение/побег, босс | ✅ | `tests/battle/*`, `battleScene.test.ts`, `validate-content` |
+| `BattleScene`: порядок хода, команды, скрытие «Бегства» при `noFlee`, цели/предметы, лог/статусы/урон, победа/поражение/побег, босс | ✅ | `tests/battle/*`, `sceneReuse.test.ts`, `battleLayout.test.ts`, `validate-content` |
 | `QTEScene`: 1500/1200, урон 6/10, `Space`/`Enter` (включая `E` — любая другая клавиша даёт провал #65), одна попытка, свежее нажатие, неверная клавиша — провал, флаги до QTE, `GroupWipe` без повтора, +50% → 2250/1800 | ✅ | `session.test.ts`, `ui/settings.test.ts`, `widgets.test.ts`, `adaptiveBranches.test.ts` |
 | Гибель и `GroupWipe`: анимация 5–6 кадров, труп героя, предметы на пол, переключение связки, автосейв, босс по 02 §3.8, `ending_0` | ⚠️ частично | логика/тесты зелёные (`adaptiveBranches.test.ts`, `adaptiveBattle.test.ts`, `ending.test.ts`, `playthrough.test.ts`); анимация/труп/декали — открытый #32 (рисовать сразу в масштабе мира ×16) |
 | Экран конца прототипа: заголовок, текст, статистика (время, правда X/3 и X/11, записки n/5, живые/погибшие, босс), «В меню»/«Загрузить», не при всех погибших | ✅ | `PrototypeEndScene.ts`, `prototypeEndModel` (`views.test.ts`), `ending.test.ts`, `playthrough.test.ts` |

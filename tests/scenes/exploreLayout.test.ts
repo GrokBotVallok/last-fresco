@@ -39,6 +39,9 @@ describe('ExploreScene world ×16 layout (#44)', () => {
     expect(MARKER_OFFSET_X).toBe(6 * WORLD_SCALE);
     expect(MARKER_OFFSET_Y).toBe(12 * WORLD_SCALE);
     expect(MARKER_SIZE).toBe(4 * WORLD_SCALE);
+    expect(MARKER_OFFSET_X).toBe(96);
+    expect(MARKER_OFFSET_Y).toBe(192);
+    expect(MARKER_SIZE).toBe(64);
     expect(EXPLORE_DEPTH.tileStep).toBe(10);
     expect(EXPLORE_DEPTH.floorItemOffset).toBe(2);
     expect(EXPLORE_DEPTH.heroOffset).toBe(5);
@@ -75,6 +78,7 @@ describe('ExploreScene world ×16 layout (#44)', () => {
       width: MARKER_SIZE,
       height: MARKER_SIZE,
     });
+    expect(markerRect(2, 3)).toEqual({ x: 608, y: 960, width: 64, height: 64 });
   });
 
   it('stretches flash/fade overlays across the full canvas', () => {
@@ -85,6 +89,8 @@ describe('ExploreScene world ×16 layout (#44)', () => {
       height: SCREEN_H,
       depth: EXPLORE_DEPTH.overlay,
     });
-    expect(ROOM_FADE_MS).toBeGreaterThan(0);
+    expect(FX_OVERLAY.width).toBe(1920);
+    expect(FX_OVERLAY.height).toBe(1080);
+    expect(ROOM_FADE_MS).toBe(250);
   });
 });

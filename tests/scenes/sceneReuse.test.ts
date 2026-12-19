@@ -423,6 +423,9 @@ describe('scene re-entry', () => {
       session.handleKey('ArrowDown');
       expect(hasGold(host.texts, session.text('ui.item'))).toBe(true);
       expect(hasGold(host.texts, session.text('ui.attack'))).toBe(false);
+      expect(() => session.handleKey('Escape')).not.toThrow();
+      expect(hasGold(host.texts, session.text('ui.item'))).toBe(true);
+      expect(hasGold(host.texts, session.text('ui.attack'))).toBe(false);
     } finally {
       session.destroy();
     }

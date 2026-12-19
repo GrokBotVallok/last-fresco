@@ -42,10 +42,24 @@ describe('BootScene config contracts', () => {
     expect(ICON_FRAME_H).toBe(WORLD_TILE);
     expect(BOOT_SPRITESHEETS.icons.frameWidth).toBe(ICON_FRAME_W);
     expect(BOOT_SPRITESHEETS.icons.frameHeight).toBe(ICON_FRAME_H);
-    for (const [key, sheet] of Object.entries(BOOT_SPRITESHEETS)) {
-      expect(sheet.url.endsWith('.webp'), key).toBe(true);
-    }
-    expect(BOOT_IMAGES.map(([key]) => key)).toContain('fresco_02_revealed');
+    expect(BOOT_SPRITESHEETS.heroes.url).toBe('art/sprites/heroes.webp');
+    expect(BOOT_SPRITESHEETS.portraits.url).toBe('art/portraits.webp');
+    expect(BOOT_SPRITESHEETS.icons.url).toBe('art/icons.webp');
+    expect(BOOT_IMAGES).toHaveLength(10);
+    expect(BOOT_IMAGES).toEqual([
+      ['wet_shadow', 'art/sprites/wet_shadow.webp'],
+      ['mold_rat', 'art/sprites/mold_rat.webp'],
+      ['rag_doll', 'art/sprites/rag_doll.webp'],
+      ['boss_butler', 'art/sprites/boss_butler.webp'],
+      ['note_01', 'art/notes/note_01.webp'],
+      ['note_02', 'art/notes/note_02.webp'],
+      ['note_03', 'art/notes/note_03.webp'],
+      ['fresco_01', 'art/frescoes/fresco_01.webp'],
+      ['fresco_02', 'art/frescoes/fresco_02.webp'],
+      ['fresco_02_revealed', 'art/frescoes/fresco_02_revealed.webp'],
+    ]);
+    expect(BOOT_IMAGES.map(([key]) => key)).toContain('wet_shadow');
+    expect(BOOT_IMAGES.map(([key]) => key)).toContain('note_01');
     for (const [key, url] of BOOT_IMAGES) {
       expect(url.endsWith('.webp'), key).toBe(true);
     }

@@ -84,6 +84,7 @@ interface StrokeNode {
   color?: number;
   width?: number;
   alpha?: number;
+  owner: { destroyed: boolean };
 }
 
 interface ZoneNode {
@@ -180,6 +181,7 @@ function attachScene(session: Session): {
   images: ImageNode[];
   rects: RectNode[];
   strokes: StrokeNode[];
+  liveStrokes: () => StrokeNode[];
   zones: ZoneNode[];
 } {
   const texts: TextNode[] = [];
@@ -223,6 +225,7 @@ function attachScene(session: Session): {
     let lineWidth: number | undefined;
     let lineColor: number | undefined;
     let lineAlpha: number | undefined;
+    const owner = { destroyed: false };
     const chain: RectChain = {
       fillStyle: (next) => {
         fill = next;
@@ -239,13 +242,15 @@ function attachScene(session: Session): {
         return chain;
       },
       strokeRect: (x, y, w, h) => {
-        strokes.push({ x, y, w, h, color: lineColor, width: lineWidth, alpha: lineAlpha });
+        strokes.push({ x, y, w, h, color: lineColor, width: lineWidth, alpha: lineAlpha, owner });
         return chain;
       },
       setOrigin: () => chain,
       setInteractive: () => chain,
       on: () => chain,
-      destroy: () => undefined,
+      destroy: () => {
+        owner.destroyed = true;
+      },
     };
     return chain;
   };
@@ -326,7 +331,15 @@ function attachScene(session: Session): {
       return node;
     },
   };
-  return { scene, texts, images, rects, strokes, zones };
+  return {
+    scene,
+    texts,
+    images,
+    rects,
+    strokes,
+    liveStrokes: () => strokes.filter((stroke) => !stroke.owner.destroyed),
+    zones,
+  };
 }
 
 function liveTexts(texts: TextNode[]): TextNode[] {
@@ -344,6 +357,8 @@ describe('DocumentScene ×4 rendering (#50)', () => {
       host.scene.create();
       const image = host.images.find((entry) => !entry.destroyed && entry.key === 'note_01');
       expect(image).toMatchObject({ x: NOTE_X, y: NOTE_Y, displayW: NOTE_W, displayH: NOTE_H });
+      expect(image?.displayW).toBe(640);
+      expect(image?.displayH).toBe(800);
 
       const bodyLines = () =>
         liveTexts(host.texts).filter(
@@ -353,10 +368,12 @@ describe('DocumentScene ×4 rendering (#50)', () => {
       expect(firstPage.length).toBeGreaterThan(1);
       expect(firstPage[0]?.x).toBe(NOTE_TEXT_X);
       expect(firstPage[0]?.y).toBe(NOTE_TEXT_Y);
+      expect(firstPage[0]?.style.fontSize).toBe('40px');
       expect((firstPage[1]?.y ?? 0) - (firstPage[0]?.y ?? 0)).toBe(DOC_LINE_H);
+      expect((firstPage[1]?.y ?? 0) - (firstPage[0]?.y ?? 0)).toBe(48);
 
       const scrollbar = host.rects.find((rect) => rect.w === SCROLLBAR_W && rect.color === DOC_SCROLLBAR_FILL);
-      expect(scrollbar).toBeTruthy();
+      expect(scrollbar?.w).toBe(8);
 
       const before = firstPage[0]?.value;
       session.handleKey('ArrowDown');
@@ -378,16 +395,19 @@ describe('DocumentScene ×4 rendering (#50)', () => {
       host.scene.create();
       const image = host.images.find((entry) => !entry.destroyed && entry.key === 'fresco_01');
       expect(image).toMatchObject({ x: FRESCO_X, y: FRESCO_Y, displayW: FRESCO_W, displayH: FRESCO_H });
+      expect(image?.displayW).toBe(1280);
+      expect(image?.displayH).toBe(720);
 
       const bodyLines = liveTexts(host.texts).filter(
         (entry) => entry.style.fontSize === `${DOC_BODY_SIZE}px` && entry.style.color === INK,
       );
       expect(bodyLines.length).toBeGreaterThan(0);
+      expect(bodyLines[0]?.style.fontSize).toBe('40px');
       expect(bodyLines[0]?.x).toBe(FRESCO_COLUMN_X);
       expect(bodyLines[0]?.style.wordWrap?.width).toBe(FRESCO_COLUMN_W);
 
       const scrollbar = host.rects.find((rect) => rect.w === SCROLLBAR_W && rect.color === DOC_SCROLLBAR_FILL);
-      expect(scrollbar).toBeTruthy();
+      expect(scrollbar?.w).toBe(8);
     } finally {
       session.destroy();
     }
@@ -430,17 +450,16 @@ describe('DocumentScene ×4 rendering (#50)', () => {
     session.doc = { kind: 'note', id: 'note_01', revealed: false, firstRead: true };
     const host = attachScene(session);
     try {
+      const truthBorder = (stroke: StrokeNode) =>
+        stroke.color === DOC_TRUTH_BORDER_COLOR && stroke.width === DOC_TRUTH_BORDER_W;
       host.scene.create();
       expect(liveTexts(host.texts).some((entry) => entry.value === session.text(DOC_I18N.truth))).toBe(true);
-      expect(
-        host.strokes.some(
-          (stroke) => stroke.color === DOC_TRUTH_BORDER_COLOR && stroke.width === DOC_TRUTH_BORDER_W,
-        ),
-      ).toBe(true);
+      expect(host.liveStrokes().some(truthBorder)).toBe(true);
 
       session.doc = { kind: 'note', id: 'note_01', revealed: false, firstRead: false };
       host.scene.create();
       expect(liveTexts(host.texts).some((entry) => entry.value === session.text(DOC_I18N.truth))).toBe(false);
+      expect(host.liveStrokes().some(truthBorder)).toBe(false);
     } finally {
       session.destroy();
     }
@@ -453,6 +472,7 @@ describe('DocumentScene ×4 rendering (#50)', () => {
       revealedKey: 'note.fresco_02.revealed',
       revealedBody: 'revealed-beta revealed-gamma',
     });
+    expect(FRESCO_REVEALED_IMAGES.fresco_02).toBe('fresco_02_revealed');
     const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), new InputAdapter());
     session.mode = 'doc';
     session.doc = { kind: 'fresco', id: 'fresco_02', revealed: false, firstRead: false };
@@ -468,6 +488,9 @@ describe('DocumentScene ×4 rendering (#50)', () => {
       host.scene.create();
       expect(host.images.filter((image) => !image.destroyed).map((image) => image.key)).toContain(
         FRESCO_REVEALED_IMAGES.fresco_02,
+      );
+      expect(host.images.filter((image) => !image.destroyed).map((image) => image.key)).toContain(
+        'fresco_02_revealed',
       );
       expect(liveTexts(host.texts).some((entry) => entry.value.includes('revealed-beta'))).toBe(true);
     } finally {

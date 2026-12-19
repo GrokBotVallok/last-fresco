@@ -3,7 +3,11 @@ import { SCREEN_W } from '../../src/core/constants';
 import {
   CLOSE_H,
   CLOSE_HINT_OFFSET_Y,
+  DOC_BODY_SIZE,
+  DOC_CLOSE_SIZE,
   DOC_HINT_GAP,
+  DOC_LABEL_SIZE,
+  DOC_LINE_H,
   DOC_PANEL_H,
   DOC_PANEL_W,
   DOC_PANEL_X,
@@ -12,18 +16,31 @@ import {
   FRESCO_COLUMN_W,
   FRESCO_COLUMN_X,
   FRESCO_H,
+  FRESCO_W,
   FRESCO_X,
   FRESCO_Y,
   NOTE_BLOCK_W,
   NOTE_COLUMN_W,
   NOTE_COLUMN_X,
   NOTE_H,
+  NOTE_W,
   NOTE_X,
   NOTE_Y,
+  SCROLLBAR_W,
 } from '../../src/documentConfig';
 
 describe('DocumentScene layout config (#50)', () => {
-  it('keeps centred note/fresco blocks and close controls inside the panel', () => {
+  it('keeps the ×4 document sizes and fits centred blocks and controls inside the panel', () => {
+    expect(NOTE_W).toBe(640);
+    expect(NOTE_H).toBe(800);
+    expect(FRESCO_W).toBe(1280);
+    expect(FRESCO_H).toBe(720);
+    expect(DOC_LABEL_SIZE).toBe(32);
+    expect(DOC_CLOSE_SIZE).toBe(36);
+    expect(DOC_BODY_SIZE).toBe(40);
+    expect(DOC_LINE_H).toBe(48);
+    expect(SCROLLBAR_W).toBe(8);
+
     expect(NOTE_X).toBe((SCREEN_W - NOTE_BLOCK_W) / 2);
     expect(FRESCO_X).toBe((SCREEN_W - FRESCO_BLOCK_W) / 2);
     expect(DOC_PANEL_W).toBeLessThanOrEqual(SCREEN_W);

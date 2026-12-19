@@ -399,6 +399,15 @@ describe('modal screen ×4 layout contract (#52)', () => {
   });
 
   it('draws a full-size toast overlay with ×4 strip, font and position', () => {
+    expect(TOAST_LAYOUT).toMatchObject({
+      x: 360,
+      y: 120,
+      width: 1200,
+      height: 80,
+      textSize: 36,
+      textWidth: 1168,
+    });
+    expectInside(TOAST_LAYOUT.x, TOAST_LAYOUT.y, TOAST_LAYOUT.width, TOAST_LAYOUT.height);
     const texts: TextNode[] = [];
     const rects: RectNode[] = [];
     const scene = {
@@ -465,17 +474,17 @@ describe('modal screen ×4 layout contract (#52)', () => {
     toastOverlay(draw, 'Сохранено', Date.now() + 1000);
     const filled = rects.find((rect) => !rect.stroke);
     expect(filled).toMatchObject({
-      x: TOAST_LAYOUT.x,
-      y: TOAST_LAYOUT.y,
-      w: TOAST_LAYOUT.width,
-      h: TOAST_LAYOUT.height,
+      x: 360,
+      y: 120,
+      w: 1200,
+      h: 80,
       fill: STRIP_FILL,
-      alpha: TOAST_LAYOUT.alpha,
+      alpha: 0.95,
     });
     expect(texts[0]).toMatchObject({
-      x: TOAST_LAYOUT.textX,
-      y: TOAST_LAYOUT.textY,
-      size: TOAST_LAYOUT.textSize,
+      x: SCREEN_W / 2,
+      y: 140,
+      size: 36,
       text: 'Сохранено',
     });
   });

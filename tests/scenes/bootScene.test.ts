@@ -8,7 +8,13 @@ import {
   BOOT_SPRITESHEETS,
 } from '../../src/bootConfig';
 import { MAP_IDS } from '../../src/core/mapIds';
-import { TILESET_ASSET, TILESET_KEY } from '../../src/core/tilemapConfig';
+import {
+  TILESET_ASSET,
+  TILESET_IMAGE_HEIGHT,
+  TILESET_IMAGE_WIDTH,
+  TILESET_KEY,
+} from '../../src/core/tilemapConfig';
+import uiSpritesheets from '../../src/uiSpritesheets.json';
 
 vi.mock('phaser', () => {
   class Scene {
@@ -138,7 +144,27 @@ function attachBoot() {
       services.set(key, value);
     },
   };
-  host.textures = { exists: () => false, get: () => null };
+  const sheetConfig = uiSpritesheets.sheets as Record<
+    string,
+    { targetColumns: number; targetRows: number }
+  >;
+  const textureSizes: Record<string, { width: number; height: number }> = {
+    [TILESET_KEY]: { width: TILESET_IMAGE_WIDTH, height: TILESET_IMAGE_HEIGHT },
+  };
+  for (const [key, sheet] of Object.entries(BOOT_SPRITESHEETS)) {
+    const config = sheetConfig[key];
+    textureSizes[key] = {
+      width: (config?.targetColumns ?? 1) * sheet.frameWidth,
+      height: (config?.targetRows ?? 1) * sheet.frameHeight,
+    };
+  }
+  host.textures = {
+    exists: (key) => key in textureSizes,
+    get: (key) => {
+      const size = textureSizes[key];
+      return size ? { getSourceImage: () => size } : null;
+    },
+  };
   host.scene = {
     start: (key) => {
       started.push(key);

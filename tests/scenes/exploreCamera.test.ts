@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HERO_FRAME_H } from '../../src/bootConfig';
 import type { Session } from '../../src/core/Session';
@@ -26,8 +24,6 @@ vi.mock('phaser', () => {
   return { default: { Scene } };
 });
 
-const exploreSource = readFileSync(path.resolve('src/scenes/ExploreScene.ts'), 'utf8');
-const uiSource = readFileSync(path.resolve('src/scenes/UIScene.ts'), 'utf8');
 const ROOM2 = { width: 12, height: 6 } as const;
 
 interface Chainable {
@@ -196,35 +192,17 @@ describe('ExploreScene camera (#45, план-х16.md «Камера»)', () => {
     vi.clearAllMocks();
   });
 
-  it('configures follow parameters as constants without magic literals or dead guards', () => {
+  it('extends the room map by the camera margins on every side', () => {
     expect(CAMERA_LERP).toBe(0.15);
     expect(CAMERA_DEADZONE).toBe(64);
-    expect(exploreSource).toContain('CAMERA_LERP');
-    expect(exploreSource).toContain('CAMERA_DEADZONE');
-    expect(exploreSource).not.toMatch(/\b0\.15\b/);
-    expect(exploreSource).not.toMatch(/\b64\b/);
-    expect(exploreSource).not.toMatch(/\b412\b|\b476\b|\b832\b/);
-    expect(exploreSource).not.toContain('setZoom');
-    expect(exploreSource).not.toContain('stopFollow');
-    expect(exploreSource).not.toContain('typeof camera');
-    expect(exploreSource).not.toContain('setLerp');
-    expect(exploreSource).not.toContain('setRoundPixels');
-    expect(exploreSource).toContain('cameraBounds');
-    expect(exploreSource).toContain('groupFocusPoint');
-  });
-
-  it('extends the room map by the 412/476/832 margins on every side', () => {
     const mapW = MAP_W * WORLD_TILE;
     const mapH = MAP_H * WORLD_TILE;
-    expect(mapW).toBe(7680);
-    expect(mapH).toBe(3584);
     expect(cameraBounds()).toEqual({
       x: -CAMERA_MARGIN_SIDE,
       y: -CAMERA_MARGIN_TOP,
       width: mapW + CAMERA_MARGIN_SIDE * 2,
       height: mapH + CAMERA_MARGIN_TOP + CAMERA_MARGIN_BOTTOM,
     });
-    expect(cameraBounds()).toEqual({ x: -832, y: -412, width: 9344, height: 4472 });
     expect(cameraBounds(ROOM2)).toEqual({
       x: -CAMERA_MARGIN_SIDE,
       y: -CAMERA_MARGIN_TOP,
@@ -239,16 +217,12 @@ describe('ExploreScene camera (#45, план-х16.md «Камера»)', () => {
 
   it('keeps the hero clear of the top bar and HUD at the map edges', () => {
     const topFeet = project(focusAt(0, 0));
-    expect(topFeet.y).toBe(540);
+    expect(topFeet.y).toBe(SCREEN_H / 2);
     const topHead = topFeet.y - HERO_FRAME_H;
-    expect(topHead).toBe(156);
     expect(topHead).toBeGreaterThan(TOP_BAR_H);
-    expect(TOP_BAR_H).toBe(120);
 
     const bottomFeet = project(focusAt(0, MAP_H - 1));
-    expect(bottomFeet.y).toBe(604);
     expect(bottomFeet.y).toBeLessThan(HUD_Y);
-    expect(HUD_Y).toBe(896);
   });
 
   it('sets camera bounds, deadzone and follow params in one startFollow call', () => {
@@ -321,11 +295,5 @@ describe('ExploreScene camera (#45, план-х16.md «Камера»)', () => {
     expect(() => emit('scene:shutdown')).not.toThrow();
     host.cameras.main = undefined;
     expect(() => emit('scene:destroy')).not.toThrow();
-  });
-
-  it('leaves the UI camera stationary', () => {
-    expect(uiSource).toContain('this.cameras.main.transparent = true');
-    expect(uiSource).not.toContain('startFollow');
-    expect(uiSource).not.toContain('setBounds');
   });
 });

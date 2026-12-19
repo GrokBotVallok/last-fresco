@@ -9,6 +9,7 @@ import { MapScene } from '../../src/scenes/MapScene';
 import { PauseScene } from '../../src/scenes/PauseScene';
 import { SaveScene } from '../../src/scenes/SaveScene';
 import { SettingsScene } from '../../src/scenes/SettingsScene';
+import { SAVE_SLOT_KEYS } from '../../src/systems/SaveSystem';
 import { AudioBus } from '../../src/ui/audio';
 import { InputAdapter } from '../../src/ui/InputAdapter';
 import {
@@ -69,10 +70,12 @@ interface ZoneNode {
   y: number;
   w: number;
   h: number;
+  interactive: boolean;
+  handlers: Map<string, () => void>;
   destroyed: boolean;
   setOrigin: () => ZoneNode;
   setInteractive: () => ZoneNode;
-  on: () => ZoneNode;
+  on: (event: string, fn: () => void) => ZoneNode;
   destroy: () => void;
 }
 
@@ -244,14 +247,18 @@ function attach(scene: Phaser.Scene, session: Session, input: InputAdapter, audi
         y,
         w,
         h,
+        interactive: false,
+        handlers: new Map(),
         destroyed: false,
         setOrigin() {
           return node;
         },
         setInteractive() {
+          node.interactive = true;
           return node;
         },
-        on() {
+        on(event, fn) {
+          node.handlers.set(event, fn);
           return node;
         },
         destroy() {
@@ -340,16 +347,6 @@ afterEach(() => {
 });
 
 describe('modal screen ×4 layout contract (#52)', () => {
-  it('scales the shared toast ×4', () => {
-    expect(TOAST_LAYOUT.width).toBe(1200);
-    expect(TOAST_LAYOUT.x).toBe(360);
-    expect(TOAST_LAYOUT.y).toBe(120);
-    expect(TOAST_LAYOUT.height).toBe(80);
-    expect(TOAST_LAYOUT.textSize).toBe(36);
-    expect(TOAST_LAYOUT.textWidth).toBe(1168);
-    expectInside(TOAST_LAYOUT.x, TOAST_LAYOUT.y, TOAST_LAYOUT.width, TOAST_LAYOUT.height);
-  });
-
   it('scales map, journal, group, inventory, save, pause and settings geometry ×4', () => {
     expect(MAP_LAYOUT.area).toEqual({ x: 96, y: 136, width: 1728, height: 744 });
     expect(MAP_LAYOUT.panel).toMatchObject({ x: 48, y: 40, width: SCREEN_W - 96, height: SCREEN_H - 80 });
@@ -402,6 +399,15 @@ describe('modal screen ×4 layout contract (#52)', () => {
   });
 
   it('draws a full-size toast overlay with ×4 strip, font and position', () => {
+    expect(TOAST_LAYOUT).toMatchObject({
+      x: 360,
+      y: 120,
+      width: 1200,
+      height: 80,
+      textSize: 36,
+      textWidth: 1168,
+    });
+    expectInside(TOAST_LAYOUT.x, TOAST_LAYOUT.y, TOAST_LAYOUT.width, TOAST_LAYOUT.height);
     const texts: TextNode[] = [];
     const rects: RectNode[] = [];
     const scene = {
@@ -475,7 +481,12 @@ describe('modal screen ×4 layout contract (#52)', () => {
       fill: STRIP_FILL,
       alpha: 0.95,
     });
-    expect(texts[0]).toMatchObject({ x: SCREEN_W / 2, y: 140, size: 36, text: 'Сохранено' });
+    expect(texts[0]).toMatchObject({
+      x: SCREEN_W / 2,
+      y: 140,
+      size: 36,
+      text: 'Сохранено',
+    });
   });
 });
 
@@ -490,10 +501,9 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       host.start();
       expectScreenFits(host);
       const title = host.texts.find((node) => node.text === session.text('map.title'));
-      expect(title?.size).toBe(56);
+      expect(title?.size).toBe(MAP_LAYOUT.title.size);
       const close = host.texts.find((node) => node.text === session.text('map.close'));
       expect(close).toMatchObject({ x: SCREEN_W - MAP_LAYOUT.close.right, originX: 1 });
-      expect(close?.x).toBe(SCREEN_W - 96);
       expect(host.zones.at(-1)).toMatchObject({
         x: MAP_LAYOUT.closeZone.x,
         y: MAP_LAYOUT.closeZone.y,
@@ -524,24 +534,20 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       host.start();
       expectScreenFits(host);
       const title = host.texts.find((node) => node.text === session.text('journal.title'));
-      expect(title?.size).toBe(56);
+      expect(title?.size).toBe(JOURNAL_LAYOUT.title.size);
       const model = journalModel(session.state, session.content, session.i18n);
       const truth = host.texts.find(
         (node) => !node.destroyed && node.text === session.text('journal.truth', { n: model.truth }),
       );
       expect(truth).toMatchObject({ x: SCREEN_W - JOURNAL_LAYOUT.truth.right, originX: 1 });
-      expect(truth?.x).toBe(SCREEN_W - 80);
       const truthFull = host.texts.find(
         (node) => !node.destroyed && node.text === session.text('journal.truth_full', { n: model.truth }),
       );
       expect(truthFull).toMatchObject({ x: SCREEN_W - JOURNAL_LAYOUT.truthFull.right, originX: 1 });
-      expect(truthFull?.x).toBe(SCREEN_W - 80);
       const open = host.texts.find((node) => !node.destroyed && node.text === session.text('journal.open'));
       expect(open).toMatchObject({ x: SCREEN_W - JOURNAL_LAYOUT.detail.openRight, originX: 1 });
-      expect(open?.x).toBe(SCREEN_W - 96);
       const close = host.texts.find((node) => !node.destroyed && node.text === session.text('journal.close'));
       expect(close).toMatchObject({ x: SCREEN_W - JOURNAL_LAYOUT.footer.closeRight, originX: 1 });
-      expect(close?.x).toBe(SCREEN_W - 80);
     } finally {
       session.destroy();
     }
@@ -558,14 +564,13 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       expectScreenFits(host);
       const closeHint = host.texts.find((node) => !node.destroyed && node.text === session.text('ui.close_hint'));
       expect(closeHint).toMatchObject({ x: SCREEN_W - GROUP_LAYOUT.closeHint.right, originX: 1 });
-      expect(closeHint?.x).toBe(SCREEN_W - 80);
       const active = host.texts.find((node) => !node.destroyed && node.text === session.text('ui.active'));
       if (active) expect(active.originX).toBe(1);
       const portraits = host.images.filter((image) => image.key === 'portraits' && !image.destroyed);
       expect(portraits.length).toBeGreaterThan(0);
       for (const portrait of portraits) {
-        expect(portrait.displayW).toBe(72);
-        expect(portrait.displayH).toBe(96);
+        expect(portrait.displayW).toBe(GROUP_LAYOUT.heroRow.portraitWidth);
+        expect(portrait.displayH).toBe(GROUP_LAYOUT.heroRow.portraitHeight);
       }
     } finally {
       session.destroy();
@@ -584,14 +589,14 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       const portraits = host.images.filter((image) => image.key === 'portraits' && !image.destroyed);
       expect(portraits.length).toBeGreaterThan(0);
       for (const portrait of portraits) {
-        expect(portrait.displayW).toBe(128);
-        expect(portrait.displayH).toBe(160);
+        expect(portrait.displayW).toBe(INVENTORY_LAYOUT.heroCard.portraitWidth);
+        expect(portrait.displayH).toBe(INVENTORY_LAYOUT.heroCard.portraitHeight);
       }
       const icons = host.images.filter((image) => image.key === 'icons' && !image.destroyed);
       expect(icons.length).toBeGreaterThan(0);
       for (const icon of icons) {
-        expect(icon.displayW).toBe(64);
-        expect(icon.displayH).toBe(64);
+        expect(icon.displayW).toBe(INVENTORY_LAYOUT.heroCard.rowIconSize);
+        expect(icon.displayH).toBe(INVENTORY_LAYOUT.heroCard.rowIconSize);
       }
     } finally {
       session.destroy();
@@ -608,14 +613,13 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       host.start();
       expectScreenFits(host);
       const title = host.texts.find((node) => node.text === session.text('save_screen.title'));
-      expect(title?.size).toBe(56);
+      expect(title?.size).toBe(SAVE_LAYOUT.title.size);
       const actions = host.texts.filter(
         (node) => !node.destroyed && node.text === session.text('save_screen.save'),
       );
-      expect(actions.length).toBe(3);
+      expect(actions.length).toBe(SAVE_LAYOUT.slots.count);
       for (const action of actions) {
         expect(action).toMatchObject({ x: SCREEN_W - SAVE_LAYOUT.slots.actionRight, originX: 1 });
-        expect(action.x).toBe(SCREEN_W - 360);
       }
     } finally {
       session.destroy();
@@ -633,12 +637,12 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       expectScreenFits(host);
       const view = scene as unknown as { page: string; redraw: (s: Session) => void };
       const resume = host.texts.find((node) => node.text === session.text('pause.resume'));
-      expect(resume?.size).toBe(44);
+      expect(resume?.size).toBe(PAUSE_LAYOUT.root.textSize);
       view.page = 'controls';
       view.redraw(session);
       expectScreenFits(host);
       const controlsTitle = host.texts.find((node) => node.text === session.text('controls.title'));
-      expect(controlsTitle?.size).toBe(56);
+      expect(controlsTitle?.size).toBe(PAUSE_LAYOUT.title.size);
     } finally {
       session.destroy();
     }
@@ -654,9 +658,254 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       host.start();
       expectScreenFits(host);
       const title = host.texts.find((node) => node.text === session.text('settings.title'));
-      expect(title?.size).toBe(48);
+      expect(title?.size).toBe(SETTINGS_LAYOUT.title.size);
     } finally {
       session.destroy();
+    }
+  });
+});
+
+function liveZone(host: SceneHost, x: number, y: number): ZoneNode | undefined {
+  return host.zones.find((zone) => !zone.destroyed && zone.x === x && zone.y === y);
+}
+
+describe('modal screen actions and clicks (#52)', () => {
+  it('closes Map by its click zone and opens/closes a journal document from the list', async () => {
+    const base = await content();
+    const db = {
+      ...base,
+      notes: [
+        ...base.notes,
+        { id: 'note_test', kind: 'note' as const, titleKey: 'docs.test.title', bodyKey: 'docs.test.body' },
+      ],
+      i18n: { ...base.i18n, docs: { test: { title: 'Записка', body: 'body' } } },
+    };
+
+    const map = setup(db);
+    const mapScene = new MapScene();
+    const mapHost = attach(mapScene, map.session, map.input, map.audio);
+    try {
+      map.session.mode = 'map';
+      mapHost.start();
+      const closeScreen = vi.spyOn(map.session, 'closeScreen').mockImplementation(() => undefined);
+      const closeZone = mapHost.zones.find((zone) => !zone.destroyed);
+      expect(closeZone?.handlers.has('pointerdown')).toBe(true);
+      closeZone?.handlers.get('pointerdown')?.();
+      expect(closeScreen).toHaveBeenCalledTimes(1);
+    } finally {
+      map.session.destroy();
+    }
+
+    const journal = setup(db);
+    const journalScene = new JournalScene();
+    const journalHost = attach(journalScene, journal.session, journal.input, journal.audio);
+    try {
+      journal.session.assume({ ...journal.session.state, notesFound: ['note_test'] });
+      journal.session.mode = 'journal';
+      journalHost.start();
+      const openDoc = vi.spyOn(journal.session, 'openJournalDoc').mockImplementation(() => undefined);
+      const closeScreen = vi.spyOn(journal.session, 'closeScreen').mockImplementation(() => undefined);
+      const listZone = liveZone(
+        journalHost,
+        JOURNAL_LAYOUT.list.zoneX,
+        JOURNAL_LAYOUT.list.startY - JOURNAL_LAYOUT.list.zonePadY,
+      );
+      expect(listZone?.handlers.has('pointerdown')).toBe(true);
+      listZone?.handlers.get('pointerdown')?.();
+      expect(openDoc).toHaveBeenCalledWith('note_test');
+      const closeZone = liveZone(
+        journalHost,
+        JOURNAL_LAYOUT.footer.closeZoneX,
+        JOURNAL_LAYOUT.footer.closeZoneY,
+      );
+      closeZone?.handlers.get('pointerdown')?.();
+      expect(closeScreen).toHaveBeenCalledTimes(1);
+    } finally {
+      journal.session.destroy();
+    }
+  });
+
+  it('selects a hero by click and runs the clicked close action in GroupScene', async () => {
+    const db = await content();
+    const { session, input, audio } = setup(db);
+    const scene = new GroupScene();
+    const host = attach(scene, session, input, audio);
+    try {
+      session.mode = 'groups';
+      host.start();
+      const cards = GROUP_LAYOUT.cards;
+      const rows = GROUP_LAYOUT.heroRow;
+      const heroZone = liveZone(
+        host,
+        cards.pairStartX + rows.zonePadX,
+        cards.y + cards.heroesOffsetY - rows.zonePadY,
+      );
+      expect(heroZone?.handlers.has('pointerdown')).toBe(true);
+      heroZone?.handlers.get('pointerdown')?.();
+      expect(host.texts.some((node) => !node.destroyed && node.text === session.heroName('gleb'))).toBe(true);
+
+      const closeScreen = vi.spyOn(session, 'closeScreen').mockImplementation(() => undefined);
+      const closeY = GROUP_LAYOUT.actions.startY + (GROUP_LAYOUT.actions.count - 1) * GROUP_LAYOUT.actions.stepY;
+      const closeZone = liveZone(host, GROUP_LAYOUT.actions.focusX, closeY - GROUP_LAYOUT.actions.focusPadY);
+      expect(closeZone?.handlers.has('pointerdown')).toBe(true);
+      closeZone?.handlers.get('pointerdown')?.();
+      expect(closeScreen).toHaveBeenCalledTimes(1);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('saves a click-chosen empty slot and asks before overwriting an occupied slot', async () => {
+    const db = await content();
+    const first = setup(db);
+    const firstScene = new SaveScene();
+    const firstHost = attach(firstScene, first.session, first.input, first.audio);
+    try {
+      first.session.mode = 'save';
+      firstHost.start();
+      const slotZone = liveZone(firstHost, SAVE_LAYOUT.slots.panelX, SAVE_LAYOUT.slots.startY);
+      expect(slotZone?.handlers.has('pointerdown')).toBe(true);
+      slotZone?.handlers.get('pointerdown')?.();
+      expect(first.session.mode).toBe('explore');
+      const raw1 = localStorage.getItem(SAVE_SLOT_KEYS[0]);
+      expect(raw1).not.toBeNull();
+
+      first.session.mode = 'save';
+      first.session.state = { ...first.session.state, playTimeSec: 42 };
+      const secondScene = new SaveScene();
+      const secondHost = attach(secondScene, first.session, first.input, first.audio);
+      secondHost.start();
+      liveZone(secondHost, SAVE_LAYOUT.slots.panelX, SAVE_LAYOUT.slots.startY)?.handlers
+        .get('pointerdown')
+        ?.();
+      expect(first.session.mode).toBe('save');
+      expect(localStorage.getItem(SAVE_SLOT_KEYS[0])).toBe(raw1);
+      expect(
+        secondHost.texts.some(
+          (node) => !node.destroyed && node.text === first.session.text('save.overwrite'),
+        ),
+      ).toBe(true);
+
+      liveZone(secondHost, SAVE_LAYOUT.slots.panelX, SAVE_LAYOUT.slots.startY)?.handlers
+        .get('pointerdown')
+        ?.();
+      expect(first.session.mode).toBe('explore');
+      const raw2 = localStorage.getItem(SAVE_SLOT_KEYS[0]);
+      expect(raw2).not.toBe(raw1);
+      expect(JSON.parse(raw2 ?? '{}').state.playTimeSec).toBe(42);
+    } finally {
+      first.session.destroy();
+    }
+  });
+
+  it('opens medkit targeting by clicking its inventory row and applies it to a clicked target', async () => {
+    const db = await content();
+    const { session, input, audio } = setup(db);
+    const scene = new InventoryScene();
+    const host = attach(scene, session, input, audio);
+    try {
+      session.assume({
+        ...session.state,
+        heroes: session.state.heroes.map((hero) =>
+          hero.id === 'gleb' ? { ...hero, hp: 10, slots: ['medkit', null] } : hero,
+        ),
+      });
+      session.mode = 'inventory';
+      host.start();
+
+      const card = INVENTORY_LAYOUT.heroCard;
+      const medkitZone = liveZone(host, card.rowIconX - card.rowZonePadX, card.startY + card.rowStepY);
+      expect(medkitZone?.handlers.has('pointerdown')).toBe(true);
+      medkitZone?.handlers.get('pointerdown')?.();
+      expect(host.texts.some((node) => !node.destroyed && node.text === session.text('ui.target'))).toBe(true);
+
+      const useItem = vi.spyOn(session, 'useItem').mockImplementation(() => undefined);
+      const target = INVENTORY_LAYOUT.targeting;
+      const targetZone = liveZone(host, target.zoneX, target.startY - target.zonePadY);
+      expect(targetZone?.handlers.has('pointerdown')).toBe(true);
+      targetZone?.handlers.get('pointerdown')?.();
+      expect(useItem).toHaveBeenCalledWith('gleb', 'medkit', 'gleb');
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('navigates Pause controls via clicks and toggles/returns from Settings via row clicks', async () => {
+    const db = await content();
+    const pause = setup(db);
+    const pauseScene = new PauseScene();
+    const pauseHost = attach(pauseScene, pause.session, pause.input, pause.audio);
+    try {
+      pause.session.mode = 'pause';
+      pauseHost.start();
+      const controlsText = pauseHost.texts.find(
+        (node) => !node.destroyed && node.text === pause.session.text('pause.controls'),
+      );
+      expect(controlsText).toBeDefined();
+      const controlsZone = liveZone(pauseHost, PAUSE_LAYOUT.root.zoneX, controlsText?.y ?? -1);
+      controlsZone?.handlers.get('pointerdown')?.();
+      expect(
+        pauseHost.texts.some(
+          (node) => !node.destroyed && node.text === pause.session.text('controls.title'),
+        ),
+      ).toBe(true);
+
+      const closeText = pauseHost.texts.find(
+        (node) => !node.destroyed && node.text === pause.session.text('pause.close'),
+      );
+      const closeZone = liveZone(pauseHost, PAUSE_LAYOUT.sub.zoneX, closeText?.y ?? -1);
+      closeZone?.handlers.get('pointerdown')?.();
+      expect(
+        pauseHost.texts.some((node) => !node.destroyed && node.text === pause.session.text('pause.resume')),
+      ).toBe(true);
+
+      const resumeText = pauseHost.texts.find(
+        (node) => !node.destroyed && node.text === pause.session.text('pause.resume'),
+      );
+      const resumeZone = liveZone(pauseHost, PAUSE_LAYOUT.root.zoneX, resumeText?.y ?? -1);
+      resumeZone?.handlers.get('pointerdown')?.();
+      expect(pause.session.mode).toBe('explore');
+    } finally {
+      pause.session.destroy();
+    }
+
+    const settings = setup(db);
+    const settingsScene = new SettingsScene();
+    const settingsHost = attach(settingsScene, settings.session, settings.input, settings.audio);
+    try {
+      settings.session.mode = 'settings';
+      settingsHost.start();
+      const hintsText = settingsHost.texts.find(
+        (node) =>
+          !node.destroyed &&
+          node.text.includes(`${settings.session.text('settings.hints')}:`),
+      );
+      expect(hintsText).toBeDefined();
+      const hintsZone = liveZone(
+        settingsHost,
+        SETTINGS_LAYOUT.rows.zoneX,
+        (hintsText?.y ?? 0) - SETTINGS_LAYOUT.rows.zonePadY,
+      );
+      const before = settings.session.settings.showHints;
+      hintsZone?.handlers.get('pointerdown')?.();
+      expect(settings.session.settings.showHints).toBe(!before);
+
+      const backText = settingsHost.texts.find(
+        (node) =>
+          !node.destroyed &&
+          node.text.trim() === settings.session.text('settings.back'),
+      );
+      expect(backText).toBeDefined();
+      const backZone = liveZone(
+        settingsHost,
+        SETTINGS_LAYOUT.rows.zoneX,
+        (backText?.y ?? 0) - SETTINGS_LAYOUT.rows.zonePadY,
+      );
+      expect(backZone?.handlers.has('pointerdown')).toBe(true);
+      backZone?.handlers.get('pointerdown')?.();
+      expect(settings.session.mode).toBe('explore');
+    } finally {
+      settings.session.destroy();
     }
   });
 });

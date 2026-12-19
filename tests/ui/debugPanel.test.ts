@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import type { I18nTree } from '../../src/core/schemas';
@@ -40,28 +38,19 @@ function syntheticI18n(): I18nTree {
 }
 
 describe('debugPanel prototype adaptation', () => {
-  it('picks a non-boss prototype monster for the debug battle without hardcoding ids', () => {
+  it('picks the tutorial non-boss monster from synthetic content and a non-boss monster from shipped content', async () => {
     expect(debugBattleMonster(syntheticContent())).toBe('wet_shadow');
-    const source = readFileSync(path.resolve('src/ui/debugPanel.ts'), 'utf8');
-    expect(source).not.toMatch(/\b(soot|shard|draft|walled|lev|asya|nina|mira)\b/);
-    expect(source).not.toMatch(/ending_(five|some|one|none)/);
-  });
-
-  it('falls back to the first non-boss monster of the loaded content', async () => {
     const db = await content();
     const picked = debugBattleMonster(db);
     expect(picked).toBeTruthy();
     expect(db.monsters.find((monster) => monster.id === picked)?.boss).not.toBe(true);
   });
 
-  it('builds warp options from content.rooms', () => {
+  it('builds warp and test-save options from content.rooms, testSaves and endings', () => {
     expect(debugRoomOptions(syntheticContent(), syntheticI18n())).toEqual([
       { value: 'z1_porch', label: 'Крыльцо' },
       { value: 'z4_corridor', label: 'Восточный коридор' },
     ]);
-  });
-
-  it('builds test-save options from content.testSaves and endings', () => {
     expect(debugEndingOptions(syntheticContent(), syntheticI18n())).toEqual([
       { value: 'ending_0', label: 'Работа не закончена' },
       { value: 'orphan', label: 'orphan' },

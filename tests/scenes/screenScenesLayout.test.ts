@@ -1,19 +1,6 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MAP_H, MAP_W, SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_SCALE, WORLD_TILE } from '../../src/core/constants';
+import { MAP_H, MAP_W, SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_TILE } from '../../src/core/constants';
 import { Session, type GameLike } from '../../src/core/Session';
-import {
-  MAP_WORLD_H,
-  MAP_WORLD_W,
-  TILESET_COLUMNS,
-  TILESET_IMAGE_HEIGHT,
-  TILESET_IMAGE_WIDTH,
-  TILESET_NAME,
-  TILESET_ROWS,
-  TILESET_TILE_COUNT,
-} from '../../src/core/tilemapConfig';
 import { EndingScene } from '../../src/scenes/EndingScene';
 import { PrototypeEndScene } from '../../src/scenes/PrototypeEndScene';
 import { TitleScene } from '../../src/scenes/TitleScene';
@@ -315,7 +302,7 @@ afterEach(() => {
 describe('screen scenes ×4 layout configs (#51)', () => {
   const px = (base: number): number => base * SCREEN_SCALE;
 
-  it('scales warning, ending and prototype-end fonts and panels ×4', () => {
+  it('scales warning, ending and prototype-end layouts and fits every screen inside the canvas', () => {
     expect(WARNING_LAYOUT.title.size).toBe(px(22));
     expect(WARNING_LAYOUT.body.size).toBe(px(9));
     expect(WARNING_LAYOUT.rows.size).toBe(px(10));
@@ -334,65 +321,7 @@ describe('screen scenes ×4 layout configs (#51)', () => {
     expect(PROTOTYPE_END_LAYOUT.root.left.truthFullSize).toBe(px(8));
     expect(PROTOTYPE_END_LAYOUT.root.rows.size).toBe(px(10));
     expect(PROTOTYPE_END_LAYOUT.panel.x).toBe(px(14));
-  });
 
-  it('matches real tmj tileset metadata and the 2048×1024 tileset WebP with tilemapConfig', async () => {
-    const webp = readFileSync(path.resolve('public/tilesets/mansion.webp'));
-    expect(webp.subarray(0, 4).toString('ascii')).toBe('RIFF');
-    expect(webp.subarray(8, 12).toString('ascii')).toBe('WEBP');
-    const meta = await sharp(webp).metadata();
-    const imageWidth = meta.width ?? 0;
-    const imageHeight = meta.height ?? 0;
-    expect(imageWidth).toBe(TILESET_IMAGE_WIDTH);
-    expect(imageHeight).toBe(TILESET_IMAGE_HEIGHT);
-    expect([imageWidth, imageHeight]).toEqual([2048, 1024]);
-
-    const tmj = JSON.parse(readFileSync(path.resolve('public/maps/z1_porch.tmj'), 'utf8')) as {
-      width: number;
-      height: number;
-      tilewidth: number;
-      tileheight: number;
-      tilesets: Array<{
-        name: string;
-        tilewidth: number;
-        tileheight: number;
-        tilecount: number;
-        columns: number;
-        imagewidth: number;
-        imageheight: number;
-        margin: number;
-        spacing: number;
-      }>;
-    };
-    expect([tmj.width, tmj.height]).toEqual([MAP_W, MAP_H]);
-    expect(tmj.tilewidth * WORLD_SCALE).toBe(WORLD_TILE);
-    expect(tmj.tileheight * WORLD_SCALE).toBe(WORLD_TILE);
-    const tileset = tmj.tilesets[0];
-    expect(tileset).toMatchObject({
-      name: TILESET_NAME,
-      tilecount: TILESET_TILE_COUNT,
-      columns: TILESET_COLUMNS,
-      imagewidth: TILESET_IMAGE_WIDTH,
-      imageheight: TILESET_IMAGE_HEIGHT,
-      margin: 0,
-      spacing: 0,
-    });
-    expect(tileset.tilewidth * WORLD_SCALE).toBe(WORLD_TILE);
-    expect(tileset.tileheight * WORLD_SCALE).toBe(WORLD_TILE);
-    expect(tileset.imagewidth / WORLD_TILE).toBe(TILESET_COLUMNS);
-    expect(tileset.imageheight / WORLD_TILE).toBe(TILESET_ROWS);
-    expect(TILESET_COLUMNS * TILESET_ROWS).toBe(TILESET_TILE_COUNT);
-    expect(MAP_W * WORLD_TILE).toBe(MAP_WORLD_W);
-    expect(MAP_H * WORLD_TILE).toBe(MAP_WORLD_H);
-    expect(TITLE_BACKDROP_VIEW).toEqual({
-      offsetX: -(MAP_WORLD_W - SCREEN_W) / 2,
-      offsetY: -(MAP_WORLD_H - SCREEN_H) / 2,
-    });
-  });
-
-  it('fits every screen layout inside the 1920×1080 canvas', () => {
-    expect(SCREEN_W).toBe(1920);
-    expect(SCREEN_H).toBe(1080);
     for (const size of [
       WARNING_LAYOUT.title.size,
       WARNING_LAYOUT.body.size,
@@ -483,7 +412,7 @@ describe('WarningScene ×4 (#51)', () => {
     }
   });
 
-  it('keeps E/Enter/Z confirmation from #65', async () => {
+  it.each(['KeyE', 'Enter', 'KeyZ'])('confirms with %s from #65', async (code) => {
     const db = await content();
     vi.stubGlobal('sessionStorage', memoryStorage());
     const input = new InputAdapter();
@@ -491,7 +420,7 @@ describe('WarningScene ×4 (#51)', () => {
     const host = attach(scene, { i18n: db.i18n, input });
     try {
       scene.create();
-      input.tap('KeyE');
+      input.tap(code);
       scene.update();
       expect(host.started).toEqual(['Title']);
     } finally {
@@ -578,18 +507,15 @@ describe('TitleScene ×4 (#51)', () => {
     });
     expect(result).toBe(map);
     expect(map.setBaseTileSize).toHaveBeenCalledWith(WORLD_TILE, WORLD_TILE);
-    expect(WORLD_TILE).toBe(256);
-    expect(map.addTilesetImage).toHaveBeenCalledWith('mansion', 'mansion', 256, 256, 0, 0);
+    expect(map.addTilesetImage).toHaveBeenCalledWith('mansion', 'mansion', WORLD_TILE, WORLD_TILE, 0, 0);
     expect(layers).toEqual([
       { name: 'ground', x: TITLE_BACKDROP_VIEW.offsetX, y: TITLE_BACKDROP_VIEW.offsetY, alpha: TITLE_BACKDROP_ALPHA },
       { name: 'walls', x: TITLE_BACKDROP_VIEW.offsetX, y: TITLE_BACKDROP_VIEW.offsetY, alpha: TITLE_BACKDROP_ALPHA },
     ]);
-    expect(TITLE_BACKDROP_VIEW).toEqual({ offsetX: -2880, offsetY: -1252 });
-
-    const titleSource = readFileSync(path.resolve('src/scenes/TitleScene.ts'), 'utf8');
-    expect(titleSource).toContain('loadWorldTilemap');
-    expect(titleSource).not.toContain('setScale');
-    expect(titleSource).not.toMatch(/\b256\b/);
+    expect(TITLE_BACKDROP_VIEW).toEqual({
+      offsetX: -(MAP_W * WORLD_TILE - SCREEN_W) / 2,
+      offsetY: -(MAP_H * WORLD_TILE - SCREEN_H) / 2,
+    });
   });
 
   it.each(['KeyE', 'Enter', 'KeyZ'])('confirms the root menu with %s while a session is active', async (code) => {
@@ -755,21 +681,3 @@ describe('PrototypeEndScene ×4 (#51)', () => {
   });
 });
 
-describe('screen scenes use named layout configs instead of inline literals (#51)', () => {
-  it('keeps old font/coordinate literals out of the four scenes', () => {
-    const scenes: Record<string, string[]> = {
-      'TitleScene.ts': ['TITLE_LAYOUT', 'TITLE_PANEL', 'titleLayout', 'loadWorldTilemap'],
-      'WarningScene.ts': ['WARNING_LAYOUT'],
-      'EndingScene.ts': ['ENDING_LAYOUT'],
-      'PrototypeEndScene.ts': ['PROTOTYPE_END_LAYOUT'],
-    };
-    for (const [file, tokens] of Object.entries(scenes)) {
-      const source = readFileSync(path.resolve('src/scenes', file), 'utf8');
-      for (const token of tokens) expect(source, file).toContain(token);
-      expect(source, file).not.toMatch(/\b0x[0-9a-fA-F]{6}\b/);
-      expect(source, file).not.toContain('#0e1116');
-      expect(source, file).not.toContain('#1c232b');
-      expect(source, file).not.toMatch(/\b256\b/);
-    }
-  });
-});

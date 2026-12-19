@@ -423,6 +423,42 @@ describe('scene re-entry', () => {
       session.handleKey('ArrowDown');
       expect(hasGold(host.texts, session.text('ui.item'))).toBe(true);
       expect(hasGold(host.texts, session.text('ui.attack'))).toBe(false);
+      expect(() => session.handleKey('Escape')).not.toThrow();
+      expect(hasGold(host.texts, session.text('ui.item'))).toBe(true);
+      expect(hasGold(host.texts, session.text('ui.attack'))).toBe(false);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('finishes a zero-HP battle with Enter and KeyE on consecutive entries', async () => {
+    const db = await content();
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), input);
+    const scene = new BattleScene();
+    const host = attach(scene, session, db, input, new AudioBus());
+    session.mode = 'battle';
+    let finished = 0;
+    const resolveBattle = session.resolveBattle.bind(session);
+    session.resolveBattle = (result) => {
+      finished += 1;
+      expect(result.outcome).toBe('victory');
+      resolveBattle(result);
+    };
+    try {
+      const deadBoss = { ...enemy('a', true), hp: 0 };
+      session.battleConfig = battleConfig([deadBoss]);
+      host.start();
+      expect(hasGold(host.texts, session.text('ui.attack'))).toBe(false);
+      session.handleKey('Enter');
+      expect(finished).toBe(1);
+      host.stop();
+
+      session.battleConfig = battleConfig([deadBoss]);
+      host.start();
+      session.handleKey('KeyE');
+      expect(finished).toBe(2);
+      host.stop();
     } finally {
       session.destroy();
     }

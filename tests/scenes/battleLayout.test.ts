@@ -14,7 +14,7 @@ import {
 } from '../../src/ui/battleLayout';
 import { MS_PER_SECOND, QTE_COLORS, QTE_LAYOUT as Q } from '../../src/ui/qteLayout';
 import { InputAdapter } from '../../src/ui/InputAdapter';
-import { GOLD } from '../../src/ui/theme';
+import { DANGER, GOLD } from '../../src/ui/theme';
 import { content } from '../helpers';
 
 vi.mock('phaser', () => {
@@ -392,6 +392,7 @@ describe('battle layout scale (#49)', () => {
     expect(panelW).toBe(1280);
     expect(MS_PER_SECOND).toBe(1000);
     expect(Q.title.size).toBe(56);
+    expect(Q.instruction.size).toBe(32);
     expect(Q.instruction.size).toBeGreaterThanOrEqual(32);
     expect(Q.bar.y + Q.bar.height).toBeLessThan(Q.keys.y);
     expect(panelX + panelW).toBeLessThanOrEqual(SCREEN_W);
@@ -754,6 +755,78 @@ describe('QTE screen rendering and update (#49)', () => {
     } finally {
       now.mockRestore();
       harness.session.destroy();
+    }
+  });
+
+  it('switches the QTE bar to the low-time colour below the lowRatio threshold', async () => {
+    const harness = await createQte();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    try {
+      const update = () => (harness.scene as unknown as { update: () => void }).update();
+      const barLog = harness.graphicsLogs[1];
+      expect(barLog).toBeDefined();
+      update();
+      expect(barLog?.fills.at(-1)?.color).toBe(QTE_COLORS.bar);
+
+      const windowMs = harness.session.qteSpec?.windowMs ?? 0;
+      now.mockReturnValue(1000 + windowMs * (1 - Q.bar.lowRatio / 2));
+      update();
+      expect(barLog?.fills.at(-1)?.color).toBe(QTE_COLORS.lowBar);
+    } finally {
+      now.mockRestore();
+      harness.session.destroy();
+    }
+  });
+
+  it('auto-fails the QTE when the timer reaches zero', async () => {
+    const harness = await createQte();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const completed: boolean[] = [];
+    harness.session.completeQte = (ok: boolean) => {
+      completed.push(ok);
+    };
+    try {
+      const update = () => (harness.scene as unknown as { update: () => void }).update();
+      update();
+      const windowMs = harness.session.qteSpec?.windowMs ?? 0;
+      now.mockReturnValue(1000 + windowMs);
+      update();
+      const banner = harness.texts.find(
+        (entry) => entry.x === Q.banner.x && entry.y === Q.banner.y,
+      );
+      expect(banner?.text).toBe(harness.session.text('qte.failure'));
+      expect(banner?.color).toBe(DANGER);
+      expect(harness.delayed).toHaveLength(1);
+      harness.delayed[0]?.callback();
+      expect(completed).toEqual([false]);
+    } finally {
+      now.mockRestore();
+      harness.session.destroy();
+    }
+  });
+
+  it('stops the QTE scene and clears qteKey when create runs without a spec', async () => {
+    const db = await content();
+    const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), new InputAdapter());
+    session.mode = 'qte';
+    session.qteSpec = null;
+    session.qteKey = () => undefined;
+    const scene = new QTEScene();
+    const stop = vi.fn();
+    const host = scene as unknown as {
+      cameras: { main: { setBackgroundColor: (color: string) => void } };
+      registry: { get: (key: string) => unknown };
+      scene: { stop: () => void };
+    };
+    host.cameras = { main: { setBackgroundColor: () => undefined } };
+    host.registry = { get: (key) => (key === 'session' ? session : undefined) };
+    host.scene = { stop };
+    try {
+      scene.create();
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(session.qteKey).toBeNull();
+    } finally {
+      session.destroy();
     }
   });
 });

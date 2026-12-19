@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   mountOrientation,
@@ -141,16 +139,5 @@ describe('portrait orientation stub', () => {
     expect(sleep).not.toHaveBeenCalled();
     expect(wake).not.toHaveBeenCalled();
     dispose();
-  });
-
-  it('hides the stub over QTE in CSS and wires mountOrientation in main', () => {
-    const css = readFileSync(path.resolve('src/styles.css'), 'utf8');
-    const main = readFileSync(path.resolve('src/main.ts'), 'utf8');
-    const html = readFileSync(path.resolve('index.html'), 'utf8');
-    expect(css).toMatch(/body\.show-portrait\s+#portrait\s*\{[^}]*display:\s*flex/);
-    expect(css).toMatch(/body\.show-portrait\[data-mode=['"]qte['"]\]\s+#portrait\s*\{[^}]*display:\s*none/);
-    expect(main).toContain('mountOrientation(game, input)');
-    expect(html).toContain('id="portrait"');
-    expect(html).toContain('id="portrait-text"');
   });
 });

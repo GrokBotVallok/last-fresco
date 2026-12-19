@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BOOT_SPRITESHEETS } from '../src/bootConfig';
 import { loadContent, type ContentDB } from '../src/core/ContentLoader';
 import { validateContentDetailed } from '../src/systems/ContentValidate';
 import type { ContentMode } from '../src/systems/PrototypeSpec';
@@ -139,6 +140,30 @@ export function imageSize(file: string): { width: number; height: number } | nul
   }
 }
 
+/** Checks that every committed BootScene spritesheet slices into whole frames (#70). */
+export function validateSpritesheets(rootDir: string): string[] {
+  const root = path.resolve(rootDir);
+  const errors: string[] = [];
+  for (const [key, sheet] of Object.entries(BOOT_SPRITESHEETS)) {
+    const size = imageSize(path.join(root, sheet.url));
+    if (!size) continue;
+    const columns = Math.floor(size.width / sheet.frameWidth);
+    const rows = Math.floor(size.height / sheet.frameHeight);
+    if (
+      size.width % sheet.frameWidth !== 0 ||
+      size.height % sheet.frameHeight !== 0 ||
+      columns < 1 ||
+      rows < 1
+    ) {
+      errors.push(
+        `spritesheet ${key} (${sheet.url}) is ${size.width}x${size.height}, ` +
+          `does not slice into ${sheet.frameWidth}x${sheet.frameHeight} frames`,
+      );
+    }
+  }
+  return errors;
+}
+
 export async function validateAt(
   rootDir: string,
   mode?: ContentMode,
@@ -150,7 +175,11 @@ export async function validateAt(
     imageSize: (file) => imageSize(path.join(root, file)),
     mode,
   });
-  return { content, mode: result.mode, errors: result.errors };
+  return {
+    content,
+    mode: result.mode,
+    errors: [...result.errors, ...validateSpritesheets(root)],
+  };
 }
 
 export async function runCli(argv: string[]): Promise<number> {

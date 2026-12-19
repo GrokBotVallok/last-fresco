@@ -18,6 +18,7 @@
     "build:maps": "node tools/build-maps.mjs",
     "build:tileset": "node tools/build-tileset.mjs",
     "art:battle-sprites": "node tools/upscale-battle-sprites.mjs",
+    "art:ui-sprites": "node tools/upscale-ui-sprites.mjs",
     "art:compress": "node tools/compress-art.mjs",
     "gen:audio": "node tools/gen-assets.mjs"
   },

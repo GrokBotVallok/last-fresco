@@ -3,10 +3,10 @@
  * Art compression tool (issue #63, план-х16.md «Загрузка и память»).
  *
  * Converts PNG art under `public/` to WebP so the prototype ships much
- * smaller files (the pixel-art prototype sheet shrinks from ~104 KB of PNG
- * to ~24 KB of lossless WebP). Lossless WebP keeps exact pixels for tests
- * and palette art; pass `--quality <1..100>` for future painted art (#57)
- * where lossy compression is appropriate.
+ * smaller files (the 14 committed prototype art files shrink from
+ * 127 913 B of PNG to 42 848 B of lossless WebP). Lossless WebP keeps exact
+ * pixels for tests and palette art; pass `--quality <1..100>` for future
+ * painted art (#57) where lossy compression is appropriate.
  *
  * The Pages workflow never runs this tool: WebP files are committed to the
  * repository, and `gen:audio` still writes only audio.
@@ -22,8 +22,6 @@ export const DEFAULT_OUT = path.join(repoRoot, 'public');
 
 /** WebP encoder effort (0..6); 4 trades a little size for faster runs. */
 const WEBP_EFFORT = 4;
-/** Default lossy quality for painted art when `--quality` is passed. */
-export const DEFAULT_LOSSY_QUALITY = 82;
 const MIN_QUALITY = 1;
 const MAX_QUALITY = 100;
 

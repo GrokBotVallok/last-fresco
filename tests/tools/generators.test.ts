@@ -504,6 +504,72 @@ describe('generator entry points', () => {
     expect([decoded.width, decoded.height]).toEqual([4, 4]);
     expect([...decoded.pixels.subarray(0, 4)]).toEqual([210, 60, 30, 255]);
   });
+
+  it('compresses deterministically and is a no-op when no PNG remain', async () => {
+    const src = tempDir('compress-determinism-src');
+    const out1 = tempDir('compress-determinism-out1');
+    const out2 = tempDir('compress-determinism-out2');
+    const sourceFile = path.join(src, 'art', 'swatch.png');
+    mkdirSync(path.dirname(sourceFile), { recursive: true });
+    const draw = () =>
+      sharp({
+        create: { width: 4, height: 4, channels: 4, background: { r: 20, g: 140, b: 210, alpha: 0.5 } },
+      })
+        .png()
+        .toFile(sourceFile);
+    await draw();
+
+    const first = runTool('compress-art.mjs', ['--src', src, '--out', out1]);
+    expect(first.status, first.stderr).toBe(0);
+    const firstBytes = readFileSync(path.join(out1, 'art', 'swatch.webp'));
+
+    const second = runTool('compress-art.mjs', ['--src', src, '--out', out2]);
+    expect(second.status, second.stderr).toBe(0);
+    const secondBytes = readFileSync(path.join(out2, 'art', 'swatch.webp'));
+    expect(secondBytes.equals(firstBytes)).toBe(true);
+
+    const cleanup = runTool('compress-art.mjs', ['--src', src, '--out', out1, '--delete-source']);
+    expect(cleanup.status, cleanup.stderr).toBe(0);
+    expect(existsSync(sourceFile)).toBe(false);
+
+    const noop = runTool('compress-art.mjs', ['--src', src, '--out', out1, '--delete-source']);
+    expect(noop.status, noop.stderr).toBe(0);
+    expect(noop.stdout).toContain('art compressed: 0 file(s) to WebP');
+    expect(readFileSync(path.join(out1, 'art', 'swatch.webp')).equals(firstBytes)).toBe(true);
+  });
+
+  it('validates --quality and encodes lossy WebP only when it is given', async () => {
+    const src = tempDir('compress-quality-src');
+    const out = tempDir('compress-quality-out');
+    const sourceFile = path.join(src, 'art', 'swatch.png');
+    mkdirSync(path.dirname(sourceFile), { recursive: true });
+    await sharp({
+      create: { width: 8, height: 8, channels: 4, background: { r: 90, g: 40, b: 160, alpha: 1 } },
+    })
+      .png()
+      .toFile(sourceFile);
+
+    for (const args of [
+      ['--quality', '0'],
+      ['--quality', '101'],
+      ['--quality', 'abc'],
+      ['--quality'],
+    ]) {
+      const bad = runTool('compress-art.mjs', ['--src', src, '--out', out, ...args]);
+      expect(bad.status, args.join(' ')).not.toBe(0);
+      expect(bad.stderr, args.join(' ')).toContain('--quality');
+      expect(existsSync(path.join(out, 'art', 'swatch.webp'))).toBe(false);
+    }
+
+    const ok = runTool('compress-art.mjs', ['--src', src, '--out', out, '--quality', '82']);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain('(quality 82)');
+    const target = path.join(out, 'art', 'swatch.webp');
+    expect(existsSync(target)).toBe(true);
+    const webp = readFileSync(target);
+    expect(webp.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(webp.subarray(8, 12).toString('ascii')).toBe('WEBP');
+  });
 });
 
 async function decodeImage(file: string): Promise<{ width: number; height: number; pixels: Buffer }> {

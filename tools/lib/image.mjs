@@ -1,5 +1,5 @@
-import { deflateSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { deflateSync, inflateSync } from 'node:zlib';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 function crc32(buf) {
@@ -18,6 +18,69 @@ function chunk(type, data) {
   const crc = Buffer.alloc(4);
   crc.writeUInt32BE(crc32(body));
   return Buffer.concat([len, body, crc]);
+}
+
+/** Reads an 8-bit non-interlaced RGB/RGBA PNG into the RGBA `Img` shape. */
+export function readPng(file) {
+  const buf = Buffer.isBuffer(file) ? file : readFileSync(file);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (!buf.subarray(0, 8).equals(signature)) throw new Error(`${file}: not a PNG`);
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  const bitDepth = buf[24];
+  const colorType = buf[25];
+  const interlace = buf[28];
+  if (bitDepth !== 8 || interlace !== 0 || (colorType !== 6 && colorType !== 2)) {
+    throw new Error(`${file}: unsupported PNG (bit ${bitDepth}, color ${colorType}, interlace ${interlace})`);
+  }
+  const channels = colorType === 6 ? 4 : 3;
+  const chunks = [];
+  let offset = 8;
+  while (offset < buf.length) {
+    const length = buf.readUInt32BE(offset);
+    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
+    if (type === 'IDAT') chunks.push(buf.subarray(offset + 8, offset + 8 + length));
+    offset += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const stride = width * channels;
+  const rows = Buffer.alloc(stride * height);
+  let pos = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[pos];
+    pos += 1;
+    const rowStart = y * stride;
+    for (let x = 0; x < stride; x += 1) {
+      const value = raw[pos];
+      pos += 1;
+      const a = x >= channels ? rows[rowStart + x - channels] : 0;
+      const b = y > 0 ? rows[rowStart - stride + x] : 0;
+      const c = x >= channels && y > 0 ? rows[rowStart - stride + x - channels] : 0;
+      let recon = value;
+      if (filter === 1) recon = value + a;
+      else if (filter === 2) recon = value + b;
+      else if (filter === 3) recon = value + ((a + b) >> 1);
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        recon = value + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+      } else if (filter !== 0) {
+        throw new Error(`${file}: unsupported PNG filter ${filter}`);
+      }
+      rows[rowStart + x] = recon & 0xff;
+    }
+  }
+  const data = Buffer.alloc(width * height * 4);
+  for (let i = 0, j = 0; i < width * height; i += 1) {
+    const src = i * channels;
+    data[j++] = rows[src];
+    data[j++] = rows[src + 1];
+    data[j++] = rows[src + 2];
+    data[j++] = channels === 4 ? rows[src + 3] : 255;
+  }
+  return { w: width, h: height, data };
 }
 
 export function pngBuffer(img) {

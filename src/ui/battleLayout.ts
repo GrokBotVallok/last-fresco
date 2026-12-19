@@ -7,13 +7,14 @@ import { SCREEN_SCALE, SCREEN_W } from '../core/constants';
  */
 const px = (base: number): number => base * SCREEN_SCALE;
 
-/** On-screen enemy sprite size: base 64×64 → 256×256. */
+/** On-screen enemy sprite size: base 64×64 → 256×256 (plan-х16.md table, #49). */
 export const ENEMY_DISPLAY_SIZE = px(64);
-/** On-screen boss sprite size: base 80×80 → 320×320. */
+/** On-screen boss sprite size: base 80×80 → 320×320 (plan-х16.md table, #49). */
 export const BOSS_DISPLAY_SIZE = px(80);
-/** Horizontal step between enemy slots: base 80 → 320. */
+/** Horizontal step between enemy slots: base 80 → 320 (plan-х16.md table, #49). */
 export const ENEMY_SPACING = px(80);
 
+/** Font sizes: 480×270 base 8/9/10/12 px from план-х16.md «Экран, ×4» → 32/36/40/48 (#49). */
 export const BATTLE_FONTS = {
   small: px(8),
   log: px(9),
@@ -21,6 +22,7 @@ export const BATTLE_FONTS = {
   overTitle: px(12),
 } as const;
 
+/** Prototype 480×270 BattleScene palette (colors are not scaled, #49); CSS matches camera clear colour. */
 export const BATTLE_COLORS = {
   backdrop: 0x0e1116,
   backdropCss: '#0e1116',
@@ -36,6 +38,7 @@ export const BATTLE_COLORS = {
   heroHpDead: 0x5a4038,
 } as const;
 
+/** Panel/overlay opacity values kept from the 480×270 BattleScene prototype (#49). */
 export const BATTLE_ALPHA = {
   opaque: 1,
   strip: 0.9,
@@ -48,7 +51,10 @@ export const BATTLE_ALPHA = {
   deadEnemy: 0.25,
 } as const;
 
-/** Battle animation and autoplay timings (ms) kept out of the scene body. */
+/**
+ * Battle animation and autoplay timings (ms) kept unchanged from the 480×270
+ * prototype BattleScene: shake 80, flash 60, anim ack 460, auto delays 20–40 (#49).
+ */
 export const BATTLE_TIMING = {
   shakeMs: 80,
   shakeIntensity: 0.006,
@@ -60,14 +66,20 @@ export const BATTLE_TIMING = {
   autoActMs: 20,
 } as const;
 
-/** Battle gameplay tuning constants (auto-play only) and log size. */
+/** Battle gameplay tuning constants from the prototype (auto-play) and log tail size (#49). */
 export const BATTLE_RULES = {
   logTail: 2,
   autoHealRatio: 0.62,
   autoPrayRatio: 0.85,
 } as const;
 
+/**
+ * BattleScene layout from план-х16.md «Экран, ×4» (#49): every coordinate and
+ * panel dimension below is a 480×270 base value multiplied by SCREEN_SCALE (×4),
+ * laid out to stay inside the 1920×1080 canvas.
+ */
 export const BATTLE_LAYOUT = {
+  /** Turn order strip: base y 0, height 20, text at (6,5), step 54, width 52 → ×4. */
   turnStrip: {
     x: 0,
     y: 0,
@@ -78,6 +90,7 @@ export const BATTLE_LAYOUT = {
     stepX: px(54),
     textWidth: px(52),
   },
+  /** Target plate: base y 20, height 20, text at (8,25), status width 240 → ×4. */
   targetPlate: {
     x: 0,
     y: px(20),
@@ -88,6 +101,7 @@ export const BATTLE_LAYOUT = {
     statusGap: px(10),
     statusWidth: px(240),
   },
+  /** Enemy row: base ground y 122, 256/320 sprites, 320 step, HP bar 44×4 at y 138 → ×4. */
   enemy: {
     centerX: SCREEN_W / 2,
     spacing: ENEMY_SPACING,
@@ -100,6 +114,7 @@ export const BATTLE_LAYOUT = {
     targetFramePad: px(2),
     targetFrameLine: px(1),
   },
+  /** Battle log panel: base (8,146) 286×42, text at (14,151), step 14 → ×4. */
   log: {
     x: px(8),
     y: px(146),
@@ -112,6 +127,7 @@ export const BATTLE_LAYOUT = {
     hintY: px(174),
     yourY: px(192),
   },
+  /** Hero cards: base start y 204, step 17, name 72, HP bar (84, +3) 60×4, status width 92 → ×4. */
   heroCard: {
     startY: px(204),
     stepY: px(17),
@@ -125,6 +141,7 @@ export const BATTLE_LAYOUT = {
     statusX: px(200),
     statusWidth: px(92),
   },
+  /** Battle-over panel: base (140,160) SCREEN_W−280 × 74, title/confirm at x 156 → ×4. */
   over: {
     x: px(140),
     y: px(160),
@@ -136,6 +153,7 @@ export const BATTLE_LAYOUT = {
     confirmX: px(156),
     confirmY: px(206),
   },
+  /** Command/item panel: base (300,146) 172×116, rows 14/20 high, 7 visible items → ×4. */
   menu: {
     x: px(300),
     y: px(146),

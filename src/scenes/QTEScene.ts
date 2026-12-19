@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { QteSpec } from '../core/Session';
 import { audioOf, sessionOf } from '../ui/registry';
 import { hintById } from '../ui/tutorial';
-import { QTE_COLORS, QTE_LAYOUT as L } from '../ui/qteLayout';
+import { MS_PER_SECOND, QTE_COLORS, QTE_LAYOUT as L } from '../ui/qteLayout';
 import { DANGER, GOLD, INK, SCREEN_H, SCREEN_W } from '../ui/theme';
 import { DrawList, bar, panel } from '../ui/widgets';
 
@@ -27,7 +27,7 @@ export class QTEScene extends Phaser.Scene {
 
   create(): void {
     this.generation += 1;
-    this.cameras.main.setBackgroundColor('#0e1116');
+    this.cameras.main.setBackgroundColor(QTE_COLORS.backdropCss);
     this.barGfx?.destroy();
     this.timerText?.destroy();
     this.banner?.destroy();
@@ -80,7 +80,7 @@ export class QTEScene extends Phaser.Scene {
       size: L.keys.size,
       color: GOLD,
     });
-    keys.setDepth(5);
+    keys.setDepth(L.keys.depth);
     const press = this.draw.text(L.press.x, L.press.y, session.text('touch.qte'), {
       size: L.press.size,
       color: GOLD,
@@ -128,7 +128,7 @@ export class QTEScene extends Phaser.Scene {
       });
       this.timerText.setOrigin(1, 0);
     }
-    const sec = (left / 1000).toFixed(1).replace('.', ',');
+    const sec = (left / MS_PER_SECOND).toFixed(1).replace('.', ',');
     this.timerText.setText(session.text('qte.time_left', { sec }));
     if (left <= 0 && this.started >= 0) this.finish(false);
   }

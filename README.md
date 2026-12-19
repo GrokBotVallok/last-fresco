@@ -8,7 +8,7 @@
 
 ## Экран и раскладка
 
-- Холст **480×270**, `pixelArt: true`, `roundPixels: true`, фильтр `NEAREST`, масштаб `Phaser.Scale.FIT`.
+- Холст **480×270**, `pixelArt: false`, `antialias: true`, `roundPixels: true`, линейная фильтрация (`LINEAR`), масштаб `Phaser.Scale.FIT`.
 - Карта комнаты **30×14** тайлов по 16 px = **480×224** (`MAP_OX = MAP_OY = 0`); камера не скроллится.
 - Нижняя HUD/диалоговая полоса — **46 px** (`HUD_Y = 224 .. 269`).
 - Десять карт 30×14: девять комнат прототипа (`z1_porch`, `z1_vestibule`, `z1_cloakroom`, `z2_corridor`, `z2_kitchen`, `z2_pantry`, `z3_parlor`, `z3_dining`, `z3_east_hall`) и комната-финал `z4_corridor`.

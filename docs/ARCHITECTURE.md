@@ -15,7 +15,7 @@
 | `HUD_H`, `HUD_Y` | 46 px, 224 (полоса 224..269) | `src/core/constants.ts` |
 | `SCHEMA_VERSION` | 2 | `src/core/constants.ts` |
 
-`src/ui/theme.ts` не дублирует геометрию, а реэкспортирует константы из `core/constants.ts`. Phaser создаётся в `src/main.ts` с `width/height = SCREEN_W/SCREEN_H`, `pixelArt: true`, `roundPixels: true`, `antialias: false`, `Phaser.Scale.FIT`, `autoCenter: CENTER_BOTH`; текстурам выставляется `NEAREST`. Карта комнаты не скроллится; HUD занимает нижнюю полосу 46 px.
+`src/ui/theme.ts` не дублирует геометрию, а реэкспортирует константы из `core/constants.ts`. Phaser создаётся в `src/main.ts` с `width/height = SCREEN_W/SCREEN_H` и настройками из `src/renderConfig.ts`: `pixelArt: false`, `antialias: true`, `roundPixels: true`, `Phaser.Scale.FIT`, `autoCenter: CENTER_BOTH`; текстуры используют линейную фильтрацию `LINEAR` (#46). Карта комнаты не скроллится; HUD занимает нижнюю полосу 46 px.
 
 ## Константы и конфигурация
 

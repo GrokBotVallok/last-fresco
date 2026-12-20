@@ -66,6 +66,11 @@ export const ROOM_ZONES: Readonly<Record<string, 'Z1' | 'Z2' | 'Z3' | 'Z4'>> = {
 
 export const ALL_ROOMS = [...PROTOTYPE_ROOMS, STUB_ROOM_ID] as const;
 
+/** Mansion plan contract (PLAN §3.1, §4.1, §7 W5): 9 Z1–Z3 rooms + fog over Z4+. */
+export const PLAN_FILE = 'content/plan.json';
+export const PLAN_ROOM_IDS = PROTOTYPE_ROOMS;
+export const PLAN_FOG_IDS = ['east_wing'] as const;
+
 export const UNIQUE_ITEMS = [
   'thermal_lamp',
   'flash_camera',

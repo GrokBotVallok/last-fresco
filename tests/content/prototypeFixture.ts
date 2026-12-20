@@ -25,12 +25,14 @@ import type {
   ItemDef,
   MonsterDef,
   NoteDef,
+  PlanDef,
   RoomDef,
 } from '../../src/core/schemas';
 import {
   ASSETS,
   HERO_IDS,
   HINT_IDS,
+  PLAN_FILE,
   PROTOTYPE_ENCOUNTERS,
   PROTOTYPE_ITEMS,
   PROTOTYPE_MONSTERS,
@@ -462,6 +464,41 @@ function makeEndings(): EndingDef[] {
       when: { survivors: 0 },
     },
   ];
+}
+
+function makePlan(): PlanDef {
+  return {
+    width: 300,
+    height: 200,
+    rooms: [
+      { id: 'z1_porch', labelKey: 'room.z1_porch', x: 120, y: 150, w: 60, h: 30, links: ['z1_vestibule'] },
+      {
+        id: 'z1_vestibule',
+        labelKey: 'room.z1_vestibule',
+        x: 120,
+        y: 110,
+        w: 60,
+        h: 30,
+        links: ['z1_porch', 'z1_cloakroom', 'z2_corridor'],
+      },
+      { id: 'z1_cloakroom', labelKey: 'room.z1_cloakroom', x: 70, y: 110, w: 40, h: 25, links: ['z1_vestibule'] },
+      {
+        id: 'z2_corridor',
+        labelKey: 'room.z2_corridor',
+        x: 190,
+        y: 110,
+        w: 70,
+        h: 25,
+        links: ['z1_vestibule', 'z2_kitchen', 'z2_pantry', 'z3_parlor'],
+      },
+      { id: 'z2_kitchen', labelKey: 'room.z2_kitchen', x: 190, y: 75, w: 45, h: 25, links: ['z2_corridor', 'z2_pantry'] },
+      { id: 'z2_pantry', labelKey: 'room.z2_pantry', x: 250, y: 75, w: 45, h: 25, links: ['z2_corridor', 'z2_kitchen'] },
+      { id: 'z3_parlor', labelKey: 'room.z3_parlor', x: 190, y: 40, w: 50, h: 25, links: ['z2_corridor', 'z3_dining'] },
+      { id: 'z3_dining', labelKey: 'room.z3_dining', x: 250, y: 40, w: 50, h: 25, links: ['z3_parlor', 'z3_east_hall'] },
+      { id: 'z3_east_hall', labelKey: 'room.z3_east_hall', x: 250, y: 105, w: 45, h: 25, links: ['z3_dining'] },
+    ],
+    fog: [{ id: 'east_wing', labelKey: 'map.east_wing', x: 250, y: 140, w: 45, h: 40 }],
+  };
 }
 
 function makeEvents(): EventDef[] {
@@ -975,7 +1012,7 @@ export function buildPrototypeContent(): ContentDB {
   const endings = makeEndings();
   const events = makeEvents();
 
-  const keys: string[] = ['game.title', SAY, 'qte.qte_plaster', 'qte.qte_chandelier', ...UI_KEYS];
+  const keys: string[] = ['game.title', SAY, 'qte.qte_plaster', 'qte.qte_chandelier', 'map.east_wing', ...UI_KEYS];
   for (const hero of heroes) keys.push(hero.nameKey, hero.roleKey, hero.blurbKey);
   for (const entry of items) keys.push(entry.nameKey, entry.descKey);
   for (const entry of monsters) keys.push(entry.nameKey);
@@ -995,6 +1032,7 @@ export function buildPrototypeContent(): ContentDB {
       mode: 'prototype',
       titleKey: 'game.title',
       startRoom: 'z1_porch',
+      plan: PLAN_FILE,
       groups: START_GROUPS.map((group) => ({
         id: group.id,
         members: [...group.members],
@@ -1023,6 +1061,7 @@ export function buildPrototypeContent(): ContentDB {
     endings,
     i18n,
     testSaves: [{ id: 'ending_0', endingId: 'ending_0', alive: [], flags: [] }],
+    plan: makePlan(),
     runtime: runtimes,
     spawns,
   };
@@ -1123,6 +1162,7 @@ export function writePrototypeRoot(rootDir: string): void {
   writeJson(db.manifest.files.endings, db.endings);
   writeJson(db.manifest.files.i18n, db.i18n);
   writeJson(db.manifest.files.testSaves, db.testSaves);
+  if (db.plan && db.manifest.plan) writeJson(db.manifest.plan, db.plan);
   for (const room of db.rooms) {
     const runtime = db.runtime.find((entry) => entry.id === room.id);
     if (runtime) writeJson(room.map, tmjOf(runtime));

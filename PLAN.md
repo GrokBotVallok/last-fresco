@@ -39,6 +39,7 @@
 | 19.12.2026 | Зафиксировано архитектурное требование: все размеры, координаты, отступы, тайминги, цвета, идентификаторы, ключи и строковые литералы-метки хранить в именованных константах/конфигах с комментарием о происхождении; запрет магических литералов в сценах/системах; масштабирование ×16 и вынос координат (#42–#54) — только через константы/конфиги | Требование пользователя; `план-х16.md`; задачи #42–#54 | §1.1 (п. 8), §1.3 |
 | 20.12.2026 | Документ зафиксирован как завершённый исторический план W1–W7; актуальные источники — `план-х16.md` и `docs/ARCHITECTURE.md`. Закрыты статусы #18, #28, #31, #33, #34, #41, #55; В.1 и В.2 сняты из‑за перехода на ×16 и живописный стиль; в блоках статуса помечены устаревшими `gen:assets`, `pixelArt: true` и 480×270 | Аудит Архитектора; `main` @ `bc4b2f8` | Шапка, §0.2, §8.2 |
 | 20.12.2026 | Учтён `DESIGN.md` — базовый дизайн-канон прототипа по факту `main` @ `bc4b2f8` (токены, 17 сцен/состояния, a11y/настройки, раздел not planned #31/#32/#33/#41): в шапке добавлены `UI Required: yes` и строка в источниках истины (ниже 01–03 и арт-библии), ссылка в §1.3 | `DESIGN.md`; `src/ui/theme.ts`; `src/core/constants.ts`; `src/ui/settings.ts` | Шапка, Журнал редакций, §1.3 |
+| 20.12.2026 | Закрыт #35 (остаток W5): `PlanSchema`, загрузка `content/plan.json` в `ContentLoader` (`ContentDB.plan`) и проверки плана в валидаторе (`ContentValidate` + `PrototypeSpec`) | #35; `src/core/schemas.ts`; `src/core/ContentLoader.ts`; `src/systems/PrototypeSpec.ts`; `src/systems/ContentValidate.ts` | §0.2, §1.2, §3.1, §4.1, §7, §8.2 |
 
 ---
 
@@ -74,14 +75,14 @@
 **Закрыты как not planned (не внедрены):** #31 (палитра арт-библии), #33 (портреты 48×48), #41 (шрифты Pixelify Sans/Press Start 2P/PT Serif, 9-slice, целочисленный масштаб). После перехода на ×16 и живописный стиль эти пункты не являются текущими целями; три выражения портретов при этом реализованы в `portraits.webp` 960×576 (5×3 кадров 192×192, #61), актуальные портреты и стиль — в `план-х16.md`.
 
 **Остатки после W1–W7 (не переписывают этот план под ×16):**
-- открытый остаток W5 — **#35** (`PlanSchema` и загрузка `plan.json`);
+- ~~открытый остаток W5 — **#35** (`PlanSchema` и загрузка `plan.json`)~~ → закрыт: `PlanSchema`, загрузка `ContentDB.plan` и проверки `plan.json` в валидаторе;
 - открытый **#32** (анимация гибели, трупы, декали крови) — рисовать сразу в масштабе мира ×16;
 - **#55** относилась к временным увеличенным ассетам и закрыта поставкой #43/#49/#70; живописный арт #56–#62 поставлен: герои #56 (влито #75), тайлсет #57 (влит), мир/иконки/враги/портреты/записки и фрески #58–#62 (PR #77); трупы и декали в загрузку пока не подключены — #32.
 
 **Итог по коду волн W1–W7 (исторический):**
 - `src/core/constants.ts`: карты 30×14, `MAP_OX/MAP_OY=0` (#5); `src/ui/theme.ts` реэкспортирует геометрию из `core/constants.ts`. #18 и #19 закрыты: на момент W6 экран был 480×270, поле 30×14, `HUD_Y=224`, HUD 46 px. Текущий холст — 1920×1080 (`план-х16.md`, `docs/ARCHITECTURE.md`).
 - `src/systems/PrototypeSpec.ts` создан в #17 вместе с `src/systems/PrototypeValidator.ts`.
-- `public/content/plan.json` есть (#20); `PlanSchema` в `schemas.ts` и `ContentLoader.plan` по-прежнему нет — остаток W5, открытый #35.
+- `public/content/plan.json` есть (#20); `PlanSchema` в `schemas.ts`, загрузка `ContentDB.plan` в `ContentLoader` и проверки плана в валидаторе сделаны в #35.
 - `public/maps/*` — 10 карт прототипа 30×14 (#22); контент #20, тексты #21, спрайты #23, аудио #24 влиты.
 
 ---
@@ -113,7 +114,7 @@ public/
     events.json            # события Z1–Z3 (см. §2.6, §3.2)
     notes.json             # note_01..03, fresco_01..02 (+ truth)
     endings.json           # ending_0 (Game Over)
-    plan.json              # NEW (W4): раскладка плана усадьбы для MapScene (Z1–Z3 + туман Z4+); схема — PlanSchema (#35, W5)
+    plan.json              # NEW (W4): раскладка плана усадьбы для MapScene (Z1–Z3 + туман Z4+); схема — PlanSchema (#35, W5, сделано)
     test-saves.json        # тест-сейв(ы) для ending_0
   maps/
     z1_porch.tmj, z1_vestibule.tmj, z1_cloakroom.tmj,
@@ -130,8 +131,8 @@ content-src/               # NEW: исходники для генерации (
 src/
   core/
     constants.ts           # СДЕЛАНО (#5): TILE=16, MAP_W=30, MAP_H=14, MAP_OX=0, MAP_OY=0; переход W6 на 480×270/HUD_Y=224 закрыт в #18/#19. Текущий холст 1920×1080 — план-х16.md и docs/ARCHITECTURE.md
-    schemas.ts             # GameState v2, Action, Condition, Item/Monster/Encounter/Room/Note/Manifest; PlanSchema — не сделано, открытый #35 (W5)
-    ContentLoader.ts       # новые поля; загрузка plan.json / ContentDB.plan — не сделаны, открытый #35 (W5)
+    schemas.ts             # GameState v2, Action, Condition, Item/Monster/Encounter/Room/Note/Manifest/Plan; PlanSchema сделана в #35 (W5)
+    ContentLoader.ts       # новые поля; загрузка plan.json / ContentDB.plan сделана в #35 (W5)
     state.ts               # хелперы состояния (storyBag/floorItems/counters)
     Session.ts             # режимы: explore|dialog|doc|qte|longAction|battle|menu|inventory|groups|journal|map|save|pause|settings|prototypeEnd|ending; groupLabel()
     roomRuntime.ts         # коллизии/объекты/untilFlag/спавны
@@ -611,7 +612,7 @@ encounter?: {
 - `package.json` (исторический статус W1–W7): `"validate-content"`, `"validate-content:full"`, `"build:maps"`. Скрипт `"gen:assets"` из #7 больше не существует: на `main` @ `bc4b2f8` звук генерирует `"gen:audio": "node tools/gen-assets.mjs"` (#47), арт скриптом не перезаписывается.
 - `BootScene` вызывает `validateContent(content, { fileExists: () => true, mode: content.manifest.mode })` (в браузере файлы уже загружены; для ассетов — проверка по manifest/списку).
 - `PrototypeSpec.ts` (~~создаётся в **W5**, до этого файла в репозитории нет и ни одна закрытая Issue его не называет; в W1 он не входил~~ → создан в #17 (§0.2, `main` @ `a5ee46d`)) — единый канонический список: герои, комнаты (9 + `z4_corridor`), предметы, монстры, встречи, обязательные события, goal-флаги, документы с `truth`, точки сохранения, ассеты, `HINT_IDS`. В `mode: 'prototype'` валидатор требует наличие всех канонических id и отсутствие старых id среза (`lev`, `lighter`, `soot`, `hall`, `fresco_truth_seen`, `ending_five` и т. п.). ~~До W5 соответствующие проверки живут в текущем `ContentValidate`/тестах среза.~~ → проверки по `PrototypeSpec` выполняет `ContentValidate` v2 (#17).
-- **Остаток W1 по плану (закрывается в W5, открытый #35):** `PlanSchema` (прямоугольники/подписи/линки комнат, зона тумана) и загрузка `content/plan.json` в `ContentLoader` (`ContentDB.plan`) — в текущем коде отсутствуют.
+- **Остаток W1 по плану (закрыт в W5, #35):** `PlanSchema` (прямоугольники/подписи/линки комнат, зона тумана), загрузка `content/plan.json` в `ContentLoader` (`ContentDB.plan`) и проверки плана в валидаторе (`PlanSchema`, все 9 комнат Z1–Z3, симметричные связи, зона тумана Z4+) сделаны.
 
 ### 4.2. Статические проверки (расширение существующих)
 
@@ -783,16 +784,16 @@ npm.cmd exec -- tsx tools/validate-content.ts --mode prototype
 Зависимости: `W1 → W2 → W3` и `W1 → W4`; `W2–W4 → W5`; `W5 → W6`; `W6 → W7`. Волны можно вести параллельно там, где нет общих файлов; контент (W4) — после стабилизации контрактов W1–W3.
 
 ### Волна W1 — Контракты, состояние v2, константы и сохранение
-**Статус (16.12.2026):** закрыта — влиты #1, #2, #5, #6, #8, #9 (см. §0.2). ~~Открыт #4; контрактные хвосты (`PrototypeSpec.ts`, `PlanSchema` + загрузка `plan.json`) перенесены в W5.~~ → #4 закрыт; `PrototypeSpec.ts` создан в #17; остаток `PlanSchema` + загрузка `plan.json` перенесён в W5 — открытый #35 (§0.2, `main` @ `a5ee46d`).
+**Статус (16.12.2026):** закрыта — влиты #1, #2, #5, #6, #8, #9 (см. §0.2). ~~Открыт #4; контрактные хвосты (`PrototypeSpec.ts`, `PlanSchema` + загрузка `plan.json`) перенесены в W5.~~ → #4 закрыт; `PrototypeSpec.ts` создан в #17; остаток `PlanSchema` + загрузка `plan.json` закрыт в W5 (#35).
 
 **Содержание:**
 - `core/constants.ts` + `ui/theme.ts`: 30×14, `MAP_OX/OY=0` и снятие дублей `theme.ts` — **сделано (#5)**; перевод W6 на 480×270, `HUD_Y=224` (HUD 46 px) и раскладка HUD/сцен — **закрыты #18 и #19**. Текущий холст 1920×1080 — `план-х16.md`.
-- `core/schemas.ts`: `GameState` v2 (`storyBag`, `counters`, `floorItems: Record`, `timers/repaint/finalChoice`, `schemaVersion:2`), `HeroDef.startSlots`, `ItemDef` (категории/эффекты), `MonsterDef` (флаги/pattern), `EncounterDef` (плоский), `RoomDef.encounter` (новый), `NoteDef.truth`, `Action`/`Condition` (§2.6), `Manifest.mode/files.plan` — **сделано (#6)**; `PlanSchema` — **не сделано, перенесено в W5** → не сделано, открытый #35 (§0.2, `main` @ `a5ee46d`).
+- `core/schemas.ts`: `GameState` v2 (`storyBag`, `counters`, `floorItems: Record`, `timers/repaint/finalChoice`, `schemaVersion:2`), `HeroDef.startSlots`, `ItemDef` (категории/эффекты), `MonsterDef` (флаги/pattern), `EncounterDef` (плоский), `RoomDef.encounter` (новый), `NoteDef.truth`, `Action`/`Condition` (§2.6), `Manifest.mode/files.plan` — **сделано (#6)**; `PlanSchema` — перенесено в W5 → **сделано в #35**.
 - `systems/Conditions.ts`: общий вычислитель условий `conditionOk`/`conditionsOk` для `EventRunner` и `EncounterSystem.when` — **сделано (#6)**.
-- `ContentLoader` (+ `plan.json`, новые поля — загрузка `plan.json` не сделана, W5), `GameFactory` (группы `group_a/group_b`, `GROUP_IDS`, `START_COUNTERS`, стартовые слоты, `storyBag`, `counters`) — **сделано (#9)**; `SaveSystem` (ключи `game.save.v2.*`, `errors` отдельно, миграция v1→v2, отклонение несовместимых героев, legacy как резерв) — **сделано (#8)**; `state.ts` (хелперы `truthCount`, `bag`, `floorItemsByRoom`).
+- `ContentLoader` (+ `plan.json` — загрузка `ContentDB.plan` сделана в #35, новые поля), `GameFactory` (группы `group_a/group_b`, `GROUP_IDS`, `START_COUNTERS`, стартовые слоты, `storyBag`, `counters`) — **сделано (#9)**; `SaveSystem` (ключи `game.save.v2.*`, `errors` отдельно, миграция v1→v2, отклонение несовместимых героев, legacy как резерв) — **сделано (#8)**; `state.ts` (хелперы `truthCount`, `bag`, `floorItemsByRoom`).
 - `PrototypeSpec.ts` — канонические списки id — создан в #17 (W5).
 **Зависимости:** нет.
-**Критерии приёмки:** `npm.cmd run build` и `npm.cmd test` зелёные на новых unit-тестах схем/фабрики/миграции; `SCHEMA_VERSION = 2`; `createNewGame` даёт ожидаемое стартовое состояние 02 §1.2; старые v1-тесты либо обновлены под v2, либо явно удалены/заменены. #4 и #5 закрыты; остаток W1 (`PlanSchema` + загрузка `plan.json`) — открытый #35 (W5); `constants.ts`/`theme.ts` переведены на 30×14/`MAP_OX=0`, `build`/`test` зелёные.
+**Критерии приёмки:** `npm.cmd run build` и `npm.cmd test` зелёные на новых unit-тестах схем/фабрики/миграции; `SCHEMA_VERSION = 2`; `createNewGame` даёт ожидаемое стартовое состояние 02 §1.2; старые v1-тесты либо обновлены под v2, либо явно удалены/заменены. #4 и #5 закрыты; остаток W1 (`PlanSchema` + загрузка `plan.json`) закрыт в #35 (W5); `constants.ts`/`theme.ts` переведены на 30×14/`MAP_OX=0`, `build`/`test` зелёные.
 
 ### Волна W2 — Системы исследования: Party, Inventory, EventRunner, Encounter, Movement, Ending, Save-логика
 **Статус (16.12.2026):** влит `EncounterSystem` (#13); ~~`PartySystem`, `InventorySystem`, `EventRunner`, `MovementSystem`, `EndingSystem` — ещё открыты (Issues #10–#12, #14–#24, см. §0.2).~~ → `PartySystem` (#10), `InventorySystem` (#11), `EventRunner` (#12), `MovementSystem` (#14), `EndingSystem` (#15) влиты; W2 закрыта (§0.2, `main` @ `a5ee46d`).
@@ -815,7 +816,7 @@ npm.cmd exec -- tsx tools/validate-content.ts --mode prototype
 **Критерии приёмки:** `tests/battle/*` покрывают: воспроизводимость по seed; порядок хода; формулы/крит/мин. урон 2; молитву/иммунитет; побег и `noFlee`; `seams_open` (урон по текущей DEF, продление, spare, смерть Тимура, `effectiveDef`); цикл босса и «Пыль в глаза»; `lockDown`/`stunned`/`dazed`/`dictaphoneBonus`; масштабирование таблиц 02 §6.1 (все значения); `GroupWipe` с боссом; `applyBattleResult` (расход аптечки/выпадение/переключение группы). `npm.cmd test` зелёный.
 
 ### Волна W4 — Карты, ассеты и контент Z1–Z3
-**Статус (16.12.2026):** каркас генераторов готов (#7: `tools/build-maps.mjs`, `tools/gen-assets.mjs`, `tools/lib/{maps,image,hash,audio}.mjs`); ~~контент и карты ещё старые (вертикальный срез) — сама волна открыта.~~ → контент (#20), тексты (#21), карты 30×14 (#22), спрайты (#23), аудио (#24) влиты; волна закрыта (§0.2, `main` @ `a5ee46d`). `public/content/plan.json` создан здесь; `PlanSchema`/загрузка — W5 → не сделаны, открытый #35.
+**Статус (16.12.2026):** каркас генераторов готов (#7: `tools/build-maps.mjs`, `tools/gen-assets.mjs`, `tools/lib/{maps,image,hash,audio}.mjs`); ~~контент и карты ещё старые (вертикальный срез) — сама волна открыта.~~ → контент (#20), тексты (#21), карты 30×14 (#22), спрайты (#23), аудио (#24) влиты; волна закрыта (§0.2, `main` @ `a5ee46d`). `public/content/plan.json` создан здесь; `PlanSchema`/загрузка сделаны в W5 (#35).
 
 **Содержание:**
 - `tools/build-maps.mjs` + `content-src/maps/*.json` для 10 карт (9 + `z4_corridor`), `src/core/mapIds.ts`, валидация генератора; обновление `tools/gen-assets.mjs` (тайлсет усадьбы, спрайты/портреты/иконки/монстры/записки/фрески/аудио) и `BootScene` (список карт/ассетов, 480×270).
@@ -825,10 +826,10 @@ npm.cmd exec -- tsx tools/validate-content.ts --mode prototype
 **Критерии приёмки:** `npm.cmd run build:maps && npm.cmd run gen:assets` проходят без ошибок; все 10 карт 30×14; `validateContent` без BFS-части не находит структурных ошибок (после W5 — полный зелёный); все тексты/ассеты на месте, включая `plan.json`; `npm.cmd run build` компилируется.
 
 ### Волна W5 — `ContentValidate` v2, prototype-режим и BFS 31 подмножества
-**Статус (16.12.2026):** в основном влит — #17 (`ContentValidate` v2, `PrototypeSpec.ts`, `PrototypeValidator.ts`, BFS 31 подмножества); остаток — `PlanSchema`, загрузка и проверки `plan.json` (открытый #35; см. §0.2, `main` @ `a5ee46d`).
+**Статус (16.12.2026):** влит — #17 (`ContentValidate` v2, `PrototypeSpec.ts`, `PrototypeValidator.ts`, BFS 31 подмножества); остаток `PlanSchema`, загрузка и проверки `plan.json` закрыт в #35 (см. §0.2).
 **Содержание:**
 - **Создать `src/systems/PrototypeSpec.ts`** (~~файла в репозитории нет; закреплён за этой волной~~ → создан в #17 (§0.2, `main` @ `a5ee46d`)): канонические списки героев, комнат (9 + `z4_corridor`), предметов, монстров, встреч, обязательных событий, goal-флагов, документов с `truth`, точек сохранения, `ASSETS`, `HINT_IDS` — для валидатора, `BootScene`/аудио и `tutorial.ts`.
-- **Остаток W1:** `PlanSchema` (в `core/schemas.ts`), загрузка `content/plan.json` в `ContentLoader` (`ContentDB.plan`), проверки `plan.json` в валидаторе (все 9 комнат Z1–Z3, связи, зона тумана Z4+) → не сделано, открытый #35 (§0.2, `main` @ `a5ee46d`).
+- **Остаток W1:** `PlanSchema` (в `core/schemas.ts`), загрузка `content/plan.json` в `ContentLoader` (`ContentDB.plan`), проверки `plan.json` в валидаторе (все 9 комнат Z1–Z3, связи, зона тумана Z4+) → сделано в #35.
 - Переработка `ContentValidate.ts`: новые статические проверки (§4.2), `mode: 'prototype'`, `PrototypeSpec`-проверки, спецпроверки (§4.4).
 - `PrototypeValidator` (BFS компонент + фикспойнт по 31 подмножеству, §4.3).
 - CLI `tools/validate-content.ts` (`--mode prototype|full`), `package.json` скрипт; тесты валидатора и карт (§4.5) — `tests/content/validate.test.ts`, `tests/content/maps.test.ts` (дополнить существующие `tests/content/validateContracts.test.ts` и `tests/tools/generators.test.ts`).
@@ -848,7 +849,7 @@ npm.cmd exec -- tsx tools/validate-content.ts --mode prototype
 **Критерии приёмки:** все сцены запускаются из `Title → Explore → … → PrototypeEnd`; ручной сценарий 03 §6/§9.2 проходится; QTE с окнами 1500/1200, свежим нажатием, неверной клавишей и +50%; бой показывает лог/статусы/скрытие «Бегства»; экраны групп/инвентаря/журнала/карты/сохранения работают с клавиатуры и тача; `Esc/X`/`Tab`/`G/I/J/M` соблюдают приоритет; `npm.cmd run build` и `npm.cmd run lint` зелёные; UI-тесты 03 §9.2 (логика) проходят; `WarningScene`, `tutorial.ts`, `settings.ts` работают и покрыты тестами логики.
 
 ### Волна W7 — Интеграция, сценарные тесты, адаптивные ветки, документация
-**Статус (исторический итог W7):** закрыто — влиты #37 (сценарный тест `playthrough.test.ts`), #38 (документация), #39 (тесты адаптивных веток), #40 (финальный прогон и чек-лист, `docs/CHECKLIST.md`). #28 и #34 закрыты; #31, #33 и #41 закрыты как not planned. Открытые хвосты после W1–W7 — #32 и #35 (см. §0.2).
+**Статус (исторический итог W7):** закрыто — влиты #37 (сценарный тест `playthrough.test.ts`), #38 (документация), #39 (тесты адаптивных веток), #40 (финальный прогон и чек-лист, `docs/CHECKLIST.md`). #28 и #34 закрыты; #31, #33 и #41 закрыты как not planned. Открытые хвосты после W1–W7 — #32 (см. §0.2); #35 закрыт.
 **Содержание:**
 - **`tests/content/playthrough.test.ts` (расширить smoke-проверку до сценария критического пути; #37):** полный сценарий критического пути прототипа Z1–Z3 (старт `z1_porch` → все 9 комнат → босс → окно → `ev_proto_end`), проверка `truth_count = 3`, `notesFound` из 5, `boss_butler_dead`, `lock_east_open`, `z3_service_window_used`, галоши, автосейв; альтернативы (без `note_01` дверь не открывается; без тепловизора стена простукивается; ключ vs отмычки vs `lockpicks_spare`; окно без второй группы и с ней; без фотоаппарата `fresco_02` не читается). Сейчас файл — только smoke-проверка `validateAt('public')` и старта новой игры; сценарный проход отсутствует — открытый #37.
 - **Адаптивные ветки:** гибель каждого из пяти героев (включая выдачу запасных `thermal_lamp_spare`/`lockpicks_spare`/`restorer_kit_spare`); `GroupWipe` в обучении, `qte_plaster`, `qte_chandelier`, на боссе; `ending_0` при всех погибших; отсутствие обмена; игра без подсказок; отмена `longAction`/прерывание встречей; сохранение/загрузка на контрольных точках (включая legacy `poslednyaya-freska:v1` и `errors`); `?seed`/`?debug=1`.
@@ -918,10 +919,10 @@ npm.cmd exec -- tsx tools/validate-content.ts --mode prototype
 | Режимы валидатора | Только `prototype` | Архитектура: `prototype` и `full` | `full` — полная версия (§4.1) |
 | Экран 480×270 | Уже в плане W1–W7 | Арт-библия, архитектура, 03 | Исторический контракт W6; #18 закрыт. Текущий холст 1920×1080 — `план-х16.md` |
 | Портрет 48×48 в диалоге | 03 §4.2 | 03 §4.2: `x=8, y=226` — выходит за нижний край 270 на 4 px | Вопрос В.1 закрыт переходом на ×16 и живописный стиль |
-| Статус §0.2 | Открыты #4, #10–#12, #14–#24 | Код `bc4b2f8`, Issues; W1–W7 закрыты | Обновлено (§0.2): #18, #28, #34 закрыты; #31, #33, #41 — not planned; открыты #32 и #35 |
+| Статус §0.2 | Открыты #4, #10–#12, #14–#24 | Код `bc4b2f8`, Issues; W1–W7 закрыты | Обновлено (§0.2): #18, #28, #34, #35 закрыты; #31, #33, #41 — not planned; открыт #32 |
 | Портреты прототипа (§3.5) | «в прототипе допустим 1 базовый + рамка» | Арт-библия §8: 15 портретов (5 героев × 3 выражения); 03 §2.4: три выражения | 15 портретов как требование арт-библии. #33 (48×48) закрыт как not planned; текущий лист `portraits.webp` 960×576 (5×3 кадров 192×192, #61) |
 | Шкаф в гардеробной | План §3.2 раньше: `wardrobe` (4,1) `W` | 01 §3.3: шкаф; легенда 01 §2.4: `W` — служебное окно | Символ `C`, тайл 11 (коллизия); `W` остаётся служебным окном. #34 закрыт |
-| `PlanSchema` / `plan.json` | `PlanSchema` + загрузка `plan.json` — W5 | — (расхождение плана с кодом, не с документами) | Не сделано — открытый #35 |
+| `PlanSchema` / `plan.json` | `PlanSchema` + загрузка `plan.json` — W5 | — (расхождение плана с кодом, не с документами) | Сделано в #35 |
 
 **Б. Расхождения внутри документов** (документы не исправляются; для реализации действует указанное решение)
 

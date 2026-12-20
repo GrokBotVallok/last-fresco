@@ -113,7 +113,7 @@ describe('validate-content CLI skeleton', () => {
   });
 
   it('reads PNG and WebP image dimensions from the committed assets (#63)', () => {
-    expect(imageSize(path.resolve('public/tilesets/mansion.webp'))).toEqual({ width: 2048, height: 1024 });
+    expect(imageSize(path.resolve('public/tilesets/mansion.webp'))).toEqual({ width: 2066, height: 1034 });
     expect(imageSize(path.resolve('public/art/icons.webp'))).toEqual({ width: 1024, height: 1024 });
     expect(imageSize(path.resolve('content-src/tilesets/mansion-16.png'))).toEqual({ width: 128, height: 64 });
     expect(imageSize(path.resolve('public/content/notes.json'))).toBeNull();

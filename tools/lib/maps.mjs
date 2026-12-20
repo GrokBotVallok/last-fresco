@@ -24,9 +24,10 @@ export const FLOOR_TILES = { wood: 0, plaster: 4, tile: 20 };
 
 /**
  * Logical tile grid in `.tmj` stays 16 px (src/core/constants.ts TILE); the
- * tileset PNG is upscaled by WORLD_SCALE=16 to 256 px tiles (#43) and Phaser
+ * tileset is painted at WORLD_SCALE=16 (256 px tiles, #43/#57) and Phaser
  * raises the in-memory tile size to WORLD_TILE. `imagewidth/imageheight` in
- * tmj describe the real committed PNG (8x4 tiles of 256 px = 2048x1024).
+ * tmj describe the real committed WebP (8x4 tiles of 256 px with a 2 px
+ * margin/spacing gutter = 2066x1034, #57).
  */
 export const TILE_SIZE = 16;
 export const WORLD_SCALE = 16;
@@ -34,8 +35,13 @@ export const WORLD_TILE = TILE_SIZE * WORLD_SCALE;
 export const TILESET_COLUMNS = 8;
 export const TILESET_ROWS = 4;
 export const TILESET_TILE_COUNT = TILESET_COLUMNS * TILESET_ROWS;
-export const TILESET_IMAGE_WIDTH = TILESET_COLUMNS * WORLD_TILE;
-export const TILESET_IMAGE_HEIGHT = TILESET_ROWS * WORLD_TILE;
+/** Edge gutter in sheet px: duplicated edge pixels around (`margin`) and between (`spacing`) tiles. */
+export const TILESET_MARGIN = 2;
+export const TILESET_SPACING = 2;
+export const TILESET_IMAGE_WIDTH =
+  TILESET_COLUMNS * WORLD_TILE + (TILESET_COLUMNS - 1) * TILESET_SPACING + TILESET_MARGIN * 2;
+export const TILESET_IMAGE_HEIGHT =
+  TILESET_ROWS * WORLD_TILE + (TILESET_ROWS - 1) * TILESET_SPACING + TILESET_MARGIN * 2;
 
 const KNOWN_OBJECT_KEYS = new Set(['name', 'type', 'x', 'y', 'untilFlag', 'trigger', 'props']);
 
@@ -261,8 +267,8 @@ export function buildMapObject(source) {
         image: '../tilesets/mansion.webp',
         imagewidth: TILESET_IMAGE_WIDTH,
         imageheight: TILESET_IMAGE_HEIGHT,
-        margin: 0,
-        spacing: 0,
+        margin: TILESET_MARGIN,
+        spacing: TILESET_SPACING,
         tiles: COLLIDE.map((id) => ({ id, properties: [{ name: 'collides', type: 'bool', value: true }] })),
       },
     ],

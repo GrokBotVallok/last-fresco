@@ -1,6 +1,10 @@
+import type { DeathRecord } from './schemas';
+
 export interface BusEvents {
   'state:changed': undefined;
   'explore:room': { roomId: string };
+  /** A hero has just died; scenes play the 5–6 frame death animation (#32). */
+  death: DeathRecord;
   'toast': { key: string; vars?: Record<string, string | number> };
   'ui:refresh': undefined;
   'ui:openMap': undefined;

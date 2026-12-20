@@ -6,6 +6,8 @@
  * Lists mirror PLAN.md §3-§4.
  */
 
+import { BLOOD_DECAL_TEXTURE_KEYS, bloodDecalAssetUrl, corpseAssetUrl } from '../core/deathConfig';
+
 export const PROTOTYPE_MODE = 'prototype' as const;
 export const FULL_MODE = 'full' as const;
 export type ContentMode = typeof PROTOTYPE_MODE | typeof FULL_MODE;
@@ -257,6 +259,9 @@ export const ASSETS = [
   'art/world/marker_inspect.webp',
   'art/world/marker_door.webp',
   'art/world/marker_item.webp',
+  // #32: hero corpses and blood decals in world ×16 (#58).
+  ...HERO_IDS.map((id) => corpseAssetUrl(id)),
+  ...BLOOD_DECAL_TEXTURE_KEYS.map((key) => bloodDecalAssetUrl(key)),
   'audio/amb_z1.wav',
   'audio/amb_z2.wav',
   'audio/amb_z3.wav',

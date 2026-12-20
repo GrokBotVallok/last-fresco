@@ -36,6 +36,10 @@ export const BATTLE_COLORS = {
   enemyHp: 0xd9433a,
   heroHp: 0x9aa394,
   heroHpDead: 0x5a4038,
+  /** Gray veil over a fallen hero portrait (03 §4.10, #32). */
+  fallenOverlay: 0x9aa394,
+  /** Crack line over a fallen hero portrait (03 §4.10, #32). */
+  crack: 0x0e1116,
 } as const;
 
 /** Panel/overlay opacity values kept from the 480×270 BattleScene prototype (#49). */
@@ -127,12 +131,16 @@ export const BATTLE_LAYOUT = {
     hintY: px(174),
     yourY: px(192),
   },
-  /** Hero cards: base start y 204, step 17, name 72, HP bar (84, +3) 60×4, status width 92 → ×4. */
+  /** Hero cards: base start y 204, step 17, name 52, HP bar (84, +3) 60×4, status width 92 → ×4. */
   heroCard: {
     startY: px(204),
     stepY: px(17),
-    nameX: px(8),
-    nameWidth: px(72),
+    /** Hero card portrait: 14×14 base → 56×56 px, fits the 68 px card row (#32). */
+    portraitX: px(8),
+    portraitYOffset: px(0),
+    portraitSize: px(14),
+    nameX: px(26),
+    nameWidth: px(52),
     hpBarX: px(84),
     hpBarOffsetY: px(3),
     hpBarWidth: px(60),
@@ -140,6 +148,15 @@ export const BATTLE_LAYOUT = {
     hpTextX: px(150),
     statusX: px(200),
     statusWidth: px(92),
+    /** Crack polyline over a fallen portrait; coordinates are fractions of `portraitSize`. */
+    crack: {
+      lineWidth: px(1),
+      segments: [
+        { x1: 0.25, y1: 0.05, x2: 0.55, y2: 0.45 },
+        { x1: 0.55, y1: 0.45, x2: 0.38, y2: 0.72 },
+        { x1: 0.55, y1: 0.45, x2: 0.8, y2: 0.62 },
+      ],
+    },
   },
   /** Battle-over panel: base (140,160) SCREEN_W−280 × 74, title/confirm at x 156 → ×4. */
   over: {

@@ -34,6 +34,8 @@ interface Chainable {
   setInteractive: () => Chainable;
   setAlpha: () => Chainable;
   setDepth: () => Chainable;
+  setDisplaySize: () => Chainable;
+  setAngle: () => Chainable;
   on: () => Chainable;
   destroy: () => void;
   fillStyle: () => void;
@@ -49,6 +51,8 @@ function chain(): Chainable {
     setInteractive: () => node,
     setAlpha: () => node,
     setDepth: () => node,
+    setDisplaySize: () => node,
+    setAngle: () => node,
     on: () => node,
     destroy: () => undefined,
     fillStyle: () => undefined,

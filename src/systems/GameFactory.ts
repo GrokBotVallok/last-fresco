@@ -77,6 +77,7 @@ export function createNewGame(content: ContentDB, seed: number): GameState {
     groups,
     storyBag: [],
     floorItems: {},
+    deaths: [],
     flags: {},
     counters: { ...START_COUNTERS },
     notesFound: [],

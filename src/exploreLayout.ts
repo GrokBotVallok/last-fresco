@@ -63,10 +63,18 @@ export function markerTextureKey(type: string): string {
   return MARKER_INSPECT;
 }
 
+/** Corpse decal: old 24×16 base × WORLD_SCALE = 384×256 (#58, план-х16.md). */
+export const CORPSE_W = w(24);
+export const CORPSE_H = w(16);
+/** Blood decal: old 16×16 base × WORLD_SCALE = 256×256 (#58, план-х16.md). */
+export const BLOOD_DECAL_SIZE = w(16);
+
 /** Depth stays keyed by tile y as before (план-х16.md «Логика»). */
 export const EXPLORE_DEPTH = {
   markers: 1,
   tileStep: 10,
+  decalOffset: 0,
+  corpseOffset: 1,
   floorItemOffset: 2,
   heroOffset: 5,
   activeGroupBonus: 3,
@@ -160,5 +168,26 @@ export function markerRect(tileX: number, tileY: number): Rect {
     y: tileY * WORLD_TILE + MARKER_OFFSET_Y,
     width: MARKER_SIZE,
     height: MARKER_SIZE,
+  };
+}
+
+/** Anchor (bottom centre) of the blood decal filling its tile: feet line of the tile. */
+export function bloodDecalPosition(tileX: number, tileY: number): Point {
+  return {
+    x: tileX * WORLD_TILE + TILE_CENTER_X,
+    y: tileY * WORLD_TILE + TILE_FLOOR_Y,
+  };
+}
+
+/**
+ * Anchor (bottom centre) of a corpse on its death tile. Multiple corpses on the
+ * same tile use the group formation offsets so a GroupWipe does not stack them.
+ */
+export function corpsePosition(tileX: number, tileY: number, slotIndex: number): Point {
+  const ox = GROUP_OFFSETS_X[slotIndex] ?? 0;
+  const oy = GROUP_OFFSETS_Y[slotIndex] ?? 0;
+  return {
+    x: tileX * WORLD_TILE + TILE_CENTER_X + ox,
+    y: tileY * WORLD_TILE + TILE_FLOOR_Y + oy,
   };
 }

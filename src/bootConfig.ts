@@ -1,4 +1,11 @@
 import { SCREEN_SCALE, SCREEN_W, WORLD_SCALE } from './core/constants';
+import {
+  BLOOD_DECAL_TEXTURE_KEYS,
+  bloodDecalAssetUrl,
+  corpseAssetUrl,
+  corpseTextureKey,
+} from './core/deathConfig';
+import { HERO_IDS } from './systems/PrototypeSpec';
 import uiSpritesheets from './uiSpritesheets.json';
 
 /**
@@ -66,6 +73,9 @@ export const BOOT_IMAGES: ReadonlyArray<readonly [key: string, url: string]> = [
   ['marker_inspect', 'art/world/marker_inspect.webp'],
   ['marker_door', 'art/world/marker_door.webp'],
   ['marker_item', 'art/world/marker_item.webp'],
+  // #32: painted hero corpses and blood decals in world ×16 (#58).
+  ...HERO_IDS.map((id) => [corpseTextureKey(id), corpseAssetUrl(id)] as const),
+  ...BLOOD_DECAL_TEXTURE_KEYS.map((key) => [key, bloodDecalAssetUrl(key)] as const),
 ];
 
 /**

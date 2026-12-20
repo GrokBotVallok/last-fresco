@@ -15,6 +15,7 @@ import {
   STRIP_FILL,
   STRIP_FILL_CSS,
 } from '../ui/theme';
+import { heroPortraitFrame, portraitScaredFromMode } from '../ui/portraits';
 import { hintById } from '../ui/tutorial';
 import {
   groupActionState,
@@ -231,7 +232,18 @@ export class GroupScene extends Phaser.Scene {
       model.losses.forEach((entry, index) => {
         const lx = loss.startX + index * loss.stepX;
         if (this.textures.exists('portraits')) {
-          const portrait = this.draw.image(lx, ly + loss.portraitOffsetY, 'portraits', entry.portraitRow);
+          const fallen = session.state.heroes.find((hero) => hero.id === entry.id);
+          const portrait = this.draw.image(
+            lx,
+            ly + loss.portraitOffsetY,
+            'portraits',
+            heroPortraitFrame(
+              entry.portraitRow,
+              fallen?.hp ?? 0,
+              fallen?.maxHp ?? 0,
+              portraitScaredFromMode(session.mode),
+            ),
+          );
           portrait.setOrigin(0, 0);
           portrait.setDisplaySize(loss.portraitWidth, loss.portraitHeight);
           portrait.setAlpha(loss.portraitAlpha);
@@ -375,7 +387,12 @@ export class GroupScene extends Phaser.Scene {
         g.fillRect(x + r.focusPadX, rowY - r.focusPadY, width - r.focusPadX * 2, r.focusHeight);
       }
       if (this.textures.exists('portraits')) {
-        const portrait = this.draw.image(x + r.portraitOffsetX, rowY, 'portraits', hero.portraitRow);
+        const portrait = this.draw.image(
+          x + r.portraitOffsetX,
+          rowY,
+          'portraits',
+          heroPortraitFrame(hero.portraitRow, hero.hp, hero.maxHp, portraitScaredFromMode(session.mode)),
+        );
         portrait.setOrigin(0, 0);
         portrait.setDisplaySize(r.portraitWidth, r.portraitHeight);
         if (!enabled) portrait.setAlpha(r.disabledAlpha);

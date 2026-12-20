@@ -10,7 +10,6 @@ import {
   WORLD_SCALE,
   WORLD_TILE,
 } from './core/constants';
-import { GOLD_FILL } from './ui/theme';
 
 /**
  * ExploreScene world ×16 layout (#44, PLAN.md §1.3, план-х16.md «Мир, ×16»).
@@ -49,12 +48,20 @@ export const HERO_NAME_OFFSET_Y = w(26);
 /** Hero name font is the 10 px screen font ×4 (план-х16.md «Мир, ×16»). */
 export const HERO_NAME_FONT_SIZE = 10 * SCREEN_SCALE;
 
-/** Object markers: old inset (6, 12) and 4×4 square, all ×16. */
-export const MARKER_OFFSET_X = w(6);
-export const MARKER_OFFSET_Y = w(12);
-export const MARKER_SIZE = w(4);
-export const MARKER_COLOR = GOLD_FILL;
-export const MARKER_ALPHA = 0.9;
+/** Painted world markers are 128×128 (#58): 8 base px × WORLD_SCALE, centred on the tile. */
+export const MARKER_SIZE = w(8);
+export const MARKER_OFFSET_X = (WORLD_TILE - MARKER_SIZE) / 2;
+export const MARKER_OFFSET_Y = (WORLD_TILE - MARKER_SIZE) / 2;
+export const MARKER_INSPECT = 'marker_inspect';
+export const MARKER_DOOR = 'marker_door';
+export const MARKER_ITEM = 'marker_item';
+
+/** Texture key for a map-object marker. Floor items use `MARKER_ITEM` separately. */
+export function markerTextureKey(type: string): string {
+  if (type === 'exit') return MARKER_DOOR;
+  if (type === 'item') return MARKER_ITEM;
+  return MARKER_INSPECT;
+}
 
 /** Depth stays keyed by tile y as before (план-х16.md «Логика»). */
 export const EXPLORE_DEPTH = {

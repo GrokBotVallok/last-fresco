@@ -7,6 +7,7 @@ import { UIScene } from '../../src/scenes/UIScene';
 import type { AudioBus } from '../../src/ui/audio';
 import { HUD_LAYOUT } from '../../src/ui/hudLayout';
 import { InputAdapter } from '../../src/ui/InputAdapter';
+import { portraitFrame } from '../../src/ui/portraits';
 import { STRIP_FILL } from '../../src/ui/theme';
 import { content } from '../helpers';
 
@@ -510,9 +511,18 @@ describe('UIScene ×4 layout contract (#48)', () => {
         y: HUD_Y + 12,
         displayW: 128,
         displayH: 160,
+        frame: portraitFrame(0, 'scared'),
       });
       expect((portrait?.y ?? 0) + (portrait?.displayH ?? 0)).toBeLessThanOrEqual(HUD_Y + HUD_H);
       expect((portrait?.y ?? 0) + (portrait?.displayH ?? 0)).toBeLessThanOrEqual(SCREEN_H);
+
+      // Low HP wins over the dialog scared row (#61).
+      const gleb = session.state.heroes.find((entry) => entry.id === 'gleb');
+      expect(gleb).toBeDefined();
+      if (gleb) gleb.hp = 1;
+      view.redraw();
+      const hurtPortrait = host.images.filter((image) => image.key === 'portraits' && !image.destroyed).at(-1);
+      expect(hurtPortrait?.frame).toBe(portraitFrame(0, 'hurt'));
 
       const speaker = host.texts.find((entry) => entry.text === 'Глеб');
       expect(speaker).toMatchObject({ x: 200, y: HUD_Y + 12, size: 36 });

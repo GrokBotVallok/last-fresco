@@ -3,6 +3,7 @@ import type { Session } from '../core/Session';
 import { activeGroup, heroById } from '../core/state';
 import { inputOf, sessionMaybe, sessionOf } from '../ui/registry';
 import { isLowHp, lowHpWarningVisible } from '../ui/hud';
+import { heroPortraitFrame, portraitScaredFromMode } from '../ui/portraits';
 import { revealText, textSpeedCps } from '../ui/settings';
 import { HUD_LAYOUT, UI_TIMINGS } from '../ui/hudLayout';
 import {
@@ -181,7 +182,17 @@ export class UIScene extends Phaser.Scene {
       const def = session.content.heroes.find((entry) => entry.id === id);
       const x = memberLayout.startX + index * memberLayout.stepX;
       const y = memberLayout.portraitY;
-      const portrait = this.draw.image(x, y, 'portraits', def?.spriteRow ?? 0);
+      const portrait = this.draw.image(
+        x,
+        y,
+        'portraits',
+        heroPortraitFrame(
+          def?.spriteRow ?? 0,
+          hero.hp,
+          hero.maxHp,
+          portraitScaredFromMode(session.mode),
+        ),
+      );
       portrait.setOrigin(0, 0);
       portrait.setDisplaySize(memberLayout.portraitW, memberLayout.portraitH);
       portrait.setDepth(10);
@@ -401,7 +412,18 @@ export class UIScene extends Phaser.Scene {
       const def = session.content.heroes.find((entry) => entry.id === line.portraitId);
       if (def && this.textures.exists('portraits')) {
         const portraitLayout = dialogLayout.portrait;
-        const portrait = this.draw.image(portraitLayout.x, portraitLayout.y, 'portraits', def.spriteRow);
+        const speaker = session.state.heroes.find((hero) => hero.id === def.id);
+        const portrait = this.draw.image(
+          portraitLayout.x,
+          portraitLayout.y,
+          'portraits',
+          heroPortraitFrame(
+            def.spriteRow,
+            speaker?.hp ?? 0,
+            speaker?.maxHp ?? 0,
+            portraitScaredFromMode(session.mode),
+          ),
+        );
         portrait.setOrigin(0, 0);
         portrait.setDisplaySize(portraitLayout.width, portraitLayout.height);
       }

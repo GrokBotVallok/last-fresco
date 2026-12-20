@@ -24,7 +24,7 @@
       "targetBaseFrameH": 48,
       "targetScale": "screen",
       "targetColumns": 5,
-      "targetRows": 1
+      "targetRows": 3
     },
     "icons": {
       "url": "art/icons.webp",

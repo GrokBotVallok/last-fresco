@@ -75,46 +75,6 @@ async function writeLegacySheet(root: string, sheet: LegacySheet): Promise<void>
     .toFile(target);
 }
 
-/**
- * Reconstructs the legacy source sheet from the committed nearest-upscaled WebP.
- * Every source pixel is sampled at the first destination pixel the upscaler maps
- * from it, so re-upscaling reproduces the committed pixels exactly (#73).
- */
-async function writeLegacyFromCommitted(root: string, legacy: LegacySheet): Promise<void> {
-  const sheet = BOOT_SPRITESHEETS[legacy.name];
-  const committed = readFileSync(path.resolve('public', sheet.url));
-  const { data, info } = await sharp(committed).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const targetFrameW = sheet.frameWidth;
-  const targetFrameH = sheet.frameHeight;
-  const targetColumns = Math.floor(info.width / targetFrameW);
-  const sourceColumns = legacy.width / legacy.frameW;
-  const sourceRows = legacy.height / legacy.frameH;
-  const raw = Buffer.alloc(legacy.width * legacy.height * 4);
-  for (let frame = 0; frame < sourceColumns * sourceRows; frame += 1) {
-    const sourceX = (frame % sourceColumns) * legacy.frameW;
-    const sourceY = Math.floor(frame / sourceColumns) * legacy.frameH;
-    const targetX = (frame % targetColumns) * targetFrameW;
-    const targetY = Math.floor(frame / targetColumns) * targetFrameH;
-    for (let y = 0; y < legacy.frameH; y += 1) {
-      const destY = Math.min(targetFrameH - 1, Math.ceil((y * targetFrameH) / legacy.frameH));
-      for (let x = 0; x < legacy.frameW; x += 1) {
-        const destX = Math.min(targetFrameW - 1, Math.ceil((x * targetFrameW) / legacy.frameW));
-        const si = ((targetY + destY) * info.width + targetX + destX) * 4;
-        const di = ((sourceY + y) * legacy.width + sourceX + x) * 4;
-        raw[di] = data[si]!;
-        raw[di + 1] = data[si + 1]!;
-        raw[di + 2] = data[si + 2]!;
-        raw[di + 3] = data[si + 3]!;
-      }
-    }
-  }
-  const target = path.join(root, legacy.rel);
-  mkdirSync(path.dirname(target), { recursive: true });
-  await sharp(raw, { raw: { width: legacy.width, height: legacy.height, channels: 4 } })
-    .webp({ lossless: true, effort: 4 })
-    .toFile(target);
-}
-
 async function decodeImage(file: string): Promise<{ width: number; height: number; pixels: Buffer }> {
   const { data, info } = await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, pixels: data };
@@ -147,17 +107,17 @@ describe('BootScene spritesheets match the committed WebP files (#70)', () => {
     expect(meta.format).toBe('webp');
   });
 
-  it('slices portraits.webp into exactly 5 frames of 192x192 (960x192)', () => {
+  it('slices portraits.webp into 5x3 frames of 192x192 (960x576, #61)', () => {
     const sheet = BOOT_SPRITESHEETS.portraits;
     const file = path.resolve('public', sheet.url);
     expect(existsSync(file), file).toBe(true);
     const size = imageSize(file);
-    expect(size).toEqual({ width: PORTRAIT_FRAME_W * 5, height: PORTRAIT_FRAME_H });
+    expect(size).toEqual({ width: PORTRAIT_FRAME_W * 5, height: PORTRAIT_FRAME_H * 3 });
     const columns = size!.width / sheet.frameWidth;
     const rows = size!.height / sheet.frameHeight;
     expect(columns).toBe(5);
-    expect(rows).toBe(1);
-    expect(columns * rows).toBe(5);
+    expect(rows).toBe(3);
+    expect(columns * rows).toBe(15);
   });
 
   it('slices icons.webp into a 2D grid of 256x256 frames under the 4096 limit', () => {
@@ -205,7 +165,7 @@ describe('BootScene spritesheets match the committed WebP files (#70)', () => {
     const content = buildPrototypeContent();
     const goodSizes = {
       heroes: { width: 1024, height: 1920 },
-      portraits: { width: 960, height: 192 },
+      portraits: { width: 960, height: 576 },
       icons: { width: 1024, height: 1024 },
     };
     expect(validateLoadedSpritesheets(goodSizes)).toEqual([]);
@@ -218,6 +178,14 @@ describe('BootScene spritesheets match the committed WebP files (#70)', () => {
     expect(slicingErrors[0]).toContain('does not slice into 256x384 frames');
     expect(slicingErrors[1]).toContain('spritesheet portraits');
     expect(slicingErrors[1]).toContain('missing or unreadable as PNG/WebP');
+
+    const oldPortraitSheet = validateLoadedSpritesheets({
+      ...goodSizes,
+      portraits: { width: 960, height: 192 },
+    });
+    expect(oldPortraitSheet).toHaveLength(1);
+    expect(oldPortraitSheet[0]).toContain('spritesheet portraits');
+    expect(oldPortraitSheet[0]).toContain('960x576');
 
     const contentErrors = validateContent(content, {
       fileExists: () => true,
@@ -251,14 +219,14 @@ describe('upscale-ui-sprites tool (#70)', () => {
     const first = runTool(['--src', src, '--out', out]);
     expect(first.status, first.stderr).toBe(0);
     expect(first.stdout).toContain('heroes: 1024x1920');
-    expect(first.stdout).toContain('portraits: 960x192');
+    expect(first.stdout).toContain('portraits: 960x576');
     expect(first.stdout).toContain('icons: 1024x1024');
 
     const heroPath = path.join(out, 'art/sprites/heroes.webp');
     const portraitPath = path.join(out, 'art/portraits.webp');
     const iconPath = path.join(out, 'art/icons.webp');
     expect(imageSize(heroPath)).toEqual({ width: 1024, height: 1920 });
-    expect(imageSize(portraitPath)).toEqual({ width: 960, height: 192 });
+    expect(imageSize(portraitPath)).toEqual({ width: 960, height: 576 });
     expect(imageSize(iconPath)).toEqual({ width: 1024, height: 1024 });
     expect(validateSpritesheets(out)).toEqual([]);
 
@@ -288,30 +256,47 @@ describe('upscale-ui-sprites tool (#70)', () => {
 
     const portraitImage = await decodeImage(portraitPath);
     // Legacy portrait 1 (32x40) -> 192x192 frame 1 with a nearest-neighbour non-uniform scale.
-    expect(pixelAt(portraitImage, PORTRAIT_FRAME_W + 7 * 6 + 5, 45)).toEqual([
+    const expectedPortraitOne = [
       (1 * 17 + 7 * 3 + 1) & 255,
       (1 * 29 + 9 * 5 + 2) & 255,
       ((32 + 7) * 7 + 9 * 11) & 255,
       255,
-    ]);
+    ];
+    expect(pixelAt(portraitImage, PORTRAIT_FRAME_W + 7 * 6 + 5, 45)).toEqual(expectedPortraitOne);
+    // A 5x1 legacy portrait strip fills all 5x3 target rows: scared/hurt fall back
+    // to the normal frame (same pixels) until painted art replaces them (#61).
+    for (const row of [0, 1, 2]) {
+      expect(
+        pixelAt(portraitImage, PORTRAIT_FRAME_W + 7 * 6 + 5, row * PORTRAIT_FRAME_H + 45),
+        `portrait row ${row}`,
+      ).toEqual(expectedPortraitOne);
+    }
+    for (let frame = 0; frame < 15; frame += 1) {
+      const x = (frame % 5) * PORTRAIT_FRAME_W + PORTRAIT_FRAME_W / 2;
+      const y = Math.floor(frame / 5) * PORTRAIT_FRAME_H + PORTRAIT_FRAME_H / 2;
+      expect(pixelAt(portraitImage, x, y)[3], `portrait frame ${frame} alpha`).toBe(255);
+    }
 
     const before = [heroPath, portraitPath, iconPath].map((file) => readFileSync(file));
     const second = runTool(['--src', src, '--out', out]);
     expect(second.status, second.stderr).toBe(0);
     expect(second.stdout).toContain('heroes: already 1024x1920');
-    expect(second.stdout).toContain('portraits: already 960x192');
+    expect(second.stdout).toContain('portraits: already 960x576');
     expect(second.stdout).toContain('icons: already 1024x1024');
     const after = [heroPath, portraitPath, iconPath].map((file) => readFileSync(file));
     for (const [index, bytes] of after.entries()) expect(bytes.equals(before[index]!)).toBe(true);
   });
 
-  it('leaves the committed painted heroes.webp untouched because it is already 1024x1920 (#56)', async () => {
-    const committedPath = path.resolve('public/art/sprites/heroes.webp');
-    const before = readFileSync(committedPath);
-    expect(imageSize(committedPath)).toEqual({ width: 1024, height: 1920 });
+  it('leaves the committed painted UI sheets untouched because they are already target-sized (#56, #59, #61)', async () => {
+    const committed = Object.fromEntries(
+      Object.values(BOOT_SPRITESHEETS).map((sheet) => [sheet.url, readFileSync(path.resolve('public', sheet.url))]),
+    );
+    expect(imageSize(path.resolve('public/art/sprites/heroes.webp'))).toEqual({ width: 1024, height: 1920 });
+    expect(imageSize(path.resolve('public/art/portraits.webp'))).toEqual({ width: 960, height: 576 });
+    expect(imageSize(path.resolve('public/art/icons.webp'))).toEqual({ width: 1024, height: 1024 });
 
-    const src = tempDir('ui-sprites-painted-heroes');
-    const out = tempDir('ui-sprites-painted-heroes-out');
+    const src = tempDir('ui-sprites-painted-sheets');
+    const out = tempDir('ui-sprites-painted-sheets-out');
     for (const sheet of Object.values(BOOT_SPRITESHEETS)) {
       mkdirSync(path.dirname(path.join(src, sheet.url)), { recursive: true });
       mkdirSync(path.dirname(path.join(out, sheet.url)), { recursive: true });
@@ -322,20 +307,24 @@ describe('upscale-ui-sprites tool (#70)', () => {
     const result = runTool(['--src', src, '--out', out]);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('heroes: already 1024x1920');
-    expect(readFileSync(path.join(out, 'art/sprites/heroes.webp')).equals(before)).toBe(true);
-    expect(readFileSync(committedPath).equals(before)).toBe(true);
+    expect(result.stdout).toContain('portraits: already 960x576');
+    expect(result.stdout).toContain('icons: already 1024x1024');
+    for (const sheet of Object.values(BOOT_SPRITESHEETS)) {
+      const before = committed[sheet.url]!;
+      expect(readFileSync(path.join(out, sheet.url)).equals(before), sheet.url).toBe(true);
+      expect(readFileSync(path.resolve('public', sheet.url)).equals(before), sheet.url).toBe(true);
+    }
   });
 
-  it('reproduces the remaining temporary committed WebP assets byte-for-byte from legacy inputs through upscaleSheet', async () => {
+  it('upscales legacy sheets through upscaleSheet without requiring committed painted bytes', async () => {
     const src = tempDir('ui-sprites-committed-legacy');
     const out = tempDir('ui-sprites-committed');
-    await writeLegacySheet(src, legacySheets[0]!);
-    for (const sheet of legacySheets.slice(1)) await writeLegacyFromCommitted(src, sheet);
+    for (const sheet of legacySheets) await writeLegacySheet(src, sheet);
     expect(imageSize(path.join(src, legacySheets[0]!.rel))).toEqual({ width: 64, height: 120 });
     const result = runTool(['--src', src, '--out', out]);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('heroes: 1024x1920');
-    expect(result.stdout).toContain('portraits: 960x192');
+    expect(result.stdout).toContain('portraits: 960x576');
     expect(result.stdout).toContain('icons: 1024x1024');
     for (const legacy of legacySheets) {
       const outPath = path.join(out, legacy.rel);
@@ -343,12 +332,8 @@ describe('upscale-ui-sprites tool (#70)', () => {
       const sheet = UI_SHEETS.find((entry) => entry.name === legacy.name)!;
       const direct = await upscaleSheet(readFileSync(path.join(src, legacy.rel)), sheet);
       expect(produced.equals(direct.buffer), `${legacy.rel} upscaleSheet`).toBe(true);
-      if (legacy.name === 'heroes') {
-        expect(imageSize(outPath)).toEqual({ width: 1024, height: 1920 });
-        continue;
-      }
       const committed = readFileSync(path.resolve('public', legacy.rel));
-      expect(produced.equals(committed), legacy.rel).toBe(true);
+      expect(produced.equals(committed), `${legacy.rel} must not match painted committed bytes`).toBe(false);
     }
   });
 

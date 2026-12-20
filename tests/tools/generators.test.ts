@@ -86,6 +86,17 @@ const paintedArtFiles = [
   'art/frescoes/fresco_01.webp',
   'art/frescoes/fresco_02.webp',
   'art/frescoes/fresco_02_revealed.webp',
+  'art/world/marker_inspect.webp',
+  'art/world/marker_door.webp',
+  'art/world/marker_item.webp',
+  'art/world/hero_gleb_corpse.webp',
+  'art/world/hero_lera_corpse.webp',
+  'art/world/hero_timur_corpse.webp',
+  'art/world/hero_sonya_corpse.webp',
+  'art/world/hero_mark_corpse.webp',
+  'art/world/blood_decal_01.webp',
+  'art/world/blood_decal_02.webp',
+  'art/world/blood_decal_03.webp',
 ];
 
 describe('generator entry points', () => {
@@ -394,10 +405,10 @@ describe('generator entry points', () => {
     expect(shipped.filter((file) => file.endsWith('.png'))).toEqual([]);
   });
 
-  it('paints wardrobe tile 11 as a closed wooden cabinet and leaves the service window glazed', async () => {
+  it('paints wardrobe tile 11 as warm wood without glazing and tiles tile 8 with a blue-dominant window', async () => {
     const image = await decodeImage(path.join(repoRoot, 'public/tilesets/mansion.webp'));
+    expect([image.width, image.height]).toEqual([2066, 1034]);
     const TILE = 256;
-    const SCALE = 16;
     const MARGIN = 2;
     const SPACING = 2;
     const origin = (id: number) => ({
@@ -408,53 +419,57 @@ describe('generator entry points', () => {
       const i = (y * image.width + x) * 4;
       return [image.pixels[i] ?? 0, image.pixels[i + 1] ?? 0, image.pixels[i + 2] ?? 0];
     };
-    // Painted tiles keep each 16 px logical cell as a 16 px block; average its core
-    // so the deterministic brush texture does not hide the source palette.
-    const cellAverage = (id: number, lx: number, ly: number): number[] => {
+    // Sample the core of a tile region (fractions of 256) so the painted brush
+    // texture does not hide the palette semantics of the tile.
+    const regionPalette = (id: number, x0f: number, y0f: number, x1f: number, y1f: number) => {
       const { x: ox, y: oy } = origin(id);
+      const x0 = ox + Math.round(TILE * x0f);
+      const x1 = ox + Math.round(TILE * x1f);
+      const y0 = oy + Math.round(TILE * y0f);
+      const y1 = oy + Math.round(TILE * y1f);
       const sum = [0, 0, 0];
+      let warm = 0;
+      let blueDominant = 0;
       let count = 0;
-      for (let y = oy + ly * SCALE + 4; y < oy + ly * SCALE + 12; y += 1) {
-        for (let x = ox + lx * SCALE + 4; x < ox + lx * SCALE + 12; x += 1) {
-          const rgb = pixel(x, y);
-          sum[0] = (sum[0] ?? 0) + (rgb[0] ?? 0);
-          sum[1] = (sum[1] ?? 0) + (rgb[1] ?? 0);
-          sum[2] = (sum[2] ?? 0) + (rgb[2] ?? 0);
+      for (let y = y0; y < y1; y += 1) {
+        for (let x = x0; x < x1; x += 1) {
+          const [r, g, b] = pixel(x, y);
+          sum[0] = (sum[0] ?? 0) + (r ?? 0);
+          sum[1] = (sum[1] ?? 0) + (g ?? 0);
+          sum[2] = (sum[2] ?? 0) + (b ?? 0);
+          if ((r ?? 0) > (b ?? 0) + 12) warm += 1;
+          if ((b ?? 0) > (r ?? 0)) blueDominant += 1;
           count += 1;
         }
       }
-      return sum.map((value) => Math.round(value / count));
+      return {
+        avg: sum.map((value) => Math.round(value / count)),
+        warm: warm / count,
+        blueDominant: blueDominant / count,
+      };
     };
-    const expectCellCloseTo = (id: number, lx: number, ly: number, hex: string) => {
-      const expected = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
-      const actual = cellAverage(id, lx, ly);
-      for (let channel = 0; channel < 3; channel += 1) {
-        expect(Math.abs((actual[channel] ?? 0) - (expected[channel] ?? 0)), `tile ${id} cell ${lx},${ly}`).toBeLessThanOrEqual(26);
-      }
-    };
-    const blueDominant = (id: number): number => {
-      const { x: ox, y: oy } = origin(id);
-      let count = 0;
-      for (let y = oy; y < oy + TILE; y += 1) {
-        for (let x = ox; x < ox + TILE; x += 1) {
-          const rgb = pixel(x, y);
-          if ((rgb[2] ?? 0) > (rgb[0] ?? 0)) count += 1;
-        }
-      }
-      return count;
-    };
-    expectCellCloseTo(11, 2, 1, 'c4a15a');
-    expectCellCloseTo(11, 6, 8, 'e2b14a');
-    expectCellCloseTo(11, 9, 8, 'e2b14a');
-    expectCellCloseTo(11, 7, 8, '3a2618');
-    // The cabinet is warm wood only: no glazing (blue-dominant glass pixels).
-    expect(blueDominant(11)).toBe(0);
-    expectCellCloseTo(8, 5, 6, 'd7e2ea');
-    expectCellCloseTo(8, 4, 5, '1a222c');
-    expect(blueDominant(8)).toBeGreaterThan(500);
+    const luminance = (rgb: number[]) => (rgb[0]! + rgb[1]! + rgb[2]!) / 3;
+
+    // Wardrobe doors: warm wood (R > G > B), no glass panes.
+    const wardrobeDoors = regionPalette(11, 0.2, 0.2, 0.8, 0.85);
+    expect(wardrobeDoors.warm).toBeGreaterThan(0.6);
+    expect(wardrobeDoors.blueDominant).toBeLessThan(0.05);
+    expect(wardrobeDoors.avg[0]!).toBeGreaterThan(wardrobeDoors.avg[1]!);
+    expect(wardrobeDoors.avg[1]!).toBeGreaterThan(wardrobeDoors.avg[2]!);
+    expect(wardrobeDoors.avg[0]! - wardrobeDoors.avg[2]!).toBeGreaterThan(12);
+
+    // Service window: dark blue-dominant glazing inside a warm plaster wall.
+    const windowPanes = regionPalette(8, 0.33, 0.28, 0.72, 0.75);
+    const windowWall = regionPalette(8, 0.0, 0.15, 0.18, 0.85);
+    expect(windowPanes.blueDominant).toBeGreaterThan(0.4);
+    expect(windowPanes.warm).toBeLessThan(0.3);
+    expect(windowWall.warm).toBeGreaterThan(0.85);
+    expect(luminance(windowPanes.avg)).toBeLessThan(luminance(windowWall.avg) * 0.5);
   });
 
-  it('builds the painted 2066x1034 tileset with 2 px edge gutter deterministically from the 128x64 source as WebP', async () => {
+  it('builds a valid temporary 2066x1034 tileset and skips an already target-sized sheet (#57)', async () => {
+    const committedPath = path.join(repoRoot, 'public/tilesets/mansion.webp');
+    const committedBefore = readFileSync(committedPath);
     const out = tempDir('tileset-out');
     const target = path.join(out, 'mansion.webp');
     const result = runTool('build-tileset.mjs', ['--out', target]);
@@ -463,10 +478,21 @@ describe('generator entry points', () => {
     const generated = readFileSync(target);
     expect(generated.subarray(0, 4).toString('ascii')).toBe('RIFF');
     expect(generated.subarray(8, 12).toString('ascii')).toBe('WEBP');
-    const committed = readFileSync(path.join(repoRoot, 'public/tilesets/mansion.webp'));
-    expect(generated.equals(committed)).toBe(true);
     const image = await decodeImage(target);
     expect([image.width, image.height]).toEqual([2066, 1034]);
+
+    // The generator is deterministic and idempotent: a target-sized output is skipped.
+    const skipTemp = runTool('build-tileset.mjs', ['--out', target]);
+    expect(skipTemp.status, skipTemp.stderr).toBe(0);
+    expect(skipTemp.stdout).toContain('tileset already 2066x1034');
+    expect(readFileSync(target).equals(generated)).toBe(true);
+
+    // The committed painted sheet is already target-sized: the generator must
+    // skip it instead of overwriting hand-painted art.
+    const skip = runTool('build-tileset.mjs', ['--out', committedPath]);
+    expect(skip.status, skip.stderr).toBe(0);
+    expect(skip.stdout).toContain('already 2066x1034');
+    expect(readFileSync(committedPath).equals(committedBefore)).toBe(true);
   });
 
   it('draws the mansion tileset without the old slice teal floors', async () => {
@@ -505,15 +531,35 @@ describe('generator entry points', () => {
     }
   });
 
-  it('tears the note_01 notebook edge with real transparency', async () => {
-    const image = await decodeImage(path.join(repoRoot, 'public/art/notes/note_01.webp'));
-    let transparentEdge = 0;
-    for (let y = 0; y < image.height; y += 1) {
-      if (image.pixels[(y * image.width) * 4 + 3] === 0) transparentEdge += 1;
+  it('ships painted notes at 640x800 with a torn-paper border and frescoes at 1280x720 (#62)', async () => {
+    for (const id of ['note_01', 'note_02', 'note_03']) {
+      const image = await decodeImage(path.join(repoRoot, `public/art/notes/${id}.webp`));
+      expect([image.width, image.height], id).toEqual([640, 800]);
+      // Painted #62 notes are opaque rectangles: the torn edge is painted inside
+      // the frame instead of being alpha-cut like the old procedural note_01.
+      let transparent = 0;
+      for (let i = 3; i < image.pixels.length; i += 4) if (image.pixels[i] === 0) transparent += 1;
+      expect(transparent, `${id} transparent pixels`).toBe(0);
+
+      const luminanceAt = (x: number, y: number) => {
+        const i = (y * image.width + x) * 4;
+        return ((image.pixels[i] ?? 0) + (image.pixels[i + 1] ?? 0) + (image.pixels[i + 2] ?? 0)) / 3;
+      };
+      // The left border is a textured torn edge, not a flat fill: its brightness
+      // varies along the whole height and is darker than the paper center.
+      const leftEdge: number[] = [];
+      for (let y = 0; y < image.height; y += 1) leftEdge.push(luminanceAt(0, y));
+      const edgeRange = Math.max(...leftEdge) - Math.min(...leftEdge);
+      const edgeAverage = leftEdge.reduce((sum, value) => sum + value, 0) / leftEdge.length;
+      const center = luminanceAt(image.width / 2, image.height / 2);
+      expect(edgeRange, `${id} torn left edge`).toBeGreaterThan(20);
+      expect(center, `${id} paper center`).toBeGreaterThan(180);
+      expect(center - edgeAverage, `${id} edge darker than paper`).toBeGreaterThan(15);
     }
-    expect(transparentEdge).toBeGreaterThan(10);
-    // inner part of the sheet stays opaque
-    expect(image.pixels[(100 * image.width + 80) * 4 + 3]).toBe(255);
+    for (const id of ['fresco_01', 'fresco_02', 'fresco_02_revealed']) {
+      const image = await decodeImage(path.join(repoRoot, `public/art/frescoes/${id}.webp`));
+      expect([image.width, image.height], id).toEqual([1280, 720]);
+    }
   });
 
   it('compresses PNG sources to lossless WebP with exact pixels and optional source removal', async () => {

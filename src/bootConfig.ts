@@ -63,6 +63,9 @@ export const BOOT_IMAGES: ReadonlyArray<readonly [key: string, url: string]> = [
   ['fresco_01', 'art/frescoes/fresco_01.webp'],
   ['fresco_02', 'art/frescoes/fresco_02.webp'],
   ['fresco_02_revealed', 'art/frescoes/fresco_02_revealed.webp'],
+  ['marker_inspect', 'art/world/marker_inspect.webp'],
+  ['marker_door', 'art/world/marker_door.webp'],
+  ['marker_item', 'art/world/marker_item.webp'],
 ];
 
 /**

@@ -12,6 +12,7 @@ import { SettingsScene } from '../../src/scenes/SettingsScene';
 import { SAVE_SLOT_KEYS } from '../../src/systems/SaveSystem';
 import { AudioBus } from '../../src/ui/audio';
 import { InputAdapter } from '../../src/ui/InputAdapter';
+import { portraitFrame } from '../../src/ui/portraits';
 import {
   GROUP_LAYOUT,
   INVENTORY_LAYOUT,
@@ -556,6 +557,9 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
   it('GroupScene renders ×4 hero portraits (72×96) and cards', async () => {
     const db = await content();
     const { session, input, audio } = setup(db);
+    const lera = session.state.heroes.find((entry) => entry.id === 'lera');
+    expect(lera).toBeDefined();
+    if (lera) lera.hp = 1;
     const scene = new GroupScene();
     const host = attach(scene, session, input, audio);
     try {
@@ -572,6 +576,7 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
         expect(portrait.displayW).toBe(GROUP_LAYOUT.heroRow.portraitWidth);
         expect(portrait.displayH).toBe(GROUP_LAYOUT.heroRow.portraitHeight);
       }
+      expect(portraits.map((portrait) => portrait.frame)).toContain(portraitFrame(1, 'hurt'));
     } finally {
       session.destroy();
     }
@@ -580,6 +585,9 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
   it('InventoryScene shows the 128×160 portrait and 64×64 icons', async () => {
     const db = await content();
     const { session, input, audio } = setup(db);
+    const gleb = session.state.heroes.find((entry) => entry.id === 'gleb');
+    expect(gleb).toBeDefined();
+    if (gleb) gleb.hp = 1;
     const scene = new InventoryScene();
     const host = attach(scene, session, input, audio);
     try {
@@ -592,6 +600,7 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
         expect(portrait.displayW).toBe(INVENTORY_LAYOUT.heroCard.portraitWidth);
         expect(portrait.displayH).toBe(INVENTORY_LAYOUT.heroCard.portraitHeight);
       }
+      expect(portraits.map((portrait) => portrait.frame)).toContain(portraitFrame(0, 'hurt'));
       const icons = host.images.filter((image) => image.key === 'icons' && !image.destroyed);
       expect(icons.length).toBeGreaterThan(0);
       for (const icon of icons) {

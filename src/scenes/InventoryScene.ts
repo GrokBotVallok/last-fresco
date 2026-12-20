@@ -14,6 +14,7 @@ import {
   STRIP_FILL,
   STRIP_FILL_CSS,
 } from '../ui/theme';
+import { heroPortraitFrame, portraitScaredFromMode } from '../ui/portraits';
 import { inventoryModel, itemWhereLabel, type InventoryItemView } from '../ui/views';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
@@ -164,7 +165,12 @@ export class InventoryScene extends Phaser.Scene {
       let flatIndex = 0;
       model.heroes.forEach((hero, heroIndex) => {
         const cardY = card.startY + heroIndex * card.stepY;
-        const portrait = this.draw.image(card.portraitX, cardY, 'portraits', hero.portraitRow);
+        const portrait = this.draw.image(
+          card.portraitX,
+          cardY,
+          'portraits',
+          heroPortraitFrame(hero.portraitRow, hero.hp, hero.maxHp, portraitScaredFromMode(session.mode)),
+        );
         portrait.setOrigin(0, 0);
         portrait.setDisplaySize(card.portraitWidth, card.portraitHeight);
         this.draw.text(card.nameX, cardY, hero.name, {

@@ -410,9 +410,9 @@ export interface MapPlan {
 }
 
 /**
- * TODO(#35): `ContentLoader` does not load `content/plan.json` yet.
- * This generic grid stub only lays out rooms known to the loaded content; it is
- * not an authored plan and must be replaced by `content.plan` once #35 lands.
+ * Fallback for synthetic content without `content.plan` (e.g. unit fixtures):
+ * lays rooms known to the loaded content into a generic grid. Shipped content
+ * carries the authored plan loaded by `ContentLoader` (#35).
  */
 function stubPlanFromContent(content: { rooms: ContentDB['rooms'] }): MapPlan {
   const cols = 3;

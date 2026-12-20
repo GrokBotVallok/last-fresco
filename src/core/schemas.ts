@@ -482,6 +482,44 @@ export const TestSaveSchema = z
   .strict();
 export type TestSaveDef = z.infer<typeof TestSaveSchema>;
 
+/** Mansion plan room rectangle (`public/content/plan.json`, PLAN §3.1, §4.1). */
+export const PlanRoomSchema = z
+  .object({
+    id: z.string().min(1),
+    labelKey: z.string().min(1),
+    x: z.number().int().nonnegative(),
+    y: z.number().int().nonnegative(),
+    w: z.number().int().positive(),
+    h: z.number().int().positive(),
+    links: z.array(z.string().min(1)),
+  })
+  .strict();
+export type PlanRoomDef = z.infer<typeof PlanRoomSchema>;
+
+/** Fog zone on the mansion plan (Z4+ rooms are hidden behind it). */
+export const PlanFogSchema = z
+  .object({
+    id: z.string().min(1),
+    labelKey: z.string().min(1),
+    x: z.number().int().nonnegative(),
+    y: z.number().int().nonnegative(),
+    w: z.number().int().positive(),
+    h: z.number().int().positive(),
+  })
+  .strict();
+export type PlanFogDef = z.infer<typeof PlanFogSchema>;
+
+/** Mansion plan for MapScene: room rectangles, labels, links and fog zones. */
+export const PlanSchema = z
+  .object({
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    rooms: z.array(PlanRoomSchema).min(1),
+    fog: z.array(PlanFogSchema),
+  })
+  .strict();
+export type PlanDef = z.infer<typeof PlanSchema>;
+
 export const I18nSchema: z.ZodType<I18nTree> = z.lazy(() =>
   z.record(z.string(), z.union([z.string(), I18nSchema])),
 );

@@ -9,6 +9,7 @@ import {
   ManifestSchema,
   MonsterSchema,
   NoteSchema,
+  PlanSchema,
   RoomSchema,
   TestSaveSchema,
   TmjSchema,
@@ -21,6 +22,7 @@ import {
   type Manifest,
   type MonsterDef,
   type NoteDef,
+  type PlanDef,
   type RoomDef,
   type TestSaveDef,
 } from './schemas';
@@ -38,6 +40,8 @@ export interface ContentDB {
   endings: EndingDef[];
   i18n: I18nTree;
   testSaves: TestSaveDef[];
+  /** Mansion plan from `manifest.plan` (or `manifest.files.plan`); optional so synthetic fixtures can omit it. */
+  plan?: PlanDef;
   runtime: RoomRuntime[];
   spawns: Record<string, Record<string, { x: number; y: number }>>;
 }
@@ -80,6 +84,9 @@ export async function loadContent(read: (path: string) => Promise<string>): Prom
   const endings = parseWith(files.endings, await read(files.endings), EndingSchema.array());
   const i18n = parseWith(files.i18n, await read(files.i18n), I18nSchema);
   const testSaves = parseWith(files.testSaves, await read(files.testSaves), TestSaveSchema.array());
+  // Prototype manifest declares top-level `plan` (PLAN §3.1); `files.plan` is a legacy/full fallback.
+  const planPath = manifest.plan ?? files.plan;
+  const plan = planPath ? parseWith(planPath, await read(planPath), PlanSchema) : undefined;
   const runtime: RoomRuntime[] = [];
   for (const room of rooms) {
     const tmj = parseWith(room.map, await read(room.map), TmjSchema);
@@ -97,6 +104,7 @@ export async function loadContent(read: (path: string) => Promise<string>): Prom
     endings,
     i18n,
     testSaves,
+    ...(plan ? { plan } : {}),
     runtime,
     spawns: spawnIndex(runtime),
   };

@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import type { ContentDB } from '../core/ContentLoader';
 import type { Session } from '../core/Session';
 import { MAP_LAYOUT as L } from '../ui/modalLayout';
 import { audioOf, sessionOf } from '../ui/registry';
@@ -18,7 +17,7 @@ import {
   STRIP_FILL,
   UNKNOWN_LINE_FILL,
 } from '../ui/theme';
-import { mapModel, type MapPlan } from '../ui/views';
+import { mapModel } from '../ui/views';
 import { DrawList, isCancel, panel, toastOverlay } from '../ui/widgets';
 
 export class MapScene extends Phaser.Scene {
@@ -49,10 +48,6 @@ export class MapScene extends Phaser.Scene {
     this.redraw(session);
   }
 
-  private planOf(session: Session): MapPlan | undefined {
-    return (session.content as ContentDB & { plan?: MapPlan }).plan;
-  }
-
   private redraw(session: Session): void {
     this.draw.clear();
     const g = this.draw.gfx();
@@ -64,8 +59,7 @@ export class MapScene extends Phaser.Scene {
       color: GOLD,
     });
     title.setOrigin(0.5, 0);
-    const content = session.content as ContentDB & { plan?: MapPlan };
-    const model = mapModel(session.state, { ...content, plan: this.planOf(session) }, session.i18n);
+    const model = mapModel(session.state, session.content, session.i18n);
     const area = L.area;
     const scale = Math.min(area.width / model.width, area.height / model.height);
     const ox = area.x + (area.width - model.width * scale) / 2;

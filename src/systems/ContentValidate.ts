@@ -283,6 +283,55 @@ function monsterById(content: ContentDB, id: string): MonsterDef | undefined {
   return content.monsters.find((monster) => monster.id === id);
 }
 
+function validatePlan(content: ContentDB, fail: (message: string) => void): void {
+  const plan = content.plan;
+  const expectedPath = content.manifest.plan ?? content.manifest.files.plan;
+  if (!plan) {
+    // Generic/full content may omit the plan entirely when the manifest does not link one;
+    // prototype mode requires it separately in validatePrototype. If the manifest links a
+    // plan file, the loader must have produced content.plan.
+    if (expectedPath) fail(`missing plan ${expectedPath}`);
+    return;
+  }
+  // Reverse contract: a loaded plan must be declared in the manifest.
+  if (!expectedPath) fail('plan is not linked from manifest');
+  const inBounds = (rect: { x: number; y: number; w: number; h: number }): boolean =>
+    rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= plan.width && rect.y + rect.h <= plan.height;
+  const roomIds = new Set<string>();
+  for (const room of plan.rooms) {
+    if (roomIds.has(room.id)) fail(`duplicate plan room:${room.id}`);
+    roomIds.add(room.id);
+    if (!inBounds(room)) fail(`plan room ${room.id} outside plan bounds`);
+    if (!hasText(content.i18n, room.labelKey)) fail(`missing text ${room.labelKey}`);
+  }
+  for (const room of plan.rooms) {
+    if (!content.rooms.some((entry) => entry.id === room.id)) fail(`plan room ${room.id} has no content room`);
+    const seen = new Set<string>();
+    for (const link of room.links) {
+      if (seen.has(link)) fail(`duplicate plan link ${room.id}:${link}`);
+      seen.add(link);
+      if (link === room.id) {
+        fail(`plan link ${room.id} links to itself`);
+        continue;
+      }
+      const target = plan.rooms.find((entry) => entry.id === link);
+      if (!target) {
+        fail(`plan link ${room.id}:${link} references unknown room`);
+        continue;
+      }
+      if (!target.links.includes(room.id)) fail(`plan link ${room.id}:${link} is not symmetric`);
+    }
+  }
+  const fogIds = new Set<string>();
+  for (const fog of plan.fog) {
+    if (fogIds.has(fog.id)) fail(`duplicate plan fog:${fog.id}`);
+    fogIds.add(fog.id);
+    if (roomIds.has(fog.id)) fail(`plan fog ${fog.id} collides with a room`);
+    if (!inBounds(fog)) fail(`plan fog ${fog.id} outside plan bounds`);
+    if (!hasText(content.i18n, fog.labelKey)) fail(`missing text ${fog.labelKey}`);
+  }
+}
+
 function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: string[]): void {
   const fail = (message: string) => errors.push(message);
   const ids = (list: { id: string }[], label: string) => {
@@ -598,6 +647,7 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
   for (const ending of content.endings) {
     if (!content.testSaves.some((spec) => spec.endingId === ending.id)) fail(`no test save for ${ending.id}`);
   }
+  validatePlan(content, fail);
 }
 
 function collectSetFlags(content: ContentDB): Set<string> {
@@ -697,6 +747,42 @@ function validatePrototype(content: ContentDB, opts: ValidateOptions, errors: st
   checkExactSet('room', content.rooms.map((room) => room.id), Spec.ALL_ROOMS);
   checkExactSet('note', content.notes.map((note) => note.id), Spec.NOTE_IDS);
   checkExactSet('ending', content.endings.map((ending) => ending.id), Spec.ENDING_IDS);
+
+  // Mansion plan (W5): manifest link, 9 Z1–Z3 rooms, symmetric links and east-wing fog.
+  // PLAN §3.1 fixes the prototype manifest's top-level `plan: "content/plan.json"`;
+  // the loader's `files.plan` fallback is only for older/full manifests.
+  if (content.manifest.plan !== Spec.PLAN_FILE) {
+    fail(`prototype: manifest.plan must be ${Spec.PLAN_FILE}`);
+  }
+  const plan = content.plan;
+  if (!plan) {
+    fail('prototype: missing plan');
+  } else {
+    checkExactSet(
+      'plan room',
+      plan.rooms.map((room) => room.id),
+      Spec.PLAN_ROOM_IDS,
+    );
+    checkExactSet(
+      'plan fog',
+      plan.fog.map((fog) => fog.id),
+      Spec.PLAN_FOG_IDS,
+    );
+    const byId = new Map(plan.rooms.map((room) => [room.id, room]));
+    const reached = new Set<string>([Spec.START_ROOM]);
+    const queue = [Spec.START_ROOM];
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      for (const link of byId.get(id)?.links ?? []) {
+        if (reached.has(link) || !byId.has(link)) continue;
+        reached.add(link);
+        queue.push(link);
+      }
+    }
+    for (const id of Spec.PLAN_ROOM_IDS) {
+      if (!reached.has(id)) fail(`prototype: plan is disconnected from ${Spec.START_ROOM}: ${id}`);
+    }
+  }
 
   for (const [heroId, uniqueItem] of Object.entries(Spec.HERO_UNIQUE_ITEMS)) {
     const hero = heroById(content, heroId);

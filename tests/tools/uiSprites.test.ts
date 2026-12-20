@@ -256,12 +256,26 @@ describe('upscale-ui-sprites tool (#70)', () => {
 
     const portraitImage = await decodeImage(portraitPath);
     // Legacy portrait 1 (32x40) -> 192x192 frame 1 with a nearest-neighbour non-uniform scale.
-    expect(pixelAt(portraitImage, PORTRAIT_FRAME_W + 7 * 6 + 5, 45)).toEqual([
+    const expectedPortraitOne = [
       (1 * 17 + 7 * 3 + 1) & 255,
       (1 * 29 + 9 * 5 + 2) & 255,
       ((32 + 7) * 7 + 9 * 11) & 255,
       255,
-    ]);
+    ];
+    expect(pixelAt(portraitImage, PORTRAIT_FRAME_W + 7 * 6 + 5, 45)).toEqual(expectedPortraitOne);
+    // A 5x1 legacy portrait strip fills all 5x3 target rows: scared/hurt fall back
+    // to the normal frame (same pixels) until painted art replaces them (#61).
+    for (const row of [0, 1, 2]) {
+      expect(
+        pixelAt(portraitImage, PORTRAIT_FRAME_W + 7 * 6 + 5, row * PORTRAIT_FRAME_H + 45),
+        `portrait row ${row}`,
+      ).toEqual(expectedPortraitOne);
+    }
+    for (let frame = 0; frame < 15; frame += 1) {
+      const x = (frame % 5) * PORTRAIT_FRAME_W + PORTRAIT_FRAME_W / 2;
+      const y = Math.floor(frame / 5) * PORTRAIT_FRAME_H + PORTRAIT_FRAME_H / 2;
+      expect(pixelAt(portraitImage, x, y)[3], `portrait frame ${frame} alpha`).toBe(255);
+    }
 
     const before = [heroPath, portraitPath, iconPath].map((file) => readFileSync(file));
     const second = runTool(['--src', src, '--out', out]);

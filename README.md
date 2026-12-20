@@ -2,7 +2,7 @@
 
 Браузерная top-down survival-horror RPG. Прототип первого акта **Z1–Z3**: 2005 год, осыпающийся особняк «Янтарная», бригада из пяти человек и фрески, которые дом слышит, когда их читают вслух.
 
-Оригинальные сюжет, имена, карты, тексты, музыка и арт. Целевой стиль — живописный (план детализации ×16, `план-х16.md`); пиксель-арт больше не целевой, текущие ассеты временно увеличены из прежних под кадры ×16/×4. Весь игровой текст — на русском (`public/i18n/ru.json`), строк в коде сцен нет.
+Оригинальные сюжет, имена, карты, тексты, музыка и арт. Целевой стиль — живописный (план детализации ×16, `план-х16.md`); пиксель-арт больше не целевой, живописный арт поставляется в WebP (`public/art/**`, `public/tilesets/mansion.webp`), временные апскейлеры остаются fallback. Весь игровой текст — на русском (`public/i18n/ru.json`), строк в коде сцен нет.
 
 Стек: Phaser 3.87 + TypeScript 5.7 + Vite 6 + Zod 3.24 + Vitest 3 + ESLint 9 (Node >= 22).
 
@@ -27,11 +27,11 @@ npm.cmd run dev
 
 # генерация и подготовка ассетов из исходников (после правки content-src/ или tools/)
 npm.cmd run build:maps          # content-src/maps/*.json -> public/maps/*.tmj + src/core/mapIds.ts
-npm.cmd run build:tileset       # тайлсет ×16 (#57): исходник 128×64 -> public/tilesets/mansion.webp (2066×1034, 8×4 тайлов по 256, margin/spacing 2, lossless WebP)
+npm.cmd run build:tileset       # тайлсет ×16 (#57): исходник 128×64 -> public/tilesets/mansion.webp (2066×1034, 8×4 тайлов по 256, margin/spacing 2, lossless WebP; целевой лист пропускается)
 npm.cmd run gen:audio           # только аудио -> public/audio/*.wav (14 файлов; арт в public/art и public/tilesets не трогает)
 npm.cmd run art:compress        # PNG-исходники в public/** -> WebP рядом (lossless; --quality 1..100 для живописи, --delete-source)
 npm.cmd run art:ui-sprites      # временные листы под кадры BootScene (#70): heroes/portraits/icons WebP, nearest-neighbour, идемпотентно
-npm.cmd run art:battle-sprites  # временные спрайты врагов (#49): 256×256 и босс 320×320 WebP, nearest ×4, идемпотентно
+npm.cmd run art:battle-sprites  # временные спрайты врагов (#49): 256×256 и босс 320×320 WebP, nearest ×4, идемпотентно (--src/--out)
 
 # проверки
 npm.cmd test
@@ -44,11 +44,11 @@ npm.cmd run build          # tsc --noEmit && vite build -> dist/
 npm.cmd run preview        # http://localhost:4173
 ```
 
-`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav` (14 файлов: эмбиент, музыка/бой, SFX). Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается. `build:tileset` (`tools/build-tileset.mjs`) — отдельный инструмент #57: он детерминированно собирает из исходника 128×64 `content-src/tilesets/mansion-16.png` лист `mansion.webp` 2066×1034 (8×4 тайлов по 256 px с запасом `margin: 2`/`spacing: 2`, края продублированы — ноль швов при линейной фильтрации), кодирует lossless WebP; в Pages-workflow не входит, ручная живопись художника должна сохранить раскладку.
+`gen:audio` (`tools/gen-assets.mjs`, также принимает `--audio` и `--out <dir>`) пишет только `public/audio/*.wav` (14 файлов: эмбиент, музыка/бой, SFX). Живописный арт в `public/tilesets` и `public/art` хранится в репозитории и скриптом не генерируется и не перезаписывается. `build:tileset` (`tools/build-tileset.mjs`, флаги `--src`, `--out`) — отдельный инструмент #57: он детерминированно собирает из исходника 128×64 `content-src/tilesets/mansion-16.png` лист `mansion.webp` 2066×1034 (8×4 тайлов по 256 px с запасом `margin: 2`/`spacing: 2`, края продублированы — ноль швов при линейной фильтрации), кодирует lossless WebP; уже целевой лист 2066×1034 пропускается, поэтому живописная замена не перезаписывается; в Pages-workflow не входит, ручная живопись художника должна сохранить раскладку.
 
-Арт (`public/art/**`, `public/tilesets/mansion.webp`) с #63 поставляется в **WebP**: 14 файлов (13 в `public/art` + тайлсет; тайлсет #57 занимает 238 028 Б). `art:compress` (`tools/compress-art.mjs`, флаги `--src`, `--out`, `--quality 1..100`, `--delete-source`) конвертирует PNG-исходники в WebP, по умолчанию lossless (точные пиксели), а `--quality` включает lossy для будущей живописи #57. Временные апскейлеры `art:ui-sprites` (`tools/upscale-ui-sprites.mjs`, #70) и `art:battle-sprites` (`tools/upscale-battle-sprites.mjs`, #49) детерминированно (nearest-neighbour) приводят листы и спрайты к кадрам `BootScene` и размеру показа; повторный запуск идемпотентен. Сетки и базовые кадры UI-листов заданы общим конфигом `src/uiSpritesheets.json` (#73): его читают `BootScene` (`src/bootConfig.ts`), `art:ui-sprites` и валидатор.
+Арт (`public/art/**`, `public/tilesets/mansion.webp`) с #63 поставляется в **WebP**: 24 файла в `public/art/**` + тайлсет `mansion.webp` (живописный, 1 557 866 Б). `art:compress` (`tools/compress-art.mjs`, флаги `--src`, `--out`, `--quality 1..100`, `--delete-source`) конвертирует PNG-исходники в WebP, по умолчанию lossless (точные пиксели), а `--quality` включает lossy для живописи. Временные апскейлеры `art:ui-sprites` (`tools/upscale-ui-sprites.mjs`, #70) и `art:battle-sprites` (`tools/upscale-battle-sprites.mjs`, #49) детерминированно (nearest-neighbour) приводят листы и спрайты к кадрам `BootScene` и размеру показа; повторный запуск идемпотентен, уже целевые листы и спрайты пропускаются. Сетки и базовые кадры UI-листов заданы общим конфигом `src/uiSpritesheets.json` (#73): его читают `BootScene` (`src/bootConfig.ts`), `art:ui-sprites` и валидатор.
 
-Листы и размеры ассетов: `heroes.webp` 1024×1920 — 5 героев × 4 направления, кадр 256×384 (`HERO_FRAME_W × HERO_FRAME_H`); `portraits.webp` 960×192 — 5 кадров 192×192 (`48 × SCREEN_SCALE`); `icons.webp` 1024×1024 — 13 иконок сеткой 4×4, кадр 256×256 (`ICON_FRAME_W × ICON_FRAME_H`); враги `wet_shadow`/`mold_rat`/`rag_doll` — 256×256, босс `boss_butler` — 320×320; записки — 160×200 (показ 640×800), фрески — 320×180 (показ 1280×720). Листы heroes/portraits/icons и враги сейчас временно увеличены из прежнего арта (#70, #49) и будут заменены живописью в #55–#62.
+Листы и размеры ассетов: `heroes.webp` 1024×1920 — 5 героев × 4 направления, кадр 256×384 (`HERO_FRAME_W × HERO_FRAME_H`); `portraits.webp` 960×576 — 5 героев × 3 выражения (`normal`/`scared`/`hurt`, сетка 5×3), кадр 192×192 (`48 × SCREEN_SCALE`); `hurt` при HP < 30% приоритетнее `scared`, `scared` — в режимах `dialog`/`qte`/`battle`; `icons.webp` 1024×1024 — 13 иконок сеткой 4×4, кадр 256×256 (`ICON_FRAME_W × ICON_FRAME_H`); враги `wet_shadow`/`mold_rat`/`rag_doll` — 256×256, босс `boss_butler` — 320×320; записки — 640×800, фрески — 1280×720; мировые маркеры — 128×128 (`marker_inspect`/`marker_door`/`marker_item`), трупы героев — 384×256 и декали крови — 256×256 (`public/art/world/*`, #58). Живописный арт #56–#62 поставлен (герои #56, мир/маркеры/трупы/декали #58, иконки #59, враги/босс #60, портреты #61, записки/фрески #62); трупы и декали в загрузку пока не подключены — это логика #32.
 
 `BootScene` во время `preload` показывает центрированный прогресс-бар (база 240×8 на 480×270, ×4 = 960×32) и подпись «Загрузка N%», обновляя их по событию `progress` загрузчика и снимая слушатель при повторном входе. Целевые браузеры поддерживают WebP: Chrome/Edge 32+, Firefox 65+, Safari 14+/iOS 14+, Android Chrome/WebView; анимации WebP не используются.
 

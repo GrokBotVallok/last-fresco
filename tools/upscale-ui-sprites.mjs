@@ -94,12 +94,26 @@ export async function upscaleSheet(input, sheet) {
   }
   const target = targetSize(sheet);
   const out = Buffer.alloc(target.width * target.height * 4);
-  const frames = sheet.sourceColumns * sheet.sourceRows;
+  // When columns line up (heroes 4x5, portraits 5x1 -> 5x3), the target grid
+  // keeps the column layout and repeats missing source rows (portraits #61:
+  // normal fills scared/hurt rows until painted art replaces them). Flat strips
+  // with a different column count (icons 13x1 -> 4x4) are repacked row-major.
+  const rowLayout = sheet.sourceColumns === sheet.targetColumns;
+  const sourceFrames = sheet.sourceColumns * sheet.sourceRows;
+  const frames = rowLayout
+    ? sheet.targetColumns * sheet.targetRows
+    : Math.min(sourceFrames, sheet.targetColumns * sheet.targetRows);
   for (let frame = 0; frame < frames; frame += 1) {
-    const srcX = (frame % sheet.sourceColumns) * sheet.sourceFrameW;
-    const srcY = Math.floor(frame / sheet.sourceColumns) * sheet.sourceFrameH;
-    const dstX = (frame % sheet.targetColumns) * sheet.targetFrameW;
-    const dstY = Math.floor(frame / sheet.targetColumns) * sheet.targetFrameH;
+    const dstColumn = frame % sheet.targetColumns;
+    const dstRow = Math.floor(frame / sheet.targetColumns);
+    const srcColumn = rowLayout ? dstColumn : frame % sheet.sourceColumns;
+    const srcRow = rowLayout
+      ? dstRow % sheet.sourceRows
+      : Math.floor(frame / sheet.sourceColumns);
+    const srcX = srcColumn * sheet.sourceFrameW;
+    const srcY = srcRow * sheet.sourceFrameH;
+    const dstX = dstColumn * sheet.targetFrameW;
+    const dstY = dstRow * sheet.targetFrameH;
     for (let y = 0; y < sheet.targetFrameH; y += 1) {
       const sy = srcY + Math.min(sheet.sourceFrameH - 1, Math.floor((y * sheet.sourceFrameH) / sheet.targetFrameH));
       for (let x = 0; x < sheet.targetFrameW; x += 1) {

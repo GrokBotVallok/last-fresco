@@ -1,6 +1,7 @@
 import type { GameState, GroupState } from '../core/schemas';
 import { activeGroup, groupById, heroById, mapHero } from '../core/state';
 import { ENCOUNTER_COOLDOWN } from './EncounterSystem';
+import { spawnDeath, type DeathPoint } from './DeathSystem';
 import { GROUP_IDS } from './GameFactory';
 import { deathDropItems, dropItemsAt } from './InventorySystem';
 
@@ -227,12 +228,12 @@ function deathRoomFor(
   group: GroupState | undefined,
   heroId: string,
   options?: KillHeroOptions | string,
-): { roomId: string; x: number; y: number } | null {
+): DeathPoint | null {
   const override = typeof options === 'string' ? options : options?.roomId;
-  if (group) return { roomId: override ?? group.roomId, x: group.x, y: group.y };
+  if (group) return { roomId: override ?? group.roomId, x: group.x, y: group.y, dir: group.dir };
   if (override) {
     const fallback = activeGroup(state);
-    if (fallback) return { roomId: override, x: fallback.x, y: fallback.y };
+    if (fallback) return { roomId: override, x: fallback.x, y: fallback.y, dir: fallback.dir };
   }
   void heroId;
   return null;
@@ -252,6 +253,8 @@ function hooksOf(options?: KillHeroOptions | string): PartyHooks {
  * - removes the hero from `group.members` and clears carried items;
  * - drops `uniqueItem` + non-empty slots on the group's tile (not `*_spare`,
  *   `storyBag` untouched);
+ * - records the corpse and a deterministic blood decal at the death tile
+ *   (`state.deaths`, #32; `roomId` override from battle/QTE/event is honoured);
  * - deletes an emptied group, switches `activeGroupId` to the other living
  *   group (calling `onBecomeActive`) or leaves no groups when the party is dead;
  * - applies the encounter cooldown when a group is wiped.
@@ -277,6 +280,9 @@ export function killHero(
     slots: [null, null],
     groupId: '',
   }));
+  if (deathPoint) {
+    next = spawnDeath(next, heroId, deathPoint).state;
+  }
   if (deathPoint && carried.length > 0) {
     next = dropItemsAt(next, deathPoint.roomId, deathPoint.x, deathPoint.y, carried);
   }

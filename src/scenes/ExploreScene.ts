@@ -1,10 +1,17 @@
 import Phaser from 'phaser';
+import { HERO_FRAME_H, HERO_FRAME_W } from '../bootConfig';
+import { HERO_SHEET_COLUMNS } from '../core/constants';
+import { bloodDecalTextureKey, corpseTextureKey, DEATH_ANIMATION } from '../core/deathConfig';
 import { DIR_FRAME } from '../core/dir';
 import type { RoomRuntime } from '../core/roomRuntime';
+import type { DeathRecord } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
 import {
+  BLOOD_DECAL_SIZE,
   CAMERA_DEADZONE,
   CAMERA_LERP,
+  CORPSE_H,
+  CORPSE_W,
   EXPLORE_DEPTH,
   FLOOR_ITEM_SIZE,
   FX_OVERLAY,
@@ -14,7 +21,9 @@ import {
   MARKER_SIZE,
   ROOM_FADE_COLOR,
   ROOM_FADE_MS,
+  bloodDecalPosition,
   cameraBounds,
+  corpsePosition,
   floorItemPosition,
   groupFocusPoint,
   heroNamePosition,
@@ -22,6 +31,7 @@ import {
   markerRect,
   markerTextureKey,
 } from '../exploreLayout';
+import { deathAnimationFrames, deathKey, deathsInRoom, deathSlotIndex } from '../systems/DeathSystem';
 import { sessionOf } from '../ui/registry';
 import { fxPlan, transitionMs } from '../ui/settings';
 import { BACKDROP, GOLD, MUTED } from '../ui/theme';
@@ -36,6 +46,8 @@ export class ExploreScene extends Phaser.Scene {
   /** Stable point the camera follows; only x/y change, so actor redraws never drop the follow. */
   private focus = { x: 0, y: 0 };
   private cameraStarted = false;
+  /** In-flight 5–6 frame death animations keyed by `deathKey`. */
+  private deathAnims = new Map<string, { record: DeathRecord; frame: number }>();
   private onResume = (): void => {
     this.redrawActors();
   };
@@ -48,6 +60,7 @@ export class ExploreScene extends Phaser.Scene {
     // The tilemap is destroyed on shutdown, but roomId would skip rebuilding the same room.
     this.roomId = '';
     this.cameraStarted = false;
+    this.deathAnims.clear();
     this.map?.destroy();
     this.map = null;
     this.events.off('resume', this.onResume);
@@ -58,15 +71,18 @@ export class ExploreScene extends Phaser.Scene {
     const offState = session.bus.on('state:changed', () => this.redrawActors());
     const offRoom = session.bus.on('explore:room', ({ roomId }) => this.showRoom(roomId));
     const offFx = session.bus.on('fx', (spec) => this.playFx(spec));
+    const offDeath = session.bus.on('death', (record) => this.startDeathAnimation(record));
     const shutdown = () => {
       offState();
       offRoom();
       offFx();
+      offDeath();
       this.events.off('resume', this.onResume);
       this.map?.destroy();
       this.map = null;
       this.roomId = '';
       this.cameraStarted = false;
+      this.deathAnims.clear();
       this.draw.clear();
     };
     this.events.once('shutdown', shutdown);
@@ -89,6 +105,7 @@ export class ExploreScene extends Phaser.Scene {
     let roomChanged = false;
     if (this.roomId !== roomId) {
       roomChanged = true;
+      this.deathAnims.clear();
       this.map?.destroy();
       this.map = null;
       this.roomId = roomId;
@@ -148,6 +165,7 @@ export class ExploreScene extends Phaser.Scene {
     const runtime = session.content.runtime.find((room) => room.id === this.roomId);
     if (!runtime) return;
     this.drawMarks(runtime);
+    this.drawDeaths(session);
     const here = session.state.floorItems[this.roomId] ?? [];
     here.forEach((item, index) => {
       const def = session.content.items.find((entry) => entry.id === item.itemId);
@@ -172,7 +190,7 @@ export class ExploreScene extends Phaser.Scene {
           pos.x,
           pos.y,
           'heroes',
-          (def?.spriteRow ?? 0) * 4 + DIR_FRAME[group.dir],
+          (def?.spriteRow ?? 0) * HERO_SHEET_COLUMNS + DIR_FRAME[group.dir],
         );
         sprite.setOrigin(0.5, 1);
         sprite.setDepth(
@@ -192,6 +210,61 @@ export class ExploreScene extends Phaser.Scene {
           name.setDepth(EXPLORE_DEPTH.heroName);
         }
       });
+    }
+  }
+
+  /** Starts the 5–6 frame death animation on the room tile where the hero fell. */
+  private startDeathAnimation(record: DeathRecord): void {
+    if (record.roomId !== this.roomId) return;
+    const key = deathKey(record);
+    this.deathAnims.set(key, { record, frame: 0 });
+    this.redrawActors();
+    this.scheduleDeathFrame(key, 0);
+  }
+
+  private scheduleDeathFrame(key: string, frame: number): void {
+    this.time.delayedCall(DEATH_ANIMATION.frameMs, () => {
+      const current = this.deathAnims.get(key);
+      if (!current || current.frame !== frame) return;
+      if (frame + 1 >= DEATH_ANIMATION.frames) this.deathAnims.delete(key);
+      else current.frame = frame + 1;
+      this.redrawActors();
+      if (this.deathAnims.has(key)) this.scheduleDeathFrame(key, frame + 1);
+    });
+  }
+
+  /** Blood decals and corpses of fallen heroes in the current room (#32). */
+  private drawDeaths(session: ReturnType<typeof sessionOf>): void {
+    const deaths = deathsInRoom(session.state, this.roomId);
+    for (const death of deaths) {
+      const slot = deathSlotIndex(deaths, death);
+      const decalPos = bloodDecalPosition(death.x, death.y);
+      const decal = this.draw.image(decalPos.x, decalPos.y, bloodDecalTextureKey(death.decal));
+      decal.setOrigin(0.5, 1);
+      decal.setDisplaySize(BLOOD_DECAL_SIZE, BLOOD_DECAL_SIZE);
+      decal.setDepth(death.y * EXPLORE_DEPTH.tileStep + EXPLORE_DEPTH.decalOffset);
+
+      const pos = corpsePosition(death.x, death.y, slot);
+      const depth = death.y * EXPLORE_DEPTH.tileStep + EXPLORE_DEPTH.corpseOffset + slot;
+      const anim = this.deathAnims.get(deathKey(death));
+      if (anim) {
+        const def = session.content.heroes.find((entry) => entry.id === death.heroId);
+        const spriteFrame = (def?.spriteRow ?? 0) * HERO_SHEET_COLUMNS + DIR_FRAME[death.dir];
+        const frame = deathAnimationFrames(death.heroId, spriteFrame)[anim.frame];
+        if (!frame) continue;
+        const sprite = this.draw.image(pos.x, pos.y, frame.texture, frame.frame);
+        sprite.setOrigin(0.5, 1);
+        const corpse = frame.kind === 'corpse';
+        sprite.setDisplaySize(corpse ? CORPSE_W : HERO_FRAME_W, corpse ? CORPSE_H : HERO_FRAME_H);
+        sprite.setAlpha(frame.alpha);
+        sprite.setAngle(frame.angleDeg);
+        sprite.setDepth(depth);
+        continue;
+      }
+      const corpse = this.draw.image(pos.x, pos.y, corpseTextureKey(death.heroId));
+      corpse.setOrigin(0.5, 1);
+      corpse.setDisplaySize(CORPSE_W, CORPSE_H);
+      corpse.setDepth(depth);
     }
   }
 

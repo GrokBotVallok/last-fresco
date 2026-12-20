@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { BattleEngine } from '../battle/BattleEngine';
 import type { BattleItem, Command, EngineStatus } from '../battle/types';
+import { DEATH_ANIMATION } from '../core/deathConfig';
 import { audioOf, sessionOf } from '../ui/registry';
+import { heroPortraitFrame } from '../ui/portraits';
 import { effectiveShake, fxPlan } from '../ui/settings';
 import { hintById } from '../ui/tutorial';
 import {
@@ -36,6 +38,10 @@ export class BattleScene extends Phaser.Scene {
   private signaledAfterFirst = false;
   private signaledBossRound2 = false;
   private signaledBossSeams = false;
+  /** Fallen hero portrait animation frame (0..DEATH_ANIMATION.frames-1). */
+  private fallenFrames = new Map<string, number>();
+  /** Heroes observed alive in this battle; distinguishes a battle death from a pre-dead card. */
+  private seenLiving = new Set<string>();
 
   constructor() {
     super('Battle');
@@ -57,6 +63,8 @@ export class BattleScene extends Phaser.Scene {
     this.signaledAfterFirst = false;
     this.signaledBossRound2 = false;
     this.signaledBossSeams = false;
+    this.fallenFrames.clear();
+    this.seenLiving.clear();
     this.cameras.main.setBackgroundColor(BATTLE_COLORS.backdropCss);
     const session = sessionOf(this);
     const config = session.battleConfig;
@@ -69,6 +77,8 @@ export class BattleScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.autoToken += 1;
       session.battleKey = null;
+      this.fallenFrames.clear();
+      this.seenLiving.clear();
       this.draw.clear();
     });
     this.present();
@@ -456,6 +466,33 @@ export class BattleScene extends Phaser.Scene {
       const live = this.engine.combatant(hero.id);
       const y = card.startY + index * card.stepY;
       const current = status.kind === 'input' && status.heroId === hero.id;
+      const def = session.content.heroes.find((entry) => entry.id === hero.id);
+      const portraitX = card.portraitX;
+      const portraitY = y + card.portraitYOffset;
+      const portrait = this.draw.image(
+        portraitX,
+        portraitY,
+        'portraits',
+        heroPortraitFrame(def?.spriteRow ?? 0, live.hp, live.maxHp, true),
+      );
+      portrait.setOrigin(0, 0);
+      portrait.setDisplaySize(card.portraitSize, card.portraitSize);
+      const fallenFrame = this.fallenFrameFor(hero.id, live.alive);
+      if (fallenFrame !== null) {
+        const progress = (fallenFrame + 1) / DEATH_ANIMATION.frames;
+        const overlay = this.draw.gfx();
+        overlay.fillStyle(BATTLE_COLORS.fallenOverlay, DEATH_ANIMATION.fallenOverlayAlpha * progress);
+        overlay.fillRect(portraitX, portraitY, card.portraitSize, card.portraitSize);
+        overlay.lineStyle(card.crack.lineWidth, BATTLE_COLORS.crack, progress);
+        for (const segment of card.crack.segments) {
+          overlay.lineBetween(
+            portraitX + segment.x1 * card.portraitSize,
+            portraitY + segment.y1 * card.portraitSize,
+            portraitX + segment.x2 * card.portraitSize,
+            portraitY + segment.y2 * card.portraitSize,
+          );
+        }
+      }
       this.draw.text(card.nameX, y, this.nameOf(hero.id), {
         size: BATTLE_FONTS.small,
         color: current ? GOLD : live.alive ? INK : MUTED,
@@ -547,6 +584,39 @@ export class BattleScene extends Phaser.Scene {
         this.cmd = index;
         this.onKey('Enter');
       });
+    });
+  }
+
+  /**
+   * Fallen portrait frame: a hero who dies mid-battle plays the 6-frame death
+   * tint/crack animation (90 ms per frame); a hero already fallen at entry shows
+   * the final gray portrait with a crack immediately.
+   */
+  private fallenFrameFor(heroId: string, alive: boolean): number | null {
+    if (alive) {
+      this.seenLiving.add(heroId);
+      return null;
+    }
+    const existing = this.fallenFrames.get(heroId);
+    if (existing !== undefined) return existing;
+    const last = DEATH_ANIMATION.frames - 1;
+    const initial = this.seenLiving.has(heroId) ? 0 : last;
+    this.fallenFrames.set(heroId, initial);
+    if (initial < last) this.scheduleFallenFrame(heroId, initial);
+    return initial;
+  }
+
+  private scheduleFallenFrame(heroId: string, frame: number): void {
+    const generation = this.autoToken;
+    this.time.delayedCall(DEATH_ANIMATION.frameMs, () => {
+      if (generation !== this.autoToken || !this.scene.isActive()) return;
+      const current = this.fallenFrames.get(heroId);
+      if (current === undefined || current !== frame) return;
+      const last = DEATH_ANIMATION.frames - 1;
+      const next = Math.min(frame + 1, last);
+      this.fallenFrames.set(heroId, next);
+      this.render(this.engine.status());
+      if (next < last) this.scheduleFallenFrame(heroId, next);
     });
   }
 

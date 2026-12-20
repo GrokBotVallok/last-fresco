@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SCHEMA_VERSION } from './constants';
+import { BLOOD_DECAL_COUNT } from './deathConfig';
 
 export const DirSchema = z.enum(['n', 's', 'e', 'w']);
 export type Dir = z.infer<typeof DirSchema>;
@@ -58,6 +59,22 @@ export const LegacyFloorItemSchema = z
   .strict();
 export type LegacyFloorItem = z.infer<typeof LegacyFloorItemSchema>;
 
+/**
+ * A fallen hero's corpse and blood decal on a room tile (#32, PLAN §2.2).
+ * Persisted in saves so corpses/decals survive room changes and reloads.
+ */
+export const DeathRecordSchema = z
+  .object({
+    heroId: z.string().min(1),
+    roomId: z.string().min(1),
+    x: z.number().int(),
+    y: z.number().int(),
+    dir: DirSchema,
+    decal: z.number().int().min(0).max(BLOOD_DECAL_COUNT - 1),
+  })
+  .strict();
+export type DeathRecord = z.infer<typeof DeathRecordSchema>;
+
 export const GameStateSchema = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
@@ -69,6 +86,8 @@ export const GameStateSchema = z
     groups: z.array(GroupStateSchema),
     storyBag: z.array(z.string().min(1)),
     floorItems: z.record(z.string(), z.array(FloorItemSchema)),
+    /** Corpses/decals; defaults to [] for saves written before #32. */
+    deaths: z.array(DeathRecordSchema).default([]),
     flags: z.record(z.string(), z.boolean()),
     counters: z.record(z.string(), z.number().int().nonnegative()),
     notesFound: z.array(z.string()),

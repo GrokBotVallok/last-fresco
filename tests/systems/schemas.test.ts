@@ -21,6 +21,7 @@ describe('schemas v2 contracts', () => {
     const state: GameState = createNewGame(db, 7);
     expect(state.schemaVersion).toBe(SCHEMA_VERSION);
     expect(state.floorItems).toEqual({});
+    expect(state.deaths).toEqual([]);
     expect(state.storyBag).toEqual([]);
     expect(state.counters).toEqual({ truth_count: 0, encounter_cooldown: 0 });
     expect(state.timers).toEqual([]);
@@ -39,6 +40,33 @@ describe('schemas v2 contracts', () => {
     expect(GameStateSchema.safeParse({ ...state, stepsSinceEncounter: 0 }).success).toBe(false);
     expect(GameStateSchema.safeParse({ ...state, floorItems: [] }).success).toBe(false);
     expect(GameStateSchema.safeParse({ ...state, floorItems: { z1_porch: [{ itemId: 'x', roomId: 'z1_porch', x: 0, y: 0 }] } }).success).toBe(false);
+  });
+
+  it('defaults deaths to [] for older saves and validates corpse/decal records (#32)', async () => {
+    const db = await content();
+    const state = createNewGame(db, 7);
+    const withoutDeaths = { ...state } as Record<string, unknown>;
+    delete withoutDeaths.deaths;
+    expect(GameStateSchema.parse(withoutDeaths).deaths).toEqual([]);
+
+    const record = {
+      heroId: 'gleb',
+      roomId: 'z1_porch',
+      x: 2,
+      y: 3,
+      dir: 'e',
+      decal: 2,
+    };
+    expect(GameStateSchema.safeParse({ ...state, deaths: [record] }).success).toBe(true);
+    expect(GameStateSchema.safeParse({ ...state, deaths: [{ ...record, decal: 0 }] }).success).toBe(true);
+    expect(GameStateSchema.safeParse({ ...state, deaths: [{ ...record, decal: 3 }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, deaths: [{ ...record, decal: -1 }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, deaths: [{ ...record, decal: 1.5 }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, deaths: [{ ...record, x: 1.5 }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, deaths: [{ ...record, dir: 'up' }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, deaths: [{ ...record, heroId: '' }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, deaths: [{ ...record, extra: true }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, deaths: 'none' }).success).toBe(false);
   });
 
   it('parses new Condition variants recursively', () => {

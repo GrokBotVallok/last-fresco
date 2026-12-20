@@ -45,7 +45,7 @@ describe('BootScene config contracts', () => {
     expect(BOOT_SPRITESHEETS.heroes.url).toBe('art/sprites/heroes.webp');
     expect(BOOT_SPRITESHEETS.portraits.url).toBe('art/portraits.webp');
     expect(BOOT_SPRITESHEETS.icons.url).toBe('art/icons.webp');
-    expect(BOOT_IMAGES).toHaveLength(13);
+    expect(BOOT_IMAGES).toHaveLength(21);
     expect(BOOT_IMAGES).toEqual([
       ['wet_shadow', 'art/sprites/wet_shadow.webp'],
       ['mold_rat', 'art/sprites/mold_rat.webp'],
@@ -60,6 +60,14 @@ describe('BootScene config contracts', () => {
       ['marker_inspect', 'art/world/marker_inspect.webp'],
       ['marker_door', 'art/world/marker_door.webp'],
       ['marker_item', 'art/world/marker_item.webp'],
+      ['hero_gleb_corpse', 'art/world/hero_gleb_corpse.webp'],
+      ['hero_lera_corpse', 'art/world/hero_lera_corpse.webp'],
+      ['hero_timur_corpse', 'art/world/hero_timur_corpse.webp'],
+      ['hero_sonya_corpse', 'art/world/hero_sonya_corpse.webp'],
+      ['hero_mark_corpse', 'art/world/hero_mark_corpse.webp'],
+      ['blood_decal_01', 'art/world/blood_decal_01.webp'],
+      ['blood_decal_02', 'art/world/blood_decal_02.webp'],
+      ['blood_decal_03', 'art/world/blood_decal_03.webp'],
     ]);
     expect(BOOT_IMAGES.map(([key]) => key)).toContain('wet_shadow');
     expect(BOOT_IMAGES.map(([key]) => key)).toContain('note_01');

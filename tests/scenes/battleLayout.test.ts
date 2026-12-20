@@ -6,12 +6,14 @@ import { BattleScene } from '../../src/scenes/BattleScene';
 import { QTEScene } from '../../src/scenes/QTEScene';
 import { AudioBus } from '../../src/ui/audio';
 import {
+  BATTLE_COLORS,
   BATTLE_FONTS,
   BATTLE_LAYOUT as L,
   BOSS_DISPLAY_SIZE,
   ENEMY_DISPLAY_SIZE,
   ENEMY_SPACING,
 } from '../../src/ui/battleLayout';
+import { DEATH_ANIMATION } from '../../src/core/deathConfig';
 import { MS_PER_SECOND, QTE_COLORS, QTE_LAYOUT as Q } from '../../src/ui/qteLayout';
 import { InputAdapter } from '../../src/ui/InputAdapter';
 import { DANGER, GOLD } from '../../src/ui/theme';
@@ -28,6 +30,7 @@ interface RecordedImage {
   x: number;
   y: number;
   key: string;
+  frame: number | undefined;
   displayW: number | null;
   displayH: number | null;
   originX: number | null;
@@ -66,9 +69,20 @@ interface StrokeRecord {
   alpha: number | null;
 }
 
+interface LineRecord {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  lineWidth: number | null;
+  color: number | null;
+  alpha: number | null;
+}
+
 interface GraphicsLog {
   fills: FillRecord[];
   strokes: StrokeRecord[];
+  lines: LineRecord[];
 }
 
 interface ZoneRecord {
@@ -91,6 +105,7 @@ interface Node {
   fillRect: (x?: number, y?: number, w?: number, h?: number) => void;
   lineStyle: (width?: number, color?: number, alpha?: number) => void;
   strokeRect: (x?: number, y?: number, w?: number, h?: number) => void;
+  lineBetween: (x1?: number, y1?: number, x2?: number, y2?: number) => void;
   clear: () => void;
 }
 
@@ -114,6 +129,7 @@ function baseNode(): Node {
     fillRect: () => undefined,
     lineStyle: () => undefined,
     strokeRect: () => undefined,
+    lineBetween: () => undefined,
     clear: () => undefined,
   };
   return n;
@@ -159,9 +175,13 @@ function graphicsNode(log: GraphicsLog): Node {
   n.strokeRect = (x = 0, y = 0, w = 0, h = 0) => {
     log.strokes.push({ x, y, w, h, lineWidth, color: lineColor, alpha: lineAlpha });
   };
+  n.lineBetween = (x1 = 0, y1 = 0, x2 = 0, y2 = 0) => {
+    log.lines.push({ x1, y1, x2, y2, lineWidth, color: lineColor, alpha: lineAlpha });
+  };
   n.clear = () => {
     log.fills.length = 0;
     log.strokes.length = 0;
+    log.lines.length = 0;
   };
   return n;
 }
@@ -185,7 +205,7 @@ function imageNode(record: RecordedImage): Node {
   return n;
 }
 
-function hero(id = 'gleb'): EngineHero {
+function hero(id = 'gleb', patch: Partial<EngineHero> = {}): EngineHero {
   return {
     id,
     nameKey: `hero.${id}.name`,
@@ -196,6 +216,7 @@ function hero(id = 'gleb'): EngineHero {
     spd: 5,
     prayer: 1,
     items: [],
+    ...patch,
   };
 }
 
@@ -239,6 +260,8 @@ interface BattleRender {
   texts: TextRecord[];
   fills: FillRecord[];
   strokes: StrokeRecord[];
+  allFills: FillRecord[];
+  lines: LineRecord[];
   zones: ZoneRecord[];
   background: string[];
 }
@@ -264,7 +287,7 @@ async function renderBattle(config: EngineConfig): Promise<BattleRender> {
     add: {
       text: (x: number, y: number, value: string, style?: TextStyle) => TextNode;
       graphics: () => Node;
-      image: (x: number, y: number, key: string) => Node;
+      image: (x: number, y: number, key: string, frame?: number) => Node;
       zone: (x: number, y: number, w: number, h: number) => Node;
     };
     scene: { isActive: () => boolean; stop: () => void };
@@ -299,15 +322,16 @@ async function renderBattle(config: EngineConfig): Promise<BattleRender> {
       return textNode(record, x, y, value);
     },
     graphics: () => {
-      const log: GraphicsLog = { fills: [], strokes: [] };
+      const log: GraphicsLog = { fills: [], strokes: [], lines: [] };
       graphicsLogs.push(log);
       return graphicsNode(log);
     },
-    image: (x, y, key) => {
+    image: (x, y, key, frame) => {
       const record: RecordedImage = {
         x,
         y,
         key,
+        frame,
         displayW: null,
         displayH: null,
         originX: null,
@@ -328,8 +352,17 @@ async function renderBattle(config: EngineConfig): Promise<BattleRender> {
   } finally {
     session.destroy();
   }
-  const layer = graphicsLogs[0] ?? { fills: [], strokes: [] };
-  return { images, texts, fills: layer.fills, strokes: layer.strokes, zones, background };
+  const layer = graphicsLogs[0] ?? { fills: [], strokes: [], lines: [] };
+  return {
+    images,
+    texts,
+    fills: layer.fills,
+    strokes: layer.strokes,
+    allFills: graphicsLogs.flatMap((entry) => entry.fills),
+    lines: graphicsLogs.flatMap((entry) => entry.lines),
+    zones,
+    background,
+  };
 }
 
 function withinScreen(x: number, y: number, w: number, h: number): boolean {
@@ -533,13 +566,14 @@ describe('BattleScene enemy rendering (#49)', () => {
       heroes: [hero()],
       enemies: [enemy('a'), enemy('b')],
     });
-    expect(images).toHaveLength(2);
-    for (const image of images) {
+    const enemies = images.filter((image) => image.key !== 'portraits');
+    expect(enemies).toHaveLength(2);
+    for (const image of enemies) {
       expect(image.displayW).toBe(ENEMY_DISPLAY_SIZE);
       expect(image.displayH).toBe(ENEMY_DISPLAY_SIZE);
       expect(image.y).toBe(L.enemy.groundY);
     }
-    expect(images[1]?.x - images[0]?.x).toBe(ENEMY_SPACING);
+    expect(enemies[1]?.x - enemies[0]?.x).toBe(ENEMY_SPACING);
   });
 
   it('draws the boss at 320×320 inside the screen', async () => {
@@ -549,14 +583,70 @@ describe('BattleScene enemy rendering (#49)', () => {
       heroes: [hero()],
       enemies: [enemy('boss', true)],
     });
-    expect(images).toHaveLength(1);
-    const boss = images[0];
+    const enemies = images.filter((image) => image.key !== 'portraits');
+    expect(enemies).toHaveLength(1);
+    const boss = enemies[0];
     expect(boss?.displayW).toBe(BOSS_DISPLAY_SIZE);
     expect(boss?.displayH).toBe(BOSS_DISPLAY_SIZE);
     expect(boss?.x).toBe(L.enemy.centerX);
     expect((boss?.x ?? 0) - BOSS_DISPLAY_SIZE / 2).toBeGreaterThanOrEqual(0);
     expect((boss?.x ?? 0) + BOSS_DISPLAY_SIZE / 2).toBeLessThanOrEqual(SCREEN_W);
     expect((boss?.y ?? 0) - BOSS_DISPLAY_SIZE).toBeGreaterThan(L.turnStrip.height + L.targetPlate.height);
+  });
+
+  it('draws hero card portraits and marks a fallen portrait gray with a crack (#32)', async () => {
+    const card = L.heroCard;
+    const alive = await renderBattle({
+      rngState: 1,
+      flags: {},
+      heroes: [hero()],
+      enemies: [enemy('a')],
+    });
+    const alivePortrait = alive.images.find((image) => image.key === 'portraits');
+    expect(alivePortrait).toMatchObject({
+      x: card.portraitX,
+      y: card.startY + card.portraitYOffset,
+      displayW: card.portraitSize,
+      displayH: card.portraitSize,
+      originX: 0,
+      originY: 0,
+    });
+    expect(
+      alive.allFills.some(
+        (fill) =>
+          fill.color === BATTLE_COLORS.fallenOverlay &&
+          fill.x === card.portraitX &&
+          fill.y === card.startY + card.portraitYOffset,
+      ),
+    ).toBe(false);
+    expect(alive.lines).toHaveLength(0);
+
+    const fallen = await renderBattle({
+      rngState: 1,
+      flags: {},
+      heroes: [hero('gleb', { hp: 0 })],
+      enemies: [enemy('a')],
+    });
+    const fallenPortrait = fallen.images.find((image) => image.key === 'portraits');
+    expect(fallenPortrait).toBeDefined();
+    const overlay = fallen.allFills.find(
+      (fill) =>
+        fill.color === BATTLE_COLORS.fallenOverlay &&
+        fill.x === card.portraitX &&
+        fill.y === card.startY + card.portraitYOffset,
+    );
+    expect(overlay).toMatchObject({
+      x: card.portraitX,
+      y: card.startY + card.portraitYOffset,
+      w: card.portraitSize,
+      h: card.portraitSize,
+      alpha: DEATH_ANIMATION.fallenOverlayAlpha,
+    });
+    expect(fallen.lines).toHaveLength(card.crack.segments.length);
+    for (const line of fallen.lines) {
+      expect(line.color).toBe(BATTLE_COLORS.crack);
+      expect(line.lineWidth).toBe(card.crack.lineWidth);
+    }
   });
 });
 
@@ -630,7 +720,7 @@ async function createQte(): Promise<QteHarness> {
       return textNode(record, x, y, value);
     },
     graphics: () => {
-      const log: GraphicsLog = { fills: [], strokes: [] };
+      const log: GraphicsLog = { fills: [], strokes: [], lines: [] };
       graphicsLogs.push(log);
       return graphicsNode(log);
     },

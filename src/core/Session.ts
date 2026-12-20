@@ -40,6 +40,7 @@ import {
   type SayOptions,
 } from '../systems/EventRunner';
 import { createNewGame } from '../systems/GameFactory';
+import { deathKey } from '../systems/DeathSystem';
 import { dropItem, hasItem, pickupFloor, transferItem, useFieldItem } from '../systems/InventorySystem';
 import { findInteract, planMove, transitionTo } from '../systems/MovementSystem';
 import {
@@ -1365,7 +1366,9 @@ export class Session {
     const beforeRoom = activeGroup(this.state)?.roomId;
     const beforeTruth = this.state.counters.truth_count ?? 0;
     const beforeSealed = this.state.flags.front_door_sealed === true;
+    const beforeDeaths = new Set((this.state.deaths ?? []).map(deathKey));
     this.state = next;
+    const newDeaths = (next.deaths ?? []).filter((record) => !beforeDeaths.has(deathKey(record)));
     const died = next.heroes.some((hero) => before.has(hero.id) && !hero.alive);
     const gainedTruth = (next.counters.truth_count ?? 0) > beforeTruth;
     const wipe = this.pendingWipe;
@@ -1387,6 +1390,7 @@ export class Session {
     const afterRoom = activeGroup(this.state)?.roomId;
     if (afterRoom && afterRoom !== beforeRoom) this.bus.emit('explore:room', { roomId: afterRoom });
     this.bus.emit('state:changed', undefined);
+    for (const record of newDeaths) this.bus.emit('death', record);
     if (!beforeSealed && this.state.flags.front_door_sealed === true) this.hintEvent = 'house_entered';
     this.recomputeHint();
     this.refresh();

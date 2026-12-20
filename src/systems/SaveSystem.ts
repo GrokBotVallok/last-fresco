@@ -171,6 +171,7 @@ function migrateToV2(input: RawRecord, context: SaveContext): RawRecord {
   const out: RawRecord = { ...input };
 
   out.floorItems = migrateFloorItems(input.floorItems, context, activeRoomFromRaw(input));
+  out.deaths = Array.isArray(input.deaths) ? input.deaths : [];
 
   const storyBag = Array.isArray(input.storyBag)
     ? [...new Set(input.storyBag.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0))]

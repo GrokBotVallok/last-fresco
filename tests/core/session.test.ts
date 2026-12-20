@@ -255,6 +255,36 @@ describe('Session owns GameState', () => {
     }
   });
 
+  it('emits death only for newly recorded deaths (#32)', async () => {
+    const db = await content();
+    const { session } = await makeSession(db);
+    const seen: string[] = [];
+    const off = session.bus.on('death', (record) =>
+      seen.push(`${record.heroId}@${record.roomId}:${record.x},${record.y}`),
+    );
+    try {
+      // Existing death records in an assumed state are not announced.
+      session.assume(killHero(createNewGame(db, 5), 'gleb'));
+      session.healAll();
+      expect(seen).toEqual([]);
+
+      // A session action that kills the leader emits exactly one new death.
+      session.killLeader();
+      expect(seen).toHaveLength(1);
+      expect(session.state.deaths).toHaveLength(2);
+      const fresh = session.state.deaths.at(-1)!;
+      expect(fresh.heroId).toBe('lera');
+      expect(seen[0]).toBe(`${fresh.heroId}@${fresh.roomId}:${fresh.x},${fresh.y}`);
+
+      // Re-adopting unchanged deaths must not re-emit.
+      session.healAll();
+      expect(seen).toHaveLength(1);
+    } finally {
+      off();
+      session.destroy();
+    }
+  });
+
   it('runs the target room onEnter after an event teleports the active group', async () => {
     const db = await content();
     const teleportEvent: ContentDB['events'][number] = {

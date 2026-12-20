@@ -2,6 +2,9 @@ import uiSpritesheets from '../uiSpritesheets.json';
 
 export const SCHEMA_VERSION = 2;
 
+/** Hero sprite sheet columns = 4 directions per hero row (#56). */
+export const HERO_SHEET_COLUMNS = uiSpritesheets.sheets.heroes.targetColumns;
+
 /**
  * World detail scale (×16): world-space art dimensions are base × WORLD_SCALE.
  * Shared with tools/upscale-ui-sprites.mjs through src/uiSpritesheets.json (PLAN.md §1.3).

@@ -85,6 +85,86 @@ function pixelAt(image: { width: number; pixels: Buffer }, x: number, y: number)
   return [...image.pixels.subarray(i, i + 4)];
 }
 
+/** Painted heroes.webp grid: 4 direction columns x 5 hero rows (#56, #76). */
+const HEROES_COLUMNS = 4;
+const HEROES_ROWS = 5;
+const HEROES_FRAME_COUNT = HEROES_COLUMNS * HEROES_ROWS;
+/** Corner squares checked for full transparency (8x8 like the #76 review). */
+const HERO_CORNER_SIZE = 8;
+/** Alpha at or below this counts as transparent ("alpha ≈ 0" in #76). */
+const HERO_ALPHA_TRANSPARENT_MAX = 8;
+/** Alpha above this counts as an opaque pixel (issue #76 threshold). */
+const HERO_ALPHA_OPAQUE_THRESHOLD = 10;
+/** Painted frames currently fill 19–34%; keep a generous 5–60% band to catch empty/filled frames. */
+const HERO_OPAQUE_RATIO_MIN = 0.05;
+const HERO_OPAQUE_RATIO_MAX = 0.6;
+
+const HERO_CORNERS: ReadonlyArray<readonly [name: string, x: number, y: number]> = [
+  ['top-left', 0, 0],
+  ['top-right', HERO_FRAME_W - HERO_CORNER_SIZE, 0],
+  ['bottom-left', 0, HERO_FRAME_H - HERO_CORNER_SIZE],
+  ['bottom-right', HERO_FRAME_W - HERO_CORNER_SIZE, HERO_FRAME_H - HERO_CORNER_SIZE],
+];
+
+/**
+ * Alpha/content contract for the painted heroes sheet (#76): all four 8x8
+ * corners of every frame are transparent, every frame is non-empty (no empty
+ * or flood-filled frames), the top row is transparent and the bottom row has
+ * opaque pixels so feet sit on the lower frame edge (origin 0.5, 1).
+ */
+function heroesAlphaViolations(image: { width: number; pixels: Buffer }): string[] {
+  const violations: string[] = [];
+  const alphaAt = (x: number, y: number): number => image.pixels[(y * image.width + x) * 4 + 3]!;
+  for (let frame = 0; frame < HEROES_FRAME_COUNT; frame += 1) {
+    const originX = (frame % HEROES_COLUMNS) * HERO_FRAME_W;
+    const originY = Math.floor(frame / HEROES_COLUMNS) * HERO_FRAME_H;
+
+    for (const [corner, offsetX, offsetY] of HERO_CORNERS) {
+      let maxAlpha = 0;
+      for (let y = 0; y < HERO_CORNER_SIZE; y += 1) {
+        for (let x = 0; x < HERO_CORNER_SIZE; x += 1) {
+          maxAlpha = Math.max(maxAlpha, alphaAt(originX + offsetX + x, originY + offsetY + y));
+        }
+      }
+      if (maxAlpha > HERO_ALPHA_TRANSPARENT_MAX) {
+        violations.push(
+          `frame ${frame} ${corner} corner max alpha ${maxAlpha} exceeds ${HERO_ALPHA_TRANSPARENT_MAX}`,
+        );
+      }
+    }
+
+    let opaque = 0;
+    for (let y = 0; y < HERO_FRAME_H; y += 1) {
+      for (let x = 0; x < HERO_FRAME_W; x += 1) {
+        if (alphaAt(originX + x, originY + y) > HERO_ALPHA_OPAQUE_THRESHOLD) opaque += 1;
+      }
+    }
+    const opaqueRatio = opaque / (HERO_FRAME_W * HERO_FRAME_H);
+    if (opaqueRatio < HERO_OPAQUE_RATIO_MIN || opaqueRatio > HERO_OPAQUE_RATIO_MAX) {
+      violations.push(
+        `frame ${frame} opaque ratio ${(opaqueRatio * 100).toFixed(1)}% outside ` +
+          `${HERO_OPAQUE_RATIO_MIN * 100}–${HERO_OPAQUE_RATIO_MAX * 100}%`,
+      );
+    }
+
+    let topRowMaxAlpha = 0;
+    let bottomRowOpaque = 0;
+    for (let x = 0; x < HERO_FRAME_W; x += 1) {
+      topRowMaxAlpha = Math.max(topRowMaxAlpha, alphaAt(originX + x, originY));
+      if (alphaAt(originX + x, originY + HERO_FRAME_H - 1) > HERO_ALPHA_OPAQUE_THRESHOLD) {
+        bottomRowOpaque += 1;
+      }
+    }
+    if (topRowMaxAlpha > HERO_ALPHA_TRANSPARENT_MAX) {
+      violations.push(
+        `frame ${frame} top row max alpha ${topRowMaxAlpha} exceeds ${HERO_ALPHA_TRANSPARENT_MAX}`,
+      );
+    }
+    if (bottomRowOpaque === 0) violations.push(`frame ${frame} bottom row has no opaque pixels`);
+  }
+  return violations;
+}
+
 afterAll(() => {
   for (const dir of tempDirs) {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -205,6 +285,74 @@ describe('BootScene spritesheets match the committed WebP files (#70)', () => {
     expect(script).toContain('nearest');
     expect(script).toContain('lossless: true');
     expect(script).toContain('.webp');
+  });
+});
+
+describe('painted heroes.webp alpha and frame contract (#76)', () => {
+  it('decodes into a 4x5 grid of 256x384 frames with transparent corners and painted silhouettes', async () => {
+    const image = await decodeImage(path.resolve('public/art/sprites/heroes.webp'));
+    expect(image.width).toBe(HERO_FRAME_W * HEROES_COLUMNS);
+    expect(image.height).toBe(HERO_FRAME_H * HEROES_ROWS);
+    expect(image.width / HERO_FRAME_W).toBe(HEROES_COLUMNS);
+    expect(image.height / HERO_FRAME_H).toBe(HEROES_ROWS);
+    expect(image.pixels.length).toBe(image.width * image.height * 4);
+    expect(heroesAlphaViolations(image)).toEqual([]);
+  });
+
+  it('detects a flood-filled background, an empty frame and shifted feet', async () => {
+    const image = await decodeImage(path.resolve('public/art/sprites/heroes.webp'));
+    const filled = { width: image.width, pixels: Buffer.from(image.pixels) };
+    // Fill the top-left 8x8 corner of frame 0 with opaque paint (background bleed).
+    for (let y = 0; y < HERO_CORNER_SIZE; y += 1) {
+      for (let x = 0; x < HERO_CORNER_SIZE; x += 1) {
+        filled.pixels[(y * filled.width + x) * 4 + 3] = 255;
+      }
+    }
+    expect(heroesAlphaViolations(filled).some((v) => v.includes('frame 0 top-left corner'))).toBe(true);
+
+    const empty = { width: image.width, pixels: Buffer.from(image.pixels) };
+    // Clear frame 7 completely (empty frame).
+    const originX = (7 % HEROES_COLUMNS) * HERO_FRAME_W;
+    const originY = Math.floor(7 / HEROES_COLUMNS) * HERO_FRAME_H;
+    for (let y = 0; y < HERO_FRAME_H; y += 1) {
+      for (let x = 0; x < HERO_FRAME_W; x += 1) {
+        empty.pixels[((originY + y) * empty.width + originX + x) * 4 + 3] = 0;
+      }
+    }
+    const emptyViolations = heroesAlphaViolations(empty);
+    expect(emptyViolations.some((v) => v.includes('frame 7 opaque ratio'))).toBe(true);
+    expect(emptyViolations.some((v) => v.includes('frame 7 bottom row has no opaque pixels'))).toBe(true);
+
+    const shifted = { width: image.width, pixels: Buffer.from(image.pixels) };
+    // Move frame 3 one row up: lifted feet must fail the bottom-row check.
+    const shiftX = (3 % HEROES_COLUMNS) * HERO_FRAME_W;
+    const shiftY = Math.floor(3 / HEROES_COLUMNS) * HERO_FRAME_H;
+    for (let x = 0; x < HERO_FRAME_W; x += 1) {
+      shifted.pixels[((shiftY + HERO_FRAME_H - 1) * shifted.width + shiftX + x) * 4 + 3] = 0;
+    }
+    expect(heroesAlphaViolations(shifted).some((v) => v.includes('frame 3 bottom row has no opaque pixels'))).toBe(
+      true,
+    );
+  });
+
+  it('leaves the painted heroes sheet untouched when art:ui-sprites runs on ready output (#56, #76)', async () => {
+    const committed = readFileSync(path.resolve('public/art/sprites/heroes.webp'));
+    const src = tempDir('ui-sprites-heroes-alpha-src');
+    const out = tempDir('ui-sprites-heroes-alpha-out');
+    for (const sheet of Object.values(BOOT_SPRITESHEETS)) {
+      mkdirSync(path.dirname(path.join(src, sheet.url)), { recursive: true });
+      mkdirSync(path.dirname(path.join(out, sheet.url)), { recursive: true });
+      copyFileSync(path.resolve('public', sheet.url), path.join(src, sheet.url));
+      copyFileSync(path.resolve('public', sheet.url), path.join(out, sheet.url));
+    }
+
+    const result = runTool(['--src', src, '--out', out]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('heroes: already 1024x1920');
+
+    const outHeroPath = path.join(out, 'art/sprites/heroes.webp');
+    expect(readFileSync(outHeroPath).equals(committed)).toBe(true);
+    expect(heroesAlphaViolations(await decodeImage(outHeroPath))).toEqual([]);
   });
 });
 

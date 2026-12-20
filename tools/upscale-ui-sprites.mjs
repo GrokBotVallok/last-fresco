@@ -2,8 +2,8 @@
  * Temporary x16/x4 UI spritesheet upscaler (issue #70, WebP output since #63).
  *
  * BootScene slices `heroes.webp` into 256x384 frames (4 direction columns x
- * 5 hero rows, 1024x1920), `portraits.webp` into 192x192 frames and
- * `icons.webp` into 256x256 frames (2D grid, #59). The committed prototype
+ * 5 hero rows, 1024x1920), `portraits.webp` into 192x192 frames (5 heroes x
+ * 3 expressions, 960x576, #61) and `icons.webp` into 256x256 frames (2D grid, #59). The committed prototype
  * art still uses the old 480x270 density (heroes 64x120, portraits 5 x 32x40,
  * icons 13 x 16x16), so Phaser would get zero frames (#53).
  *

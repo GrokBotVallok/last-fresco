@@ -7,12 +7,15 @@ import {
   FX_OVERLAY,
   HERO_NAME_FONT_SIZE,
   INACTIVE_GROUP_ALPHA,
-  MARKER_ALPHA,
-  MARKER_COLOR,
+  MARKER_DOOR,
+  MARKER_INSPECT,
+  MARKER_ITEM,
+  MARKER_SIZE,
   floorItemPosition,
   heroNamePosition,
   heroPosition,
   markerRect,
+  markerTextureKey,
 } from '../../src/exploreLayout';
 import { ExploreScene } from '../../src/scenes/ExploreScene';
 import { AudioBus } from '../../src/ui/audio';
@@ -444,24 +447,31 @@ describe('ExploreScene behaviour', () => {
       host.scene.create();
 
       const expected = [
-        markerRect(1, 2),
-        markerRect(2, 2),
-        markerRect(3, 2),
-        markerRect(5, 2),
-        markerRect(1, 1),
+        { rect: markerRect(1, 2), key: MARKER_DOOR },
+        { rect: markerRect(2, 2), key: MARKER_INSPECT },
+        { rect: markerRect(3, 2), key: MARKER_INSPECT },
+        { rect: markerRect(5, 2), key: MARKER_INSPECT },
+        { rect: markerRect(1, 1), key: MARKER_INSPECT },
       ];
-      expect(host.liveFills()).toEqual(
-        expected.map((rect) => ({
-          x: rect.x,
-          y: rect.y,
-          w: rect.width,
-          h: rect.height,
-          color: MARKER_COLOR,
-        })),
+      expect(host.liveFills()).toEqual([]);
+      const markers = host.liveImages().filter((image) =>
+        image.key === MARKER_DOOR || image.key === MARKER_INSPECT || image.key === MARKER_ITEM,
       );
-      const graphics = host.graphicsLogs.filter((entry) => !entry.destroyed);
-      expect(graphics).toHaveLength(1);
-      expect(MARKER_ALPHA).toBeGreaterThan(0);
+      expect(markers).toHaveLength(expected.length);
+      markers.forEach((marker, index) => {
+        const want = expected[index]!;
+        expect(marker.key).toBe(want.key);
+        expect(marker.x).toBe(want.rect.x);
+        expect(marker.y).toBe(want.rect.y);
+        expect(marker.displayW).toBe(MARKER_SIZE);
+        expect(marker.displayH).toBe(MARKER_SIZE);
+        expect(marker.originX).toBe(0);
+        expect(marker.originY).toBe(0);
+        expect(marker.depth).toBe(EXPLORE_DEPTH.markers);
+      });
+      expect(markerTextureKey('exit')).toBe(MARKER_DOOR);
+      expect(markerTextureKey('interact')).toBe(MARKER_INSPECT);
+      expect(markerTextureKey('item')).toBe(MARKER_ITEM);
     } finally {
       host.shutdown();
       session.destroy();
@@ -480,6 +490,8 @@ describe('ExploreScene behaviour', () => {
       });
       host.scene.create();
 
+      const itemMarkers = host.liveImages().filter((image) => image.key === MARKER_ITEM);
+      expect(itemMarkers).toHaveLength(2);
       const icons = host.liveImages().filter((image) => image.key === 'icons');
       expect(icons).toHaveLength(2);
       icons.forEach((icon, index) => {
@@ -554,7 +566,7 @@ describe('ExploreScene behaviour', () => {
       });
       host.scene.create();
       expect(host.builtMaps).toEqual(['z1_porch']);
-      expect(host.liveFills()).toEqual([]);
+      expect(host.liveImages().filter((image) => image.key.startsWith('marker_'))).toEqual([]);
 
       session.assume({
         ...session.state,
@@ -567,8 +579,15 @@ describe('ExploreScene behaviour', () => {
       expect(host.builtMaps).toEqual(['z1_porch', 'z1_vestibule']);
       expect(host.camera.fadeIn).toHaveBeenCalled();
       const rect = markerRect(2, 3);
-      expect(host.liveFills()).toEqual([
-        { x: rect.x, y: rect.y, w: rect.width, h: rect.height, color: MARKER_COLOR },
+      const markers = host.liveImages().filter((image) => image.key.startsWith('marker_'));
+      expect(markers).toEqual([
+        expect.objectContaining({
+          key: MARKER_INSPECT,
+          x: rect.x,
+          y: rect.y,
+          displayW: MARKER_SIZE,
+          displayH: MARKER_SIZE,
+        }),
       ]);
     } finally {
       host.shutdown();

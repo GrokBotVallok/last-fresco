@@ -45,7 +45,7 @@ describe('BootScene config contracts', () => {
     expect(BOOT_SPRITESHEETS.heroes.url).toBe('art/sprites/heroes.webp');
     expect(BOOT_SPRITESHEETS.portraits.url).toBe('art/portraits.webp');
     expect(BOOT_SPRITESHEETS.icons.url).toBe('art/icons.webp');
-    expect(BOOT_IMAGES).toHaveLength(10);
+    expect(BOOT_IMAGES).toHaveLength(13);
     expect(BOOT_IMAGES).toEqual([
       ['wet_shadow', 'art/sprites/wet_shadow.webp'],
       ['mold_rat', 'art/sprites/mold_rat.webp'],
@@ -57,6 +57,9 @@ describe('BootScene config contracts', () => {
       ['fresco_01', 'art/frescoes/fresco_01.webp'],
       ['fresco_02', 'art/frescoes/fresco_02.webp'],
       ['fresco_02_revealed', 'art/frescoes/fresco_02_revealed.webp'],
+      ['marker_inspect', 'art/world/marker_inspect.webp'],
+      ['marker_door', 'art/world/marker_door.webp'],
+      ['marker_item', 'art/world/marker_item.webp'],
     ]);
     expect(BOOT_IMAGES.map(([key]) => key)).toContain('wet_shadow');
     expect(BOOT_IMAGES.map(([key]) => key)).toContain('note_01');

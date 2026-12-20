@@ -18,9 +18,11 @@
  * Mirrors `src/core/tilemapConfig.ts` and `tools/lib/maps.mjs`; encoded as
  * lossless WebP (deterministic bytes). This tool never runs in the Pages
  * workflow; `npm run build:tileset` writes `public/tilesets/mansion.webp`.
- * A hand-painted replacement (#57, human artist) must keep the same layout.
+ * A hand-painted replacement (#57) must keep the same layout. An already
+ * target-sized sheet is left untouched so the generator cannot overwrite
+ * committed painted art.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -247,6 +249,21 @@ function sheetCoord(coord, count) {
 }
 
 export async function upscaleTileset({ src = DEFAULT_SRC, out = DEFAULT_OUT } = {}) {
+  if (existsSync(out)) {
+    const existing = await sharp(readFileSync(out)).metadata();
+    if (existing.width === TILESET_IMAGE_WIDTH && existing.height === TILESET_IMAGE_HEIGHT) {
+      return {
+        skipped: true,
+        width: existing.width,
+        height: existing.height,
+        srcWidth: 0,
+        srcHeight: 0,
+        margin: TILESET_MARGIN,
+        spacing: TILESET_SPACING,
+        bytes: 0,
+      };
+    }
+  }
   const source = readPng(readFileSync(src));
   if (source.w % BASE_TILE !== 0 || source.h % BASE_TILE !== 0) {
     throw new Error(`tileset source ${source.w}x${source.h} is not aligned to ${BASE_TILE}px tiles`);
@@ -285,6 +302,7 @@ export async function upscaleTileset({ src = DEFAULT_SRC, out = DEFAULT_OUT } = 
     .toBuffer();
   writeFileSync(out, webp);
   return {
+    skipped: false,
     width: target.w,
     height: target.h,
     srcWidth: source.w,
@@ -300,8 +318,12 @@ if (isMain) {
   const src = argValue('--src', DEFAULT_SRC);
   const out = argValue('--out', DEFAULT_OUT);
   const result = await upscaleTileset({ src, out });
-  console.log(
-    `tileset written: ${result.width}x${result.height} (from ${result.srcWidth}x${result.srcHeight}, x${WORLD_SCALE}, ` +
-      `margin ${result.margin}, spacing ${result.spacing}, WebP lossless, ${result.bytes} B)`,
-  );
+  if (result.skipped) {
+    console.log(`tileset already ${result.width}x${result.height}`);
+  } else {
+    console.log(
+      `tileset written: ${result.width}x${result.height} (from ${result.srcWidth}x${result.srcHeight}, x${WORLD_SCALE}, ` +
+        `margin ${result.margin}, spacing ${result.spacing}, WebP lossless, ${result.bytes} B)`,
+    );
+  }
 }

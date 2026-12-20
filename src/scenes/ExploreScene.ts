@@ -10,8 +10,8 @@ import {
   FX_OVERLAY,
   HERO_NAME_FONT_SIZE,
   INACTIVE_GROUP_ALPHA,
-  MARKER_ALPHA,
-  MARKER_COLOR,
+  MARKER_ITEM,
+  MARKER_SIZE,
   ROOM_FADE_COLOR,
   ROOM_FADE_MS,
   cameraBounds,
@@ -20,6 +20,7 @@ import {
   heroNamePosition,
   heroPosition,
   markerRect,
+  markerTextureKey,
 } from '../exploreLayout';
 import { sessionOf } from '../ui/registry';
 import { fxPlan, transitionMs } from '../ui/settings';
@@ -150,6 +151,11 @@ export class ExploreScene extends Phaser.Scene {
     const here = session.state.floorItems[this.roomId] ?? [];
     here.forEach((item, index) => {
       const def = session.content.items.find((entry) => entry.id === item.itemId);
+      const mark = markerRect(item.x, item.y);
+      const itemMarker = this.draw.image(mark.x, mark.y, MARKER_ITEM);
+      itemMarker.setOrigin(0, 0);
+      itemMarker.setDisplaySize(MARKER_SIZE, MARKER_SIZE);
+      itemMarker.setDepth(EXPLORE_DEPTH.markers);
       const pos = floorItemPosition(item.x, item.y, index);
       const icon = this.draw.image(pos.x, pos.y, 'icons', def?.icon ?? 0);
       icon.setDisplaySize(FLOOR_ITEM_SIZE, FLOOR_ITEM_SIZE);
@@ -193,8 +199,6 @@ export class ExploreScene extends Phaser.Scene {
     const session = sessionOf(this);
     const flags = session.state.flags;
     const room = session.content.rooms.find((entry) => entry.id === this.roomId);
-    const g = this.draw.gfx();
-    g.setDepth(EXPLORE_DEPTH.markers);
     for (const obj of runtime.objects) {
       if (obj.type === 'spawn') continue;
       if (obj.untilFlag && flags[obj.untilFlag] !== true) continue;
@@ -206,8 +210,10 @@ export class ExploreScene extends Phaser.Scene {
       const x = obj.x;
       const y = blocked ? Math.min(runtime.height - 1, obj.y + 1) : obj.y;
       const rect = markerRect(x, y);
-      g.fillStyle(MARKER_COLOR, MARKER_ALPHA);
-      g.fillRect(rect.x, rect.y, rect.width, rect.height);
+      const marker = this.draw.image(rect.x, rect.y, markerTextureKey(obj.type));
+      marker.setOrigin(0, 0);
+      marker.setDisplaySize(MARKER_SIZE, MARKER_SIZE);
+      marker.setDepth(EXPLORE_DEPTH.markers);
     }
   }
 }

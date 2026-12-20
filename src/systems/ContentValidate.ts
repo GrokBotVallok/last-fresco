@@ -1,4 +1,5 @@
 import { BOOT_SPRITESHEETS } from '../bootConfig';
+import uiSpritesheets from '../uiSpritesheets.json';
 import { MAP_H, MAP_W, TILE, WORLD_SCALE } from '../core/constants';
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
@@ -181,6 +182,19 @@ export function validateSpritesheets(
       errors.push(
         `spritesheet ${key} (${sheet.url}) is ${size.width}x${size.height}, ` +
           `does not slice into ${sheet.frameWidth}x${sheet.frameHeight} frames`,
+      );
+      continue;
+    }
+    const grid = (
+      uiSpritesheets.sheets as Record<string, { targetColumns: number; targetRows: number }>
+    )[key];
+    if (!grid) continue;
+    const expectedW = sheet.frameWidth * grid.targetColumns;
+    const expectedH = sheet.frameHeight * grid.targetRows;
+    if (size.width !== expectedW || size.height !== expectedH) {
+      errors.push(
+        `spritesheet ${key} (${sheet.url}) is ${size.width}x${size.height}, ` +
+          `expected ${expectedW}x${expectedH} (${grid.targetColumns}x${grid.targetRows} frames)`,
       );
     }
   }

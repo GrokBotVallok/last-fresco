@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAP_H, MAP_W, SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_TILE } from '../../src/core/constants';
 import { Session, type GameLike } from '../../src/core/Session';
+import { DEFAULT_TILESET_MARGIN, DEFAULT_TILESET_SPACING } from '../../src/core/tilemapConfig';
 import { EndingScene } from '../../src/scenes/EndingScene';
 import { PrototypeEndScene } from '../../src/scenes/PrototypeEndScene';
 import { TitleScene } from '../../src/scenes/TitleScene';
@@ -507,7 +508,14 @@ describe('TitleScene ×4 (#51)', () => {
     });
     expect(result).toBe(map);
     expect(map.setBaseTileSize).toHaveBeenCalledWith(WORLD_TILE, WORLD_TILE);
-    expect(map.addTilesetImage).toHaveBeenCalledWith('mansion', 'mansion', WORLD_TILE, WORLD_TILE, 0, 0);
+    expect(map.addTilesetImage).toHaveBeenCalledWith(
+      'mansion',
+      'mansion',
+      WORLD_TILE,
+      WORLD_TILE,
+      DEFAULT_TILESET_MARGIN,
+      DEFAULT_TILESET_SPACING,
+    );
     expect(layers).toEqual([
       { name: 'ground', x: TITLE_BACKDROP_VIEW.offsetX, y: TITLE_BACKDROP_VIEW.offsetY, alpha: TITLE_BACKDROP_ALPHA },
       { name: 'walls', x: TITLE_BACKDROP_VIEW.offsetX, y: TITLE_BACKDROP_VIEW.offsetY, alpha: TITLE_BACKDROP_ALPHA },

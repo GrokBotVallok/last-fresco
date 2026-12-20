@@ -30,7 +30,7 @@ export interface RoomRuntime {
   /** Logical tileset tile size from tmj (16 px; rendered at WORLD_TILE). */
   tilesetTileWidth: number;
   tilesetTileHeight: number;
-  /** Tileset edge margin/spacing in source pixels from tmj (0 for the temporary tileset). */
+  /** Tileset edge margin/spacing in source pixels from tmj (painted gutter defaults when absent). */
   tilesetMargin: number;
   tilesetSpacing: number;
   /** Declared tileset image size/grid from tmj (null when absent in test maps). */

@@ -27,7 +27,7 @@ npm.cmd run dev
 
 # генерация и подготовка ассетов из исходников (после правки content-src/ или tools/)
 npm.cmd run build:maps          # content-src/maps/*.json -> public/maps/*.tmj + src/core/mapIds.ts
-npm.cmd run build:tileset       # временный тайлсет ×16 (#43): исходник 128×64 -> public/tilesets/mansion.webp (2048×1024, 8×4 тайлов по 256, lossless WebP)
+npm.cmd run build:tileset       # тайлсет ×16 (#57): исходник 128×64 -> public/tilesets/mansion.webp (2066×1034, 8×4 тайлов по 256, margin/spacing 2, lossless WebP)
 npm.cmd run gen:audio           # только аудио -> public/audio/*.wav (14 файлов; арт в public/art и public/tilesets не трогает)
 npm.cmd run art:compress        # PNG-исходники в public/** -> WebP рядом (lossless; --quality 1..100 для живописи, --delete-source)
 npm.cmd run art:ui-sprites      # временные листы под кадры BootScene (#70): heroes/portraits/icons WebP, nearest-neighbour, идемпотентно

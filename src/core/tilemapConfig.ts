@@ -8,15 +8,15 @@ import { MAP_H, MAP_W, WORLD_TILE } from './constants';
  * Painted tileset layout (issue #57): each 256×256 tile is surrounded by a 2 px gutter
  * filled with duplicated edge pixels (`margin` around the sheet, `spacing` between
  * tiles). Under linear filtering the sampler only ever reaches edge duplicates, so
- * there are zero seams between tiles. Sheet size follows Phaser's slicing formula:
- * `margin*2 + columns*tile + (columns-1)*spacing`.
+ * there are zero seams between tiles. Sheet size follows the tileset slicing grid
+ * formula: `margin*2 + columns*tile + (columns-1)*spacing`.
  */
 
 /** Tileset name in every `public/maps/*.tmj` (tools/lib/maps.mjs). */
 export const TILESET_NAME = 'mansion';
 /** Texture key loaded in BootScene from `TILESET_ASSET` (public/tilesets/mansion.webp). */
 export const TILESET_KEY = 'mansion';
-/** Path under `public/` of the x16 upscaled temporary tileset (issue #43, WebP since #63). */
+/** Path under `public/` of the painted x16 tileset with 2 px gutter (issue #57, WebP since #63). */
 export const TILESET_ASSET = 'tilesets/mansion.webp';
 /** Rendered layer names in every map (tools/lib/maps.mjs, ContentValidate). */
 export const MAP_LAYER_GROUND = 'ground';

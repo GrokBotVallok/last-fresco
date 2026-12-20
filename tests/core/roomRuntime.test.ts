@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TILE, WORLD_TILE } from '../../src/core/constants';
 import type { TmjMap } from '../../src/core/schemas';
 import { buildRuntime, isTileBlocked, spawnIndex } from '../../src/core/roomRuntime';
+import { DEFAULT_TILESET_MARGIN, DEFAULT_TILESET_SPACING } from '../../src/core/tilemapConfig';
 
 /** World-grid fixture (#43): rendered tiles are WORLD_TILE, while tmj may also keep TILE (16 px). */
 function map(tile: number = WORLD_TILE): TmjMap {
@@ -142,10 +143,10 @@ describe('roomRuntime', () => {
     }
   });
 
-  it('keeps tileset margin and spacing from tmj (0 when absent)', () => {
+  it('keeps tileset margin and spacing from tmj (painted gutter defaults when absent)', () => {
     const plain = buildRuntime('test_room', map());
-    expect(plain.tilesetMargin).toBe(0);
-    expect(plain.tilesetSpacing).toBe(0);
+    expect(plain.tilesetMargin).toBe(DEFAULT_TILESET_MARGIN);
+    expect(plain.tilesetSpacing).toBe(DEFAULT_TILESET_SPACING);
     const tmj = map();
     const tileset = tmj.tilesets[0];
     if (!tileset) throw new Error('tileset');

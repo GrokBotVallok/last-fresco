@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { MAP_H, MAP_W, TILE, WORLD_SCALE, WORLD_TILE } from '../../src/core/constants';
 import { loadContent } from '../../src/core/ContentLoader';
 import {
+  DEFAULT_TILESET_MARGIN,
+  DEFAULT_TILESET_SPACING,
   MAP_WORLD_H,
   MAP_WORLD_W,
   TILESET_COLUMNS,
@@ -104,7 +106,7 @@ describe('loadWorldTilemap (issue #43)', () => {
     expect(noTiles.calls).toContain('destroy');
   });
 
-  it('slices the committed 2048x1024 tileset into 32 tiles of 256 covering every 30x14 map', async () => {
+  it('slices the committed 2066x1034 tileset (2 px gutter) into 32 tiles of 256 covering every 30x14 map', async () => {
     const tileset = readFileSync(path.resolve('public/tilesets', 'mansion.webp'));
     expect(tileset.subarray(0, 4).toString('ascii')).toBe('RIFF');
     expect(tileset.subarray(8, 12).toString('ascii')).toBe('WEBP');
@@ -113,12 +115,11 @@ describe('loadWorldTilemap (issue #43)', () => {
     const imageHeight = meta.height ?? 0;
     expect(imageWidth).toBe(TILESET_IMAGE_WIDTH);
     expect(imageHeight).toBe(TILESET_IMAGE_HEIGHT);
-    expect([imageWidth, imageHeight]).toEqual([2048, 1024]);
+    expect([imageWidth, imageHeight]).toEqual([2066, 1034]);
+    expect([DEFAULT_TILESET_MARGIN, DEFAULT_TILESET_SPACING]).toEqual([2, 2]);
 
-    const columns = imageWidth / WORLD_TILE;
-    const rows = imageHeight / WORLD_TILE;
-    expect(columns).toBe(TILESET_COLUMNS);
-    expect(rows).toBe(TILESET_ROWS);
+    const columns = TILESET_COLUMNS;
+    const rows = TILESET_ROWS;
     expect(columns * rows).toBe(TILESET_TILE_COUNT);
     expect(MAP_W * WORLD_TILE).toBe(7680);
     expect(MAP_H * WORLD_TILE).toBe(3584);
@@ -157,6 +158,8 @@ describe('loadWorldTilemap (issue #43)', () => {
         imagewidth: imageWidth,
         imageheight: imageHeight,
         tilecount: columns * rows,
+        margin: DEFAULT_TILESET_MARGIN,
+        spacing: DEFAULT_TILESET_SPACING,
       });
       const firstgid = tmj.tilesets[0]?.firstgid ?? 1;
       for (const layer of tmj.layers) {
@@ -170,7 +173,9 @@ describe('loadWorldTilemap (issue #43)', () => {
 
       const fake = fakeScene();
       expect(loadWorldTilemap(fake.scene as never, runtime.id, runtime)).not.toBeNull();
-      expect(fake.tilesetArgs).toEqual([[TILESET_NAME, TILESET_KEY, WORLD_TILE, WORLD_TILE, 0, 0]]);
+      expect(fake.tilesetArgs).toEqual([
+        [TILESET_NAME, TILESET_KEY, WORLD_TILE, WORLD_TILE, DEFAULT_TILESET_MARGIN, DEFAULT_TILESET_SPACING],
+      ]);
     }
   });
 });

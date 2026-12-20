@@ -3,6 +3,8 @@ import { MAP_H, MAP_W, TILE } from '../../src/core/constants';
 import type { ContentDB } from '../../src/core/ContentLoader';
 import type { RoomRuntime, MapObject } from '../../src/core/roomRuntime';
 import {
+  DEFAULT_TILESET_MARGIN,
+  DEFAULT_TILESET_SPACING,
   TILESET_COLUMNS,
   TILESET_IMAGE_HEIGHT,
   TILESET_IMAGE_WIDTH,
@@ -52,8 +54,8 @@ function runtimeFor(id: string, objects: MapObject[]): RoomRuntime {
     tileset: 'mansion',
     tilesetTileWidth: TILE,
     tilesetTileHeight: TILE,
-    tilesetMargin: 0,
-    tilesetSpacing: 0,
+    tilesetMargin: DEFAULT_TILESET_MARGIN,
+    tilesetSpacing: DEFAULT_TILESET_SPACING,
     tilesetImageWidth: TILESET_IMAGE_WIDTH,
     tilesetImageHeight: TILESET_IMAGE_HEIGHT,
     tilesetColumns: TILESET_COLUMNS,

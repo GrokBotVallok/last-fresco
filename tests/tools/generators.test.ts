@@ -198,8 +198,10 @@ describe('generator entry points', () => {
       tilecount: 32,
       columns: 8,
       image: '../tilesets/mansion.webp',
-      imagewidth: 2048,
-      imageheight: 1024,
+      imagewidth: 2066,
+      imageheight: 1034,
+      margin: 2,
+      spacing: 2,
     });
     expect(Object.keys(map)).toEqual([
       'compressionlevel',
@@ -392,51 +394,85 @@ describe('generator entry points', () => {
     expect(shipped.filter((file) => file.endsWith('.png'))).toEqual([]);
   });
 
-  it('draws wardrobe tile 11 as a closed wooden cabinet and leaves the service window glazed', async () => {
+  it('paints wardrobe tile 11 as a closed wooden cabinet and leaves the service window glazed', async () => {
     const image = await decodeImage(path.join(repoRoot, 'public/tilesets/mansion.webp'));
     const TILE = 256;
     const SCALE = 16;
-    const hexAtLogical = (id: number, x: number, y: number) => {
-      // The committed x16 sheet maps each 16px source pixel to a 16x16 block.
-      const ox = (id % 8) * TILE + x * SCALE;
-      const oy = Math.floor(id / 8) * TILE + y * SCALE;
-      const i = (oy * image.width + ox) * 4;
-      return [image.pixels[i], image.pixels[i + 1], image.pixels[i + 2]]
-        .map((value) => value.toString(16).padStart(2, '0'))
-        .join('');
+    const MARGIN = 2;
+    const SPACING = 2;
+    const origin = (id: number) => ({
+      x: MARGIN + (id % 8) * (TILE + SPACING),
+      y: MARGIN + Math.floor(id / 8) * (TILE + SPACING),
+    });
+    const pixel = (x: number, y: number) => {
+      const i = (y * image.width + x) * 4;
+      return [image.pixels[i] ?? 0, image.pixels[i + 1] ?? 0, image.pixels[i + 2] ?? 0];
     };
-    expect(hexAtLogical(11, 2, 1)).toBe('c4a15a');
-    expect(hexAtLogical(11, 6, 8)).toBe('e2b14a');
-    expect(hexAtLogical(11, 9, 8)).toBe('e2b14a');
-    expect(hexAtLogical(11, 7, 8)).toBe('3a2618');
-    const glass = new Set(['1a222c', 'd7e2ea', 'aab8c4', '5a6a78']);
-    for (let y = 0; y < 16; y += 1) {
-      for (let x = 0; x < 16; x += 1) {
-        expect(glass.has(hexAtLogical(11, x, y)), `${x},${y}`).toBe(false);
+    // Painted tiles keep each 16 px logical cell as a 16 px block; average its core
+    // so the deterministic brush texture does not hide the source palette.
+    const cellAverage = (id: number, lx: number, ly: number): number[] => {
+      const { x: ox, y: oy } = origin(id);
+      const sum = [0, 0, 0];
+      let count = 0;
+      for (let y = oy + ly * SCALE + 4; y < oy + ly * SCALE + 12; y += 1) {
+        for (let x = ox + lx * SCALE + 4; x < ox + lx * SCALE + 12; x += 1) {
+          const rgb = pixel(x, y);
+          sum[0] = (sum[0] ?? 0) + (rgb[0] ?? 0);
+          sum[1] = (sum[1] ?? 0) + (rgb[1] ?? 0);
+          sum[2] = (sum[2] ?? 0) + (rgb[2] ?? 0);
+          count += 1;
+        }
       }
-    }
-    expect(hexAtLogical(8, 5, 6)).toBe('d7e2ea');
-    expect(hexAtLogical(8, 4, 5)).toBe('1a222c');
+      return sum.map((value) => Math.round(value / count));
+    };
+    const expectCellCloseTo = (id: number, lx: number, ly: number, hex: string) => {
+      const expected = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
+      const actual = cellAverage(id, lx, ly);
+      for (let channel = 0; channel < 3; channel += 1) {
+        expect(Math.abs((actual[channel] ?? 0) - (expected[channel] ?? 0)), `tile ${id} cell ${lx},${ly}`).toBeLessThanOrEqual(26);
+      }
+    };
+    const blueDominant = (id: number): number => {
+      const { x: ox, y: oy } = origin(id);
+      let count = 0;
+      for (let y = oy; y < oy + TILE; y += 1) {
+        for (let x = ox; x < ox + TILE; x += 1) {
+          const rgb = pixel(x, y);
+          if ((rgb[2] ?? 0) > (rgb[0] ?? 0)) count += 1;
+        }
+      }
+      return count;
+    };
+    expectCellCloseTo(11, 2, 1, 'c4a15a');
+    expectCellCloseTo(11, 6, 8, 'e2b14a');
+    expectCellCloseTo(11, 9, 8, 'e2b14a');
+    expectCellCloseTo(11, 7, 8, '3a2618');
+    // The cabinet is warm wood only: no glazing (blue-dominant glass pixels).
+    expect(blueDominant(11)).toBe(0);
+    expectCellCloseTo(8, 5, 6, 'd7e2ea');
+    expectCellCloseTo(8, 4, 5, '1a222c');
+    expect(blueDominant(8)).toBeGreaterThan(500);
   });
 
-  it('builds the x16 temporary tileset 2048x1024 deterministically from the 128x64 source as WebP', async () => {
+  it('builds the painted 2066x1034 tileset with 2 px edge gutter deterministically from the 128x64 source as WebP', async () => {
     const out = tempDir('tileset-out');
     const target = path.join(out, 'mansion.webp');
     const result = runTool('build-tileset.mjs', ['--out', target]);
     expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('margin 2, spacing 2');
     const generated = readFileSync(target);
     expect(generated.subarray(0, 4).toString('ascii')).toBe('RIFF');
     expect(generated.subarray(8, 12).toString('ascii')).toBe('WEBP');
     const committed = readFileSync(path.join(repoRoot, 'public/tilesets/mansion.webp'));
     expect(generated.equals(committed)).toBe(true);
     const image = await decodeImage(target);
-    expect([image.width, image.height]).toEqual([2048, 1024]);
+    expect([image.width, image.height]).toEqual([2066, 1034]);
   });
 
   it('draws the mansion tileset without the old slice teal floors', async () => {
     const image = await decodeImage(path.join(repoRoot, 'public/tilesets/mansion.webp'));
-    expect(image.width).toBe(2048);
-    expect(image.height).toBe(1024);
+    expect(image.width).toBe(2066);
+    expect(image.height).toBe(1034);
     const forbidden = new Set([0x1b6862, 0x0e3f3c, 0x248078, 0x145650, 0x2a7d76]);
     let opaque = 0;
     let bad = 0;
@@ -448,7 +484,7 @@ describe('generator entry points', () => {
       if (forbidden.has(rgb)) bad += 1;
     }
     expect(bad).toBe(0);
-    expect(opaque).toBe(2048 * 1024);
+    expect(opaque).toBe(2066 * 1034);
   });
 
   it('keeps monster sprites inside their canvas so nothing is clipped at the border', async () => {

@@ -9,20 +9,20 @@ import { buildLegacyContent, buildPrototypeContent, clonePrototype } from './pro
 const opts = { fileExists: () => true } as const;
 
 describe('ContentValidate tileset contract (issue #43)', () => {
-  it('accepts the real 2048x1024 x16 tileset and rejects a 128x64 sheet for 256px tiles', () => {
+  it('accepts the real 2066x1034 x16 tileset (2 px gutter) and rejects a 128x64 sheet for 256px tiles', () => {
     const db = buildPrototypeContent();
     expect(validateContent(db, opts)).toEqual([]);
     expect(
       validateContent(db, {
         ...opts,
-        imageSize: () => ({ width: 2048, height: 1024 }),
+        imageSize: () => ({ width: 2066, height: 1034 }),
       }),
     ).toEqual([]);
     const tooSmall = validateContent(db, {
       ...opts,
       imageSize: () => ({ width: 128, height: 64 }),
     });
-    expect(tooSmall.some((error) => error.includes('tileset image is 128x64, expected 2048x1024'))).toBe(true);
+    expect(tooSmall.some((error) => error.includes('tileset image is 128x64, expected 2066x1034'))).toBe(true);
   });
 
   it('rejects mismatched tileset tile size, grid metadata and margin/spacing', () => {

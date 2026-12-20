@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_SCALE, WORLD_TILE } from '../../src/core/constants';
 import {
+  BLOOD_DECAL_SIZE,
+  CORPSE_H,
+  CORPSE_W,
   EXPLORE_DEPTH,
   FLOOR_ITEM_COLUMNS,
   FLOOR_ITEM_OFFSET_Y,
@@ -18,6 +21,8 @@ import {
   ROOM_FADE_MS,
   TILE_CENTER_X,
   TILE_FLOOR_Y,
+  bloodDecalPosition,
+  corpsePosition,
   floorItemPosition,
   heroNamePosition,
   heroPosition,
@@ -79,6 +84,29 @@ describe('ExploreScene world ×16 layout (#44)', () => {
       height: MARKER_SIZE,
     });
     expect(markerRect(2, 3)).toEqual({ x: 576, y: 832, width: 128, height: 128 });
+  });
+
+  it('sizes blood decals 256×256 and corpses 384×256 and anchors both on the tile floor line (#32)', () => {
+    expect(BLOOD_DECAL_SIZE).toBe(16 * WORLD_SCALE);
+    expect(BLOOD_DECAL_SIZE).toBe(256);
+    expect(CORPSE_W).toBe(24 * WORLD_SCALE);
+    expect(CORPSE_H).toBe(16 * WORLD_SCALE);
+    expect(CORPSE_W).toBe(384);
+    expect(CORPSE_H).toBe(256);
+    expect(EXPLORE_DEPTH.decalOffset).toBeLessThan(EXPLORE_DEPTH.corpseOffset);
+    expect(EXPLORE_DEPTH.corpseOffset).toBeLessThan(EXPLORE_DEPTH.floorItemOffset);
+
+    const decal = bloodDecalPosition(2, 3);
+    expect(decal).toEqual({ x: 2 * WORLD_TILE + TILE_CENTER_X, y: 3 * WORLD_TILE + TILE_FLOOR_Y });
+    const first = corpsePosition(2, 3, 0);
+    expect(first).toEqual(decal);
+    const second = corpsePosition(2, 3, 1);
+    expect(second.x - first.x).toBe(GROUP_OFFSETS_X[1]);
+    expect(second.y - first.y).toBe(GROUP_OFFSETS_Y[1]);
+    const third = corpsePosition(2, 3, 2);
+    expect(third.x - first.x).toBe(GROUP_OFFSETS_X[2]);
+    expect(third.y - first.y).toBe(GROUP_OFFSETS_Y[2]);
+    expect(corpsePosition(2, 3, 9)).toEqual(first);
   });
 
   it('stretches flash/fade overlays across the full canvas', () => {

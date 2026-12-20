@@ -175,8 +175,9 @@
 | # | Что | Факт |
 |---|---|---|
 | #31 | Палитра арт-библии «16 + 3 цвета крови», «цвет 13» | не внедрена; действует палитра `theme.ts` (§1.1) |
-| #32 | Анимация гибели 5–6 кадров, трупы героев, декали крови | нет; логика гибели и `GroupWipe` есть, живописные файлы `public/art/world/hero_*_corpse.webp` и `blood_decal_*.webp` добавлены (#58), но анимация и подключение — #32 |
 | #33 | Портреты 48×48 с тремя выражениями (5 героев × 3) | 48×48 не внедрены; три выражения есть — лист `portraits.webp` 960×576 (5×3 кадров 192×192, #61): `normal`/`scared`/`hurt`; `hurt` при HP < 30% приоритетнее `scared`, `scared` — в `dialog`/`qte`/`battle` |
 | #41 | Второй шрифт (Pixelify Sans / Press Start 2P / PT Serif), 9-slice панелей, целочисленный масштаб ×2/×3/×4, зоны чипов ≥44 CSS px | нет: один PT Sans, панель = `fillRect` + `strokeRect`, `Phaser.Scale.FIT` |
 
 `#35` (`PlanSchema`/загрузка `plan.json`) закрыт и в список not planned не входит: `MapScene` использует `content.plan` из `content/plan.json`, заглушка `ui/views.ts` — только fallback для синтетического контента без плана.
+
+`#32` (анимация гибели 5–6 кадров, трупы героев, декали крови) реализован и в список not planned не входит: `src/core/deathConfig.ts` и `src/systems/DeathSystem.ts` задают 6 кадров по 90 мс и детерминированный выбор декали 0..2 (`Rng`, без изменения `rngState`); `state.deaths` хранит записи о гибели; `ExploreScene` рисует декали 256×256 и трупы `hero_<id>_corpse` 384×256 с 6-кадровой анимацией по событию `death`; `BattleScene` показывает портрет павшего героя серым с трещиной. Живописные файлы `public/art/world/hero_*_corpse.webp` и `blood_decal_*.webp` (#58) загружаются в `BootScene`.

@@ -89,6 +89,7 @@ describe('SaveSystem', () => {
     expect(next.schemaVersion).toBe(SCHEMA_VERSION);
     expect(next.schemaVersion).toBe(2);
     expect(next.floorItems).toEqual({ z1_porch: [{ itemId: 'thermal_lamp', x: 3, y: 4 }] });
+    expect(next.deaths).toEqual([]);
     expect(next.storyBag).toEqual([]);
     expect(next.counters).toEqual({ truth_count: 0, encounter_cooldown: 0 });
     expect(next.timers).toEqual([]);
@@ -127,6 +128,7 @@ describe('SaveSystem', () => {
     expect(next.schemaVersion).toBe(2);
     expect(next.storyBag).toEqual([]);
     expect(next.floorItems).toEqual({});
+    expect(next.deaths).toEqual([]);
     expect(next.counters).toEqual({ truth_count: 0, encounter_cooldown: 0 });
     expect(next.timers).toEqual([]);
     expect(next.repaint).toEqual({});
@@ -136,6 +138,35 @@ describe('SaveSystem', () => {
     expect(next.flags).toEqual({});
     expect(next.seed).toBe(4);
     expect(next.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
+  });
+
+  it('defaults deaths to [] for older v2 saves and round-trips death records (#32)', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const state = createNewGame(db, 8);
+    const deaths = [
+      { heroId: 'gleb', roomId: 'z1_porch', x: 2, y: 3, dir: 'e' as const, decal: 1 },
+      { heroId: 'lera', roomId: 'z1_vestibule', x: 4, y: 5, dir: 'n' as const, decal: 2 },
+    ];
+    const saved = { ...state, deaths };
+    const storage = memory();
+    const savedAt = new Date('2026-01-02T03:04:05.000Z');
+    saveToSlot(storage, 0, saved, 'Deaths', context, savedAt);
+    expect(loadSlot(storage, 0, context)?.deaths).toEqual(deaths);
+
+    const legacyV2 = { ...state } as Record<string, unknown>;
+    delete legacyV2.deaths;
+    expect(migrate(legacyV2, context).deaths).toEqual([]);
+    const legacyStorage = memory();
+    legacyStorage.setItem(
+      SAVE_SLOT_KEYS[1],
+      JSON.stringify({ savedAt: savedAt.toISOString(), label: 'Old v2', state: legacyV2 }),
+    );
+    expect(loadSlot(legacyStorage, 1, context)?.deaths).toEqual([]);
+
+    // Corrupt decal values are rejected instead of being silently loaded.
+    const bad = { ...state, deaths: [{ ...deaths[0], decal: 3 }] };
+    expect(() => migrate(bad, context)).toThrow(SaveError);
   });
 
   it('converts legacy string floor items to the room entry tile', async () => {

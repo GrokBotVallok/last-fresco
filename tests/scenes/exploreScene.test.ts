@@ -1,22 +1,33 @@
 import { describe, expect, it, vi } from 'vitest';
+import { HERO_FRAME_H, HERO_FRAME_W } from '../../src/bootConfig';
+import { HERO_SHEET_COLUMNS } from '../../src/core/constants';
+import { BLOOD_DECAL_TEXTURE_KEYS, DEATH_ANIMATION } from '../../src/core/deathConfig';
 import { DIR_FRAME } from '../../src/core/dir';
+import type { DeathRecord } from '../../src/core/schemas';
 import { Session, type GameLike } from '../../src/core/Session';
 import {
+  BLOOD_DECAL_SIZE,
+  CORPSE_H,
+  CORPSE_W,
   EXPLORE_DEPTH,
   FLOOR_ITEM_SIZE,
   FX_OVERLAY,
+  GROUP_OFFSETS_X,
   HERO_NAME_FONT_SIZE,
   INACTIVE_GROUP_ALPHA,
   MARKER_DOOR,
   MARKER_INSPECT,
   MARKER_ITEM,
   MARKER_SIZE,
+  bloodDecalPosition,
+  corpsePosition,
   floorItemPosition,
   heroNamePosition,
   heroPosition,
   markerRect,
   markerTextureKey,
 } from '../../src/exploreLayout';
+import { deathAnimationFrames } from '../../src/systems/DeathSystem';
 import { ExploreScene } from '../../src/scenes/ExploreScene';
 import { AudioBus } from '../../src/ui/audio';
 import { InputAdapter } from '../../src/ui/InputAdapter';
@@ -42,6 +53,7 @@ interface ImageRecord {
   originY: number | null;
   depth: number | null;
   alpha: number;
+  angle: number;
   destroyed: boolean;
 }
 
@@ -236,6 +248,7 @@ function attachExplore(session: Session, options: { tilemap?: boolean } = {}) {
         originY: null,
         depth: null,
         alpha: 1,
+        angle: 0,
         destroyed: false,
       };
       images.push(record);
@@ -251,6 +264,10 @@ function attachExplore(session: Session, options: { tilemap?: boolean } = {}) {
         },
         setAlpha: (alpha: number) => {
           record.alpha = alpha;
+          return node;
+        },
+        setAngle: (angle: number) => {
+          record.angle = angle;
           return node;
         },
         setDisplaySize: (w: number, h: number) => {
@@ -589,6 +606,186 @@ describe('ExploreScene behaviour', () => {
           displayH: MARKER_SIZE,
         }),
       ]);
+    } finally {
+      host.shutdown();
+      session.destroy();
+    }
+  });
+
+  it('draws blood decals 256×256 and corpses 384×256 only for the current room, stacking same-tile deaths (#32)', async () => {
+    const db = await content();
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), input);
+    const host = attachExplore(session);
+    const deaths: DeathRecord[] = [
+      { heroId: 'gleb', roomId: 'z1_porch', x: 2, y: 3, dir: 'e', decal: 1 },
+      { heroId: 'lera', roomId: 'z1_porch', x: 2, y: 3, dir: 's', decal: 2 },
+      { heroId: 'timur', roomId: 'z1_vestibule', x: 1, y: 1, dir: 'n', decal: 0 },
+    ];
+    try {
+      session.assume({
+        ...session.state,
+        deaths,
+        groups: session.state.groups.map((group, index) =>
+          index === 0 ? { ...group, roomId: 'z1_porch', x: 5, y: 5, dir: 'e' } : group,
+        ),
+      });
+      host.scene.create();
+
+      const decals = host.liveImages().filter((image) => image.key.startsWith('blood_decal_'));
+      expect(decals).toHaveLength(2);
+      expect(decals.map((decal) => decal.key)).toEqual([
+        BLOOD_DECAL_TEXTURE_KEYS[1],
+        BLOOD_DECAL_TEXTURE_KEYS[2],
+      ]);
+      const decalPos = bloodDecalPosition(2, 3);
+      decals.forEach((decal) => {
+        expect(decal).toMatchObject({
+          x: decalPos.x,
+          y: decalPos.y,
+          displayW: BLOOD_DECAL_SIZE,
+          displayH: BLOOD_DECAL_SIZE,
+          originX: 0.5,
+          originY: 1,
+          depth: 3 * EXPLORE_DEPTH.tileStep + EXPLORE_DEPTH.decalOffset,
+        });
+      });
+      expect(BLOOD_DECAL_SIZE).toBe(256);
+
+      const corpses = host.liveImages().filter((image) => image.key.endsWith('_corpse'));
+      expect(corpses).toHaveLength(2);
+      expect(corpses.map((corpse) => corpse.key)).toEqual(['hero_gleb_corpse', 'hero_lera_corpse']);
+      corpses.forEach((corpse, slot) => {
+        const pos = corpsePosition(2, 3, slot);
+        expect(corpse).toMatchObject({
+          x: pos.x,
+          y: pos.y,
+          displayW: CORPSE_W,
+          displayH: CORPSE_H,
+          originX: 0.5,
+          originY: 1,
+          depth: 3 * EXPLORE_DEPTH.tileStep + EXPLORE_DEPTH.corpseOffset + slot,
+        });
+      });
+      expect(CORPSE_W).toBe(384);
+      expect(CORPSE_H).toBe(256);
+      expect(corpses[1]?.x).toBe((corpses[0]?.x ?? 0) + (GROUP_OFFSETS_X[1] ?? 0));
+      expect(host.liveImages().some((image) => image.key === 'hero_timur_corpse')).toBe(false);
+
+      // Switching rooms filters deaths by roomId and returning restores them from state.
+      session.assume({
+        ...session.state,
+        groups: session.state.groups.map((group, index) =>
+          index === 0 ? { ...group, roomId: 'z1_vestibule', x: 5, y: 5 } : group,
+        ),
+      });
+      session.bus.emit('explore:room', { roomId: 'z1_vestibule' });
+      expect(host.liveImages().filter((image) => image.key.endsWith('_corpse')).map((image) => image.key)).toEqual([
+        'hero_timur_corpse',
+      ]);
+      expect(host.liveImages().filter((image) => image.key.startsWith('blood_decal_')).map((image) => image.key)).toEqual([
+        BLOOD_DECAL_TEXTURE_KEYS[0],
+      ]);
+
+      session.assume({
+        ...session.state,
+        groups: session.state.groups.map((group, index) =>
+          index === 0 ? { ...group, roomId: 'z1_porch', x: 5, y: 5 } : group,
+        ),
+      });
+      session.bus.emit('explore:room', { roomId: 'z1_porch' });
+      expect(host.liveImages().filter((image) => image.key.endsWith('_corpse')).map((image) => image.key)).toEqual([
+        'hero_gleb_corpse',
+        'hero_lera_corpse',
+      ]);
+    } finally {
+      host.shutdown();
+      session.destroy();
+    }
+  });
+
+  it('plays the 6-frame death animation per 90 ms on a death event and ends on the corpse texture (#32)', async () => {
+    const db = await content();
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), input);
+    const host = attachExplore(session);
+    try {
+      session.assume({
+        ...session.state,
+        groups: session.state.groups.map((group, index) =>
+          index === 0 ? { ...group, roomId: 'z1_porch', x: 5, y: 5, dir: 'e' } : group,
+        ),
+      });
+      host.scene.create();
+      const record: DeathRecord = { heroId: 'sonya', roomId: 'z1_porch', x: 2, y: 3, dir: 'w', decal: 0 };
+      session.assume({ ...session.state, deaths: [record] });
+      session.bus.emit('death', record);
+
+      const def = db.heroes.find((hero) => hero.id === 'sonya');
+      const spriteFrame = (def?.spriteRow ?? 0) * HERO_SHEET_COLUMNS + DIR_FRAME.w;
+      const frames = deathAnimationFrames('sonya', spriteFrame);
+      expect(frames).toHaveLength(DEATH_ANIMATION.frames);
+      const pos = corpsePosition(2, 3, 0);
+      const animAt = () =>
+        host
+          .liveImages()
+          .find((image) => image.x === pos.x && image.y === pos.y && image.key === 'heroes');
+      const corpseAt = () =>
+        host
+          .liveImages()
+          .find((image) => image.x === pos.x && image.y === pos.y && image.key === 'hero_sonya_corpse');
+      const timers = () => host.delayed.filter((timer) => timer.delay === DEATH_ANIMATION.frameMs);
+
+      const first = frames[0]!;
+      expect(animAt()).toMatchObject({
+        frame: first.frame,
+        displayW: HERO_FRAME_W,
+        displayH: HERO_FRAME_H,
+        alpha: first.alpha,
+        angle: first.angleDeg,
+        originX: 0.5,
+        originY: 1,
+      });
+      expect(corpseAt()).toBeUndefined();
+      expect(timers()).toHaveLength(1);
+      expect(DEATH_ANIMATION.frameMs).toBe(90);
+
+      for (let frame = 1; frame < DEATH_ANIMATION.frames - 1; frame += 1) {
+        const before = timers().length;
+        timers().at(-1)?.cb();
+        expect(timers().length).toBe(before + 1);
+        const expected = frames[frame]!;
+        expect(animAt()).toMatchObject({
+          frame: expected.frame,
+          displayW: HERO_FRAME_W,
+          displayH: HERO_FRAME_H,
+          alpha: expected.alpha,
+          angle: expected.angleDeg,
+        });
+        expect(corpseAt()).toBeUndefined();
+      }
+
+      // Frame 5 (index frames-1) is the corpse texture itself.
+      const beforeCorpseFrame = timers().length;
+      timers().at(-1)?.cb();
+      expect(timers().length).toBe(beforeCorpseFrame + 1);
+      expect(animAt()).toBeUndefined();
+      expect(corpseAt()).toMatchObject({
+        displayW: CORPSE_W,
+        displayH: CORPSE_H,
+        originX: 0.5,
+        originY: 1,
+      });
+
+      // The final timer removes the animation state and leaves the static corpse.
+      timers().at(-1)?.cb();
+      expect(timers().length).toBe(beforeCorpseFrame + 1);
+      expect(corpseAt()).toMatchObject({
+        displayW: CORPSE_W,
+        displayH: CORPSE_H,
+        originX: 0.5,
+        originY: 1,
+      });
     } finally {
       host.shutdown();
       session.destroy();

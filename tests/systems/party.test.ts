@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { BLOOD_DECAL_COUNT } from '../../src/core/deathConfig';
 import { t } from '../../src/core/i18n';
 import type { GameState } from '../../src/core/schemas';
 import { activeGroup, heroById } from '../../src/core/state';
+import { deathSlotIndex } from '../../src/systems/DeathSystem';
 import { createNewGame } from '../../src/systems/GameFactory';
 import {
   assertPartyInvariants,
@@ -416,6 +418,65 @@ describe('PartySystem', () => {
     expect(transferHero(base, 'sonya', 'group_a', 'group_b', 'party').ok).toBe(true);
     expect(splitGroup(alone, 'group_a', ['sonya'], 'party').ok).toBe(true);
     expect(mergeGroups(sized, 'group_a', 'group_b', 'party').ok).toBe(true);
+  });
+
+  it('killHero records a corpse and a 0..2 blood decal on the death tile, once per hero (#32)', async () => {
+    const initial = await newGame();
+    const group = activeGroup(initial);
+    if (!group) throw new Error('group');
+    const killed = killHero(initial, 'gleb');
+    expect(killed.deaths).toHaveLength(1);
+    const record = killed.deaths[0]!;
+    expect(record).toMatchObject({
+      heroId: 'gleb',
+      roomId: group.roomId,
+      x: group.x,
+      y: group.y,
+      dir: group.dir,
+    });
+    expect(record.decal).toBeGreaterThanOrEqual(0);
+    expect(record.decal).toBeLessThan(BLOOD_DECAL_COUNT);
+
+    // Killing an already fallen hero (or assuming a party state) never duplicates the record.
+    const again = killHero(killed, 'gleb');
+    expect(again.deaths).toEqual(killed.deaths);
+
+    // Battle/QTE/event room override moves the corpse with the dropped items.
+    const remote = killHero(killed, 'lera', { roomId: 'z3_dining' });
+    expect(remote.deaths).toHaveLength(2);
+    expect(remote.deaths.find((entry) => entry.heroId === 'lera')).toMatchObject({
+      roomId: 'z3_dining',
+      x: group.x,
+      y: group.y,
+      dir: group.dir,
+    });
+    expect(remote.deaths.find((entry) => entry.heroId === 'gleb')).toEqual(record);
+    expect(validatePartyInvariants(remote)).toEqual([]);
+  });
+
+  it('groupWipe records one corpse per hero on the shared tile with distinct slots (#32)', async () => {
+    const initial = await newGame();
+    const group = activeGroup(initial);
+    if (!group) throw new Error('group');
+    const wiped = groupWipe(initial, 'group_a');
+    expect(wiped.deaths).toHaveLength(3);
+    const roomDeaths = wiped.deaths.filter((entry) => entry.roomId === group.roomId);
+    expect(roomDeaths.map((entry) => entry.heroId)).toEqual(['gleb', 'lera', 'sonya']);
+    for (const entry of roomDeaths) {
+      expect(entry).toMatchObject({
+        roomId: group.roomId,
+        x: group.x,
+        y: group.y,
+        dir: group.dir,
+      });
+      expect(entry.decal).toBeGreaterThanOrEqual(0);
+      expect(entry.decal).toBeLessThan(BLOOD_DECAL_COUNT);
+    }
+    expect(roomDeaths.map((entry) => deathSlotIndex(roomDeaths, entry))).toEqual([0, 1, 2]);
+
+    // Wiping an already empty/removed group adds no records.
+    const again = groupWipe(wiped, 'group_a');
+    expect(again.deaths).toEqual(wiped.deaths);
   });
 
   it('ships UI text for party.no_second and party.wiped', async () => {

@@ -205,7 +205,7 @@ function imageNode(record: RecordedImage): Node {
   return n;
 }
 
-function hero(id = 'gleb'): EngineHero {
+function hero(id = 'gleb', patch: Partial<EngineHero> = {}): EngineHero {
   return {
     id,
     nameKey: `hero.${id}.name`,
@@ -216,6 +216,7 @@ function hero(id = 'gleb'): EngineHero {
     spd: 5,
     prayer: 1,
     items: [],
+    ...patch,
   };
 }
 
@@ -610,18 +611,30 @@ describe('BattleScene enemy rendering (#49)', () => {
       originX: 0,
       originY: 0,
     });
-    expect(alive.allFills.some((fill) => fill.color === BATTLE_COLORS.fallenOverlay)).toBe(false);
+    expect(
+      alive.allFills.some(
+        (fill) =>
+          fill.color === BATTLE_COLORS.fallenOverlay &&
+          fill.x === card.portraitX &&
+          fill.y === card.startY + card.portraitYOffset,
+      ),
+    ).toBe(false);
     expect(alive.lines).toHaveLength(0);
 
     const fallen = await renderBattle({
       rngState: 1,
       flags: {},
-      heroes: [hero({ hp: 0 })],
+      heroes: [hero('gleb', { hp: 0 })],
       enemies: [enemy('a')],
     });
     const fallenPortrait = fallen.images.find((image) => image.key === 'portraits');
     expect(fallenPortrait).toBeDefined();
-    const overlay = fallen.allFills.find((fill) => fill.color === BATTLE_COLORS.fallenOverlay);
+    const overlay = fallen.allFills.find(
+      (fill) =>
+        fill.color === BATTLE_COLORS.fallenOverlay &&
+        fill.x === card.portraitX &&
+        fill.y === card.startY + card.portraitYOffset,
+    );
     expect(overlay).toMatchObject({
       x: card.portraitX,
       y: card.startY + card.portraitYOffset,

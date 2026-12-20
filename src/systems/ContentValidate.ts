@@ -287,9 +287,14 @@ function validatePlan(content: ContentDB, fail: (message: string) => void): void
   const plan = content.plan;
   const expectedPath = content.manifest.plan ?? content.manifest.files.plan;
   if (!plan) {
+    // Generic/full content may omit the plan entirely when the manifest does not link one;
+    // prototype mode requires it separately in validatePrototype. If the manifest links a
+    // plan file, the loader must have produced content.plan.
     if (expectedPath) fail(`missing plan ${expectedPath}`);
     return;
   }
+  // Reverse contract: a loaded plan must be declared in the manifest.
+  if (!expectedPath) fail('plan is not linked from manifest');
   const inBounds = (rect: { x: number; y: number; w: number; h: number }): boolean =>
     rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= plan.width && rect.y + rect.h <= plan.height;
   const roomIds = new Set<string>();
@@ -744,6 +749,8 @@ function validatePrototype(content: ContentDB, opts: ValidateOptions, errors: st
   checkExactSet('ending', content.endings.map((ending) => ending.id), Spec.ENDING_IDS);
 
   // Mansion plan (W5): manifest link, 9 Z1–Z3 rooms, symmetric links and east-wing fog.
+  // PLAN §3.1 fixes the prototype manifest's top-level `plan: "content/plan.json"`;
+  // the loader's `files.plan` fallback is only for older/full manifests.
   if (content.manifest.plan !== Spec.PLAN_FILE) {
     fail(`prototype: manifest.plan must be ${Spec.PLAN_FILE}`);
   }

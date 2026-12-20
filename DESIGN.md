@@ -103,7 +103,7 @@
 | `DocumentScene` | `doc` | `documentConfig.ts` | записка 640×800, фреска 1280×720, тост «Правда +1» |
 | `BattleScene` | `battle` | `battleLayout.ts` | порядок хода, команды/цели/предметы, лог, статусы, скрытие «Бегства» при `noFlee` |
 | `QTEScene` | `qte` | `qteLayout.ts` | 1500/1200 мс (+50% → 2250/1800), урон 6/10, одна попытка |
-| `MapScene` | `map` | `modalLayout.MAP_LAYOUT` | комнаты, маркеры связок, туман Z4+ (сетка-заглушка, #35) |
+| `MapScene` | `map` | `modalLayout.MAP_LAYOUT` | комнаты и маркеры связок, туман Z4+ из `content.plan` (`content/plan.json`, #35); сетка-заглушка — только fallback для синтетического контента без плана |
 | `JournalScene` | `journal` | `JOURNAL_LAYOUT` | вкладки, «Правда X / 3», превью, пустое состояние |
 | `GroupScene` | `groups` | `GROUP_LAYOUT` | карточки связок, ряды героев, потери, передача/разделение/слияние |
 | `InventoryScene` | `inventory` | `INVENTORY_LAYOUT` | вкладки «Герои»/«Мешок», 2 слота + уникальный, иконки 64×64, применение |
@@ -178,4 +178,5 @@
 | #32 | Анимация гибели 5–6 кадров, трупы героев, декали крови | нет; логика гибели и `GroupWipe` есть, живописные файлы `public/art/world/hero_*_corpse.webp` и `blood_decal_*.webp` добавлены (#58), но анимация и подключение — #32 |
 | #33 | Портреты 48×48 с тремя выражениями (5 героев × 3) | 48×48 не внедрены; три выражения есть — лист `portraits.webp` 960×576 (5×3 кадров 192×192, #61): `normal`/`scared`/`hurt`; `hurt` при HP < 30% приоритетнее `scared`, `scared` — в `dialog`/`qte`/`battle` |
 | #41 | Второй шрифт (Pixelify Sans / Press Start 2P / PT Serif), 9-slice панелей, целочисленный масштаб ×2/×3/×4, зоны чипов ≥44 CSS px | нет: один PT Sans, панель = `fillRect` + `strokeRect`, `Phaser.Scale.FIT` |
-| #35 | `PlanSchema` / загрузка `plan.json` | карта рисует сетку-заглушку, туман — по составу комнат |
+
+`#35` (`PlanSchema`/загрузка `plan.json`) закрыт и в список not planned не входит: `MapScene` использует `content.plan` из `content/plan.json`, заглушка `ui/views.ts` — только fallback для синтетического контента без плана.

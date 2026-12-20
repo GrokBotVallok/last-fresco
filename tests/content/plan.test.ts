@@ -107,6 +107,31 @@ describe('ContentValidate plan rules (#35)', () => {
     expect(manifestErrors).toContain('prototype: manifest.plan must be content/plan.json');
   });
 
+  it('defines generic plan-link behavior for linked, unlinked and omitted plans', () => {
+    // Generic/full content without a plan and without a manifest link is valid.
+    const omitted = clonePrototype();
+    delete omitted.plan;
+    delete omitted.manifest.plan;
+    delete omitted.manifest.files.plan;
+    const omittedErrors = validateContent(omitted, { ...opts, mode: 'full' });
+    expect(omittedErrors.some((error) => error.includes('plan'))).toBe(false);
+
+    // A loaded plan must be declared in the manifest (reverse link contract).
+    const unlinked = clonePrototype();
+    delete unlinked.manifest.plan;
+    delete unlinked.manifest.files.plan;
+    expect(validateContent(unlinked, { ...opts, mode: 'full' })).toContain('plan is not linked from manifest');
+
+    // The files.plan fallback satisfies the generic link contract, but prototype
+    // mode still requires the top-level manifest.plan from PLAN §3.1.
+    const viaFiles = clonePrototype();
+    viaFiles.manifest.files.plan = viaFiles.manifest.plan!;
+    delete viaFiles.manifest.plan;
+    const filesErrors = validateContent(viaFiles, opts);
+    expect(filesErrors).not.toContain('plan is not linked from manifest');
+    expect(filesErrors).toContain('prototype: manifest.plan must be content/plan.json');
+  });
+
   it('checks the canonical nine rooms and east-wing fog', () => {
     const missingRoom = clonePrototype();
     missingRoom.plan!.rooms = missingRoom.plan!.rooms.filter((room) => room.id !== 'z1_cloakroom');

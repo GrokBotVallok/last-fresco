@@ -84,6 +84,7 @@ export async function loadContent(read: (path: string) => Promise<string>): Prom
   const endings = parseWith(files.endings, await read(files.endings), EndingSchema.array());
   const i18n = parseWith(files.i18n, await read(files.i18n), I18nSchema);
   const testSaves = parseWith(files.testSaves, await read(files.testSaves), TestSaveSchema.array());
+  // Prototype manifest declares top-level `plan` (PLAN §3.1); `files.plan` is a legacy/full fallback.
   const planPath = manifest.plan ?? files.plan;
   const plan = planPath ? parseWith(planPath, await read(planPath), PlanSchema) : undefined;
   const runtime: RoomRuntime[] = [];

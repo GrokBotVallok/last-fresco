@@ -1,6 +1,6 @@
 # Архитектура
 
-Актуализировано под прототип Z1–Z3 и итог пилота ×16 (влиты #42–#54, #63, #65–#67, #70–#73, #76, #35; #32 — гибель, трупы и декали крови). Правила игры живут в TypeScript-модулях `src/core`, `src/systems`, `src/battle`, которые не импортируют Phaser (это проверяет `tests/core/noEngine.test.ts`). Сцены только рисуют состояние и пробрасывают ввод. `Session` — единственный объект, который владеет `GameState` и запускает сцены/режимы.
+Актуализировано под прототип Z1–Z3 и итог пилота ×16 (влиты #42–#54, #63, #65–#67, #70–#73, #76, #35; #32 — гибель, трупы и декали крови). Архитектурные решения следующего этапа (режим `full`, снимок прототипа, сейвы v3, ленивая загрузка зон) — ADR [`ADR-full-mode.md`](ADR-full-mode.md), см. раздел «ADR: режим `full` и контент-пак». Правила игры живут в TypeScript-модулях `src/core`, `src/systems`, `src/battle`, которые не импортируют Phaser (это проверяет `tests/core/noEngine.test.ts`). Сцены только рисуют состояние и пробрасывают ввод. `Session` — единственный объект, который владеет `GameState` и запускает сцены/режимы.
 
 Случайность — детерминированный mulberry32 (`src/core/Rng.ts`), состояние `rngState` хранится в `GameState` и сохраняется. Порядок обращений к RNG в бою, событиях и встречах фиксирован; `Math.random()` в правилах не используется.
 
@@ -36,7 +36,23 @@
 - **Запрет:** в сценах, системах, бою, UI и утилитах не должно быть россыпей магических чисел и строк; строковые метки — только через константы/конфиг, контент или i18n. Единственное допустимое место для литерала — объявление именованной константы/конфига или контентный JSON/i18n.
 - **План ×16 (пилот завершён: #42–#54, #63, #65–#67, #70–#73):** `WORLD_SCALE = 16` и `SCREEN_SCALE = 4`, масштабирование сцены, перенос координат, размеров, отступов, шрифтов и таймингов выполняйте через константы/конфиги и производные (`base × scale`), а не через новые литералы; вынесенные значения сопровождайте комментарием о происхождении. Профильные модули: `src/bootConfig.ts`, `src/renderConfig.ts`, `src/documentConfig.ts`, `src/exploreLayout.ts`, `src/core/tilemapConfig.ts`, `src/ui/*Layout/config.ts`. См. `PLAN.md` §1.1 п. 8, §1.3 и `план-х16.md`.
 
+## ADR: режим `full` и контент-пак (принято 20.12.2026; документ — [`ADR-full-mode.md`](ADR-full-mode.md))
+
+Архитектурные решения следующего этапа зафиксированы в [`ADR-full-mode.md`](ADR-full-mode.md) (источники: [`PLAN-NEXT.md`](PLAN-NEXT.md) §2.2, §3.1, §9.1 п. 3–4). Ниже — сводка; разделы ниже по документу описывают **фактическое состояние на `main` @ `3a069aa`** (прототип Z1–Z3) и не переписываются.
+
+| # | Решение | Суть | Где меняется (волна F1, `PLAN-NEXT.md` §7 п. 9–12) |
+|---|---|---|---|
+| 1 | `public/content/` = полная версия | Один активный контент-пак — надмножество прототипа: `manifest.mode = "full"`, `manifest.schemaVersion = 2` (схема уже допускает `'full'` — `src/core/schemas.ts:547`); id Z1–Z3 сохраняются (`01` §0); прототипного контента в `public/` не остаётся. Конец прототипа решает контент: в снимке `z4_corridor` — stub с `ev_proto_end`, в полном контенте — реальная Z4; проверок `manifest.mode` в `EventRunner`/`Session` нет | F4–F6 (#86, #89 — контракты и снимок) |
+| 2 | Снимок прототипа Z1–Z3 | `content-src/prototype/content/*.json`, `content-src/prototype/maps/*.tmj`, `content-src/prototype/i18n/ru.json`, `manifest.json` (`schemaVersion: 2`, `mode: "prototype"`). Регрессия: `validate-content --mode prototype --root content-src/prototype` (`tools/validate-content.ts`) + `PrototypeSpec`/`PrototypeValidator` без изменений. Снимок не ломается бампом состояния: версии отвязаны, в снимке нет `GameState`-сейвов (`test-saves.json` — только `id/endingId/alive/flags`), контентные схемы расширяются только необязательными полями | F1 (#89) |
+| 3 | Сохранения `schemaVersion: 3` | `SCHEMA_VERSION = 3` для `GameState`/сейвов (`src/core/constants.ts`, `GameFactory` пишет 3); `MIGRATIONS[2→3]` в существующий цикл `migrate` (`SaveSystem.ts:346-362`, `MIGRATIONS` — `SaveSystem.ts:217-219`): цепочка v0/v1 → v2 → v3, дефолты `finalChoice: null`, `repaint: {}`, `timers: []` без потери данных, типизация по §3.1; **`ManifestSchema.schemaVersion` = `CONTENT_SCHEMA_VERSION = 2`** (не бампается, снимок валиден без изменений); ключи `game.save.v2.slot1..3`/`game.save.v2.auto` по умолчанию не переименовываются (версия — в `state.schemaVersion`; опция F1 — `game.save.v3.*` с одноразовым чтением v2-ключей); сейв прототипа v2 читается, мигрирует 2→3 и загружается (тест F1/F10); даунгрейд v3 → v2 не поддерживается и отклоняется существующим `SaveError` | F1 (#86, #88) |
+| 4 | Ленивая загрузка зон | При росте с 10 до 22 карт и арта видеопамять и время старта растут: загрузка ассетов по зонам (конфиг `zoneAssets`/`*Assets` по образцу `BOOT_SPRITESHEETS`/`BOOT_IMAGES`, `src/bootConfig.ts:43,62`), прогресс-бар и метрика старта < 5 с сохраняются; **включается/уточняется по замерам** #64 — при запасе допустима полная предзагрузка | F1 (контракт), F7 |
+
+- Последствия для F1: `GameState` v3 (#86), `MonsterDef`/`ItemDef.battleEffect` (#87), `MIGRATIONS[2→3]` и тест-фикстура сейва прототипа v2 → v3 (#88), снимок `content-src/prototype/` и CLI `--root` (#89); карты/ассеты общие (`content-src/maps/*.json` → `public/maps/*.tmj`, тайлсет `margin`/`spacing` 2 px, `WORLD_TILE = 256`). Детали, альтернативы и риски — [`ADR-full-mode.md`](ADR-full-mode.md); канон id/текстов — `docs/FULL-DESIGN.md` (F0, после его создания), в ADR не выдумывается.
+- Строка `SCHEMA_VERSION | 2` в таблице §Экран и мир — исторический факт на `main` @ `3a069aa`; по ADR станет `SCHEMA_VERSION = 3` и отдельная `CONTENT_SCHEMA_VERSION = 2` для манифеста.
+
 ## Состояние (`GameState` v2)
+
+> Историческое описание v2 на `main` @ `3a069aa`. По ADR ([`ADR-full-mode.md`](ADR-full-mode.md)) в F1 состояние станет **v3**: `schemaVersion: 3` (`SCHEMA_VERSION = 3`), `finalChoice: string | null`, типизированные `repaint`/`timers`; `ManifestSchema.schemaVersion` останется `2` (`CONTENT_SCHEMA_VERSION = 2`).
 
 Схемы — Zod в `src/core/schemas.ts`.
 
@@ -132,6 +148,8 @@ interface GameState {
 
 ### `SaveSystem.ts`
 
+> *Планируемое по ADR ([`ADR-full-mode.md`](ADR-full-mode.md)):* в F1 (`#88`) в цикл `migrate` добавляется `MIGRATIONS[2→3]` (цепочка v0/v1 → v2 → v3), `GameFactory` пишет `schemaVersion: 3`; ключи `game.save.v2.*` по умолчанию сохраняются, даунгрейд v3 → v2 не поддерживается. Описание ниже — фактическое состояние на `main` @ `3a069aa`.
+
 - Ключи: `SAVE_SLOT_KEYS = ['game.save.v2.slot1', 'game.save.v2.slot2', 'game.save.v2.slot3']`, `SAVE_AUTO_KEY = 'game.save.v2.auto'`; blob — `{ savedAt, label, state }`. `SAVE_KEY` из `core/constants.ts` — legacy-ключ `poslednyaya-freska:v1`, реэкспортируется как `LEGACY_SAVE_KEY`.
 - `readStore(storage, context)` возвращает `SaveStore { slots: [3], autosave, errors }`: ошибки чтения/миграции собираются отдельно в `errors`, валидные слоты при этом возвращаются.
 - `migrateLegacyIfNeeded`: одноразовый перенос legacy-контейнера в v2-ключи. Существующие v2-ключи приоритетнее; несовместимый/повреждённый legacy не блокирует чтение/запись v2 и остаётся в `localStorage` резервом (удаляется только после успешной миграции всех записей); нечитаемый v2-ключ также сохраняет legacy-резерв. При ошибке записи (например, `QuotaExceededError`) частично записанные в этом проходе ключи откатываются.
@@ -190,6 +208,8 @@ Phaser не создаёт объект сцены заново: `scene.start` /
 `InputAdapter` (`src/ui/InputAdapter.ts`) хранит очередь нажатий и удерживаемые клавиши; раскладка движения — стрелки и WASD. Подтверждение в общем случае — `isConfirm` (`widgets.ts`): `Enter`, `Space`, `NumpadEnter`, `KeyZ`; `E` дополнительно принимается как алиас подтверждения/осмотра через `isConfirmOrInteract` (меню, диалог, бой, экраны, исследование); `isConfirm` по-прежнему исключает `E`, поэтому QTE его не засчитывает. Отмена — `isCancel`: `Escape`, `KeyX`. В QTE засчитываются только клавиши из `spec.keys` (`Space`/`Enter`), остальные дают провал. В исследовании `Session.handleKey`: `I` — инвентарь, `G` — группы (гейт `intro_vestibule_seen`), `J` — журнал, `M` — карта (гейт `map_opened`), `Tab` — переключение связки (гейт `intro_vestibule_seen` + две живые связки), `Esc/X` — пауза, `Enter/Z` (и `E`) — взаимодействие. В `longAction` `Esc/X` отменяет, а `G/I/J/M/Tab` показывают тост «занято»; движение и прочий ввод заблокированы. `touchControls.ts` строит экранный d-pad и кнопки с подписями из `ru.json` (`touch.*`/`ui.*`), QTE-кнопка видна только в режиме `qte`.
 
 ## Контент и карты
+
+> *Планируемое по ADR ([`ADR-full-mode.md`](ADR-full-mode.md)):* в F1 (`#89`) текущий набор Z1–Z3 переносится без изменений в снимок `content-src/prototype/` (`manifest.schemaVersion: 2`, `mode: "prototype"`; регрессия — `validate-content --mode prototype --root content-src/prototype`), а `public/content/` становится набором полной версии (`manifest.mode = "full"`, `manifest.schemaVersion = 2`). Описание ниже — фактическое состояние прототипа на `main` @ `3a069aa`.
 
 `public/content/*` (Zod-схемы из `src/core/schemas.ts`, загрузка — `src/core/ContentLoader.ts`):
 

@@ -42,6 +42,8 @@ function mapItem(def: ItemDef, source: ItemSource): BattleItem {
   };
   if (lockAmount != null) item.lockAmount = lockAmount;
   if (prayerBonus != null) item.prayerBonus = prayerBonus;
+  if (effect?.chancePercent != null) item.chancePercent = effect.chancePercent;
+  if (effect?.studioOnly != null) item.studioOnly = effect.studioOnly;
   if (targets != null) item.targets = targets;
   if (def.passive) {
     const passive: ItemPassive = { ...def.passive };
@@ -109,6 +111,9 @@ export function buildBattle(state: GameState, content: ContentDB, encounterId: s
       if (def.kitWeak === true) enemy.kitWeak = true;
       if (def.prayImmune === true) enemy.prayImmune = true;
       if (def.noFlee === true) enemy.noFlee = true;
+      if (def.fog === true) enemy.fog = true;
+      if (def.summon) enemy.summon = def.summon;
+      if (def.vulnerableAfter) enemy.vulnerableAfter = def.vulnerableAfter;
       enemies.push(enemy);
     }
   }

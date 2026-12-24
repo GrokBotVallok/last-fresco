@@ -141,4 +141,76 @@ describe('ContentValidate v2 contracts', () => {
     expect(errors).toContain('cassette note_01');
     expect(errors).toContain('cassette cassette_01 flagOnHeard other_flag');
   });
+
+  it('validates F1 monster summon/vulnerableAfter and item battleEffect references (#87)', () => {
+    const clone = clonePrototype();
+    const i18n = clone.i18n as Record<string, unknown>;
+    i18n.f1_monster_name = 'Хозяин слоёв';
+    i18n.f1_item_name = 'Магнитофон';
+    i18n.f1_item_desc = 'Стационарный магнитофон';
+    i18n.cassette_01_title = 'Кассета';
+    i18n.cassette_01_body = 'Расшифровка';
+    clone.notes.push({
+      id: 'cassette_01',
+      kind: 'cassette',
+      titleKey: 'cassette_01_title',
+      bodyKey: 'cassette_01_body',
+      flagOnHeard: 'cassette_01_heard',
+      truth: 1,
+    });
+    clone.monsters.push({
+      id: 'boss_seversky',
+      nameKey: 'f1_monster_name',
+      hp: 200,
+      atk: 14,
+      def: 4,
+      spd: 5,
+      boss: true,
+      noFlee: true,
+      pattern: 'seversky',
+      fog: true,
+      summon: { monsterId: 'wet_shadow', count: 'aliveMinusOne' },
+      vulnerableAfter: [{ flag: 'read_fresco_07' }, { cassetteHeard: 'cassette_01' }],
+    });
+    clone.items.push(
+      {
+        id: 'dictaphone_spare',
+        nameKey: 'f1_item_name',
+        descKey: 'f1_item_desc',
+        icon: 20,
+        category: 'spare',
+        battleEffect: { type: 'dictaphone', prayerBonus: 1, studioOnly: 'z1_vestibule', targets: 'self' },
+      },
+      {
+        id: 'flash_camera_spare',
+        nameKey: 'f1_item_name',
+        descKey: 'f1_item_desc',
+        icon: 21,
+        category: 'spare',
+        battleEffect: { type: 'flash', chancePercent: 50, targets: 'enemy' },
+      },
+    );
+    expect(validateContent(clone, { fileExists: () => true, mode: 'full' })).toEqual([]);
+
+    const seversky = clone.monsters.find((monster) => monster.id === 'boss_seversky');
+    if (!seversky) throw new Error('boss_seversky');
+    seversky.summon = { monsterId: 'missing_summon', count: 'aliveMinusOne' };
+    seversky.vulnerableAfter = [
+      { cassetteHeard: 'missing_cassette' },
+      { hasItem: { item: 'missing_item', scope: 'any' } },
+    ];
+    const dictaphone = clone.items.find((item) => item.id === 'dictaphone_spare');
+    if (!dictaphone?.battleEffect) throw new Error('dictaphone_spare');
+    dictaphone.battleEffect.studioOnly = 'missing_room';
+    const flash = clone.items.find((item) => item.id === 'flash_camera_spare');
+    if (!flash?.battleEffect) throw new Error('flash_camera_spare');
+    flash.battleEffect.chancePercent = 150;
+
+    const errors = validateContent(clone, { fileExists: () => true, mode: 'full' });
+    expect(errors).toContain('monster boss_seversky summon missing_summon');
+    expect(errors).toContain('monster boss_seversky condition cassette missing_cassette');
+    expect(errors).toContain('monster boss_seversky condition item missing_item');
+    expect(errors).toContain('item dictaphone_spare battleEffect studioOnly missing_room');
+    expect(errors).toContain('item flash_camera_spare battleEffect chancePercent 150');
+  });
 });

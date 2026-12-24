@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineConfig, EngineEnemy, EngineHero } from '../../src/battle/types';
 import { SCREEN_H, SCREEN_W } from '../../src/core/constants';
+import type { I18nTree } from '../../src/core/schemas';
 import { Session, type GameLike } from '../../src/core/Session';
 import { BattleScene } from '../../src/scenes/BattleScene';
 import { QTEScene } from '../../src/scenes/QTEScene';
@@ -16,7 +19,7 @@ import {
 import { DEATH_ANIMATION } from '../../src/core/deathConfig';
 import { MS_PER_SECOND, QTE_COLORS, QTE_LAYOUT as Q } from '../../src/ui/qteLayout';
 import { InputAdapter } from '../../src/ui/InputAdapter';
-import { DANGER, GOLD } from '../../src/ui/theme';
+import { DANGER, GOLD, TEAL } from '../../src/ui/theme';
 import { content } from '../helpers';
 
 vi.mock('phaser', () => {
@@ -266,13 +269,18 @@ interface BattleRender {
   background: string[];
 }
 
-async function renderBattle(config: EngineConfig): Promise<BattleRender> {
+async function renderBattle(
+  config: EngineConfig,
+  keys: string[] = [],
+  i18nOverride?: I18nTree,
+): Promise<BattleRender> {
   const images: RecordedImage[] = [];
   const texts: TextRecord[] = [];
   const graphicsLogs: GraphicsLog[] = [];
   const zones: ZoneRecord[] = [];
   const background: string[] = [];
-  const db = await content();
+  const baseDb = await content();
+  const db = i18nOverride ? { ...baseDb, i18n: i18nOverride } : baseDb;
   const audio = new AudioBus();
   const session = new Session(fakeGame(), db, db.i18n, audio, new InputAdapter());
   session.mode = 'battle';
@@ -349,6 +357,7 @@ async function renderBattle(config: EngineConfig): Promise<BattleRender> {
   host.scene = { isActive: () => true, stop: () => undefined };
   try {
     scene.create();
+    for (const code of keys) session.battleKey?.(code);
   } finally {
     session.destroy();
   }
@@ -647,6 +656,129 @@ describe('BattleScene enemy rendering (#49)', () => {
       expect(line.color).toBe(BATTLE_COLORS.crack);
       expect(line.lineWidth).toBe(card.crack.lineWidth);
     }
+  });
+});
+
+describe('BattleScene thermal_lamp weakness highlight (#78)', () => {
+  const ruI18n = JSON.parse(
+    readFileSync(path.resolve('public/i18n/ru.json'), 'utf8'),
+  ) as I18nTree;
+  const lamp = {
+    id: 'thermal_lamp',
+    kind: 'none' as const,
+    power: 0,
+    consume: false,
+    source: 'unique' as const,
+    passive: { revealsWeakness: true },
+  };
+  const lampSpare = {
+    id: 'thermal_lamp_spare',
+    kind: 'none' as const,
+    power: 0,
+    consume: false,
+    source: 'bag' as const,
+  };
+  const kit = {
+    id: 'restorer_kit',
+    kind: 'none' as const,
+    power: 0,
+    consume: false,
+    source: 'slot' as const,
+    passive: { kitWeakBonus: 4, opensSeams: true },
+  };
+  const flash = {
+    id: 'flash_camera',
+    kind: 'flash' as const,
+    power: 0,
+    consume: false,
+    source: 'slot' as const,
+  };
+  const ragDoll: EngineEnemy = { ...enemy('rag_doll'), kitWeak: true, prayImmune: true };
+  const moldRat: EngineEnemy = { ...enemy('mold_rat'), prayImmune: true };
+
+  it('shows the weakness label in the target plate only with thermal_lamp', async () => {
+    const withLamp = await renderBattle(
+      {
+        rngState: 1,
+        flags: {},
+        heroes: [hero('gleb', { items: [lamp, kit] })],
+        enemies: [ragDoll],
+      },
+      [],
+      ruI18n,
+    );
+    const label = withLamp.texts.find((entry) => entry.text.includes('Уязвимости:'));
+    expect(label?.text).toBe('Уязвимости: швы');
+    expect(label?.color).toBe(TEAL);
+    expect(label?.size).toBe(BATTLE_FONTS.small);
+    expect(label?.y).toBe(L.targetPlate.textY);
+
+    const withoutLamp = await renderBattle(
+      {
+        rngState: 1,
+        flags: {},
+        heroes: [hero('gleb', { items: [kit] })],
+        enemies: [ragDoll],
+      },
+      [],
+      ruI18n,
+    );
+    expect(withoutLamp.texts.some((entry) => entry.text.includes('Уязвимости:'))).toBe(false);
+
+    const withSpare = await renderBattle(
+      {
+        rngState: 1,
+        flags: {},
+        heroes: [hero('gleb', { items: [lampSpare, kit] })],
+        enemies: [ragDoll],
+      },
+      [],
+      ruI18n,
+    );
+    expect(withSpare.texts.some((entry) => entry.text.includes('Уязвимости:'))).toBe(false);
+  });
+
+  it('does not highlight a target with nothing exploitable (mold_rat)', async () => {
+    const render = await renderBattle(
+      {
+        rngState: 1,
+        flags: {},
+        heroes: [hero('gleb', { items: [lamp, kit, flash] })],
+        enemies: [moldRat],
+      },
+      [],
+      ruI18n,
+    );
+    expect(render.texts.some((entry) => entry.text.includes('Уязвимости:'))).toBe(false);
+  });
+
+  it('marks items effective against the current target in the item menu when the lamp is active', async () => {
+    const render = await renderBattle(
+      {
+        rngState: 1,
+        flags: {},
+        heroes: [hero('gleb', { items: [lamp, kit, flash] })],
+        enemies: [ragDoll],
+      },
+      ['ArrowDown', 'Enter'],
+      ruI18n,
+    );
+    const effective = render.texts.filter((entry) => entry.text.includes('эффективно'));
+    expect(effective.some((entry) => entry.text.includes('Набор реставратора'))).toBe(true);
+    expect(effective.some((entry) => entry.text.includes('Фотоаппарат'))).toBe(false);
+    expect(effective.every((entry) => entry.color === TEAL || entry.color === GOLD)).toBe(true);
+
+    const withoutLamp = await renderBattle(
+      {
+        rngState: 1,
+        flags: {},
+        heroes: [hero('gleb', { items: [kit, flash] })],
+        enemies: [ragDoll],
+      },
+      ['ArrowDown', 'Enter'],
+      ruI18n,
+    );
+    expect(withoutLamp.texts.some((entry) => entry.text.includes('эффективно'))).toBe(false);
   });
 });
 

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { BattleEngine } from '../battle/BattleEngine';
 import type { BattleItem, Command, EngineStatus } from '../battle/types';
+import { revealedWeaknesses, type WeaknessKind } from '../battle/weakness';
 import { DEATH_ANIMATION } from '../core/deathConfig';
 import { audioOf, sessionOf } from '../ui/registry';
 import { heroPortraitFrame } from '../ui/portraits';
@@ -16,10 +17,17 @@ import {
   BOSS_DISPLAY_SIZE,
   ENEMY_DISPLAY_SIZE,
 } from '../ui/battleLayout';
-import { DANGER, GOLD, GOOD, INK, MUTED, SCREEN_H, SCREEN_W } from '../ui/theme';
+import { DANGER, GOLD, GOOD, INK, MUTED, SCREEN_H, SCREEN_W, TEAL } from '../ui/theme';
 import { DrawList, bar, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
 const COMMANDS = ['ui.attack', 'ui.item', 'ui.pray', 'ui.flee'] as const;
+
+/** `ru.json` labels for the thermal_lamp weakness highlight (02 §1.3). */
+const WEAKNESS_LABEL_KEYS: Record<WeaknessKind, string> = {
+  kit: 'battle.weakness.kit',
+  flash: 'battle.weakness.flash',
+  pray: 'battle.weakness.pray',
+};
 
 export class BattleScene extends Phaser.Scene {
   private draw = new DrawList(this);
@@ -42,6 +50,8 @@ export class BattleScene extends Phaser.Scene {
   private fallenFrames = new Map<string, number>();
   /** Heroes observed alive in this battle; distinguishes a battle death from a pre-dead card. */
   private seenLiving = new Set<string>();
+  /** Last hero who was choosing a command; keeps the thermal_lamp highlight during animations. */
+  private activeHeroId = '';
 
   constructor() {
     super('Battle');
@@ -65,6 +75,7 @@ export class BattleScene extends Phaser.Scene {
     this.signaledBossSeams = false;
     this.fallenFrames.clear();
     this.seenLiving.clear();
+    this.activeHeroId = '';
     this.cameras.main.setBackgroundColor(BATTLE_COLORS.backdropCss);
     const session = sessionOf(this);
     const config = session.battleConfig;
@@ -347,6 +358,20 @@ export class BattleScene extends Phaser.Scene {
     return labels;
   }
 
+  /**
+   * Passive thermal_lamp highlight (02 §1.3, §5.4): labels for the weaknesses the
+   * acting hero can exploit against the target. Empty without the lamp passive.
+   */
+  private weaknessLabels(heroId: string, enemyId: string): string[] {
+    if (!heroId) return [];
+    const hero = this.engine.combatant(heroId);
+    const target = this.engine.combatant(enemyId);
+    const session = sessionOf(this);
+    return revealedWeaknesses(hero.items, target).map((weakness) =>
+      session.text(WEAKNESS_LABEL_KEYS[weakness.kind]),
+    );
+  }
+
   private render(status: EngineStatus): void {
     this.draw.clear();
     const session = sessionOf(this);
@@ -363,7 +388,8 @@ export class BattleScene extends Phaser.Scene {
     ].sort((a, b) => (b.spd - a.spd) || (Number(b.hero) - Number(a.hero)));
     const strip = L.turnStrip;
     panel(g, strip.x, strip.y, strip.width, strip.height, BATTLE_COLORS.strip, BATTLE_ALPHA.strip);
-    const activeId = status.kind === 'input' ? status.heroId : '';
+    const activeId = status.kind === 'input' ? status.heroId : this.activeHeroId;
+    if (status.kind === 'input') this.activeHeroId = status.heroId;
     order.forEach((entry, index) => {
       const live = this.engine.combatant(entry.id);
       const current = entry.id === activeId;
@@ -385,11 +411,17 @@ export class BattleScene extends Phaser.Scene {
         size: BATTLE_FONTS.small,
         color: live.alive ? INK : MUTED,
       });
-      const statuses = this.statusLabels(enemy.id).join(' · ');
+      const statusList = this.statusLabels(enemy.id);
+      const statusCount = statusList.length;
+      const weaknessList = this.weaknessLabels(activeId, enemy.id);
+      if (weaknessList.length > 0) {
+        statusList.push(`${session.text('battle.weakness.revealed')} ${weaknessList.join(' · ')}`);
+      }
+      const statuses = statusList.join(' · ');
       if (statuses) {
         this.draw.text(label.x + label.width + plate.statusGap, plate.textY, statuses, {
           size: BATTLE_FONTS.small,
-          color: GOLD,
+          color: weaknessList.length > 0 && statusCount === 0 ? TEAL : GOLD,
           width: plate.statusWidth,
         });
       }
@@ -549,15 +581,29 @@ export class BattleScene extends Phaser.Scene {
       const selected = this.phase === 'ally' ? this.ally : this.item;
       const visible = menu.visibleItems;
       const start = Math.max(0, Math.min(selected - visible + 1, list.length - visible));
+      const effectiveIds = new Set<string>();
+      const menuEnemy = config.enemies[this.targetEnemyIndex()];
+      if (this.phase === 'item' && menuEnemy) {
+        const target = this.engine.combatant(menuEnemy.id);
+        for (const weakness of revealedWeaknesses(items, target)) {
+          for (const id of weakness.itemIds) effectiveIds.add(id);
+        }
+      }
       list.slice(start, start + visible).forEach((id, offset) => {
         const index = start + offset;
         const isSelected = index === selected;
         const passive = this.phase === 'item' && this.isPassive(items[index]);
+        const effective = this.phase === 'item' && effectiveIds.has(id);
         const label = this.phase === 'ally' ? this.nameOf(id) : session.itemName(id);
+        const suffix = effective
+          ? session.text('battle.weakness.effective')
+          : passive
+            ? session.text('ui.passive')
+            : '';
         const y = menu.listStartY + offset * menu.listStepY;
-        this.draw.text(menu.listTextX, y, passive ? `${label} · ${session.text('ui.passive')}` : label, {
+        this.draw.text(menu.listTextX, y, suffix ? `${label} · ${suffix}` : label, {
           size: BATTLE_FONTS.small,
-          color: isSelected ? GOLD : passive ? MUTED : INK,
+          color: isSelected ? GOLD : effective ? TEAL : passive ? MUTED : INK,
           width: menu.listTextWidth,
         });
         this.draw.zone(menu.listZoneX, y, menu.listZoneWidth, menu.listZoneHeight, () => {

@@ -1,0 +1,70 @@
+[
+  {
+    "id": "gleb",
+    "nameKey": "hero.gleb.name",
+    "roleKey": "hero.gleb.role",
+    "blurbKey": "hero.gleb.blurb",
+    "maxHp": 44,
+    "atk": 8,
+    "def": 6,
+    "spd": 4,
+    "prayer": 3,
+    "uniqueItem": "thermal_lamp",
+    "startSlots": [
+      "medkit"
+    ],
+    "spriteRow": 0
+  },
+  {
+    "id": "lera",
+    "nameKey": "hero.lera.name",
+    "roleKey": "hero.lera.role",
+    "blurbKey": "hero.lera.blurb",
+    "maxHp": 32,
+    "atk": 6,
+    "def": 9,
+    "spd": 5,
+    "prayer": 4,
+    "uniqueItem": "flash_camera",
+    "spriteRow": 1
+  },
+  {
+    "id": "timur",
+    "nameKey": "hero.timur.name",
+    "roleKey": "hero.timur.role",
+    "blurbKey": "hero.timur.blurb",
+    "maxHp": 36,
+    "atk": 11,
+    "def": 5,
+    "spd": 5,
+    "prayer": 4,
+    "uniqueItem": "restorer_kit",
+    "spriteRow": 2
+  },
+  {
+    "id": "sonya",
+    "nameKey": "hero.sonya.name",
+    "roleKey": "hero.sonya.role",
+    "blurbKey": "hero.sonya.blurb",
+    "maxHp": 26,
+    "atk": 8,
+    "def": 3,
+    "spd": 9,
+    "prayer": 5,
+    "uniqueItem": "lockpicks",
+    "spriteRow": 3
+  },
+  {
+    "id": "mark",
+    "nameKey": "hero.mark.name",
+    "roleKey": "hero.mark.role",
+    "blurbKey": "hero.mark.blurb",
+    "maxHp": 28,
+    "atk": 4,
+    "def": 4,
+    "spd": 3,
+    "prayer": 10,
+    "uniqueItem": "dictaphone",
+    "spriteRow": 4
+  }
+]

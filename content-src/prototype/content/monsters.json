@@ -1,0 +1,46 @@
+[
+  {
+    "id": "wet_shadow",
+    "nameKey": "monster.wet_shadow.name",
+    "hp": 12,
+    "atk": 5,
+    "def": 1,
+    "spd": 4,
+    "pattern": "basic",
+    "ghost": true
+  },
+  {
+    "id": "mold_rat",
+    "nameKey": "monster.mold_rat.name",
+    "hp": 8,
+    "atk": 3,
+    "def": 0,
+    "spd": 7,
+    "pattern": "basic",
+    "prayImmune": true
+  },
+  {
+    "id": "rag_doll",
+    "nameKey": "monster.rag_doll.name",
+    "hp": 18,
+    "atk": 7,
+    "def": 2,
+    "spd": 4,
+    "pattern": "basic",
+    "kitWeak": true,
+    "prayImmune": true
+  },
+  {
+    "id": "boss_butler",
+    "nameKey": "monster.boss_butler.name",
+    "hp": 100,
+    "atk": 9,
+    "def": 4,
+    "spd": 4,
+    "pattern": "butler",
+    "boss": true,
+    "kitWeak": true,
+    "prayImmune": true,
+    "noFlee": true
+  }
+]

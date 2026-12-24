@@ -1,0 +1,13 @@
+[
+  {
+    "id": "ending_0",
+    "titleKey": "ending.zero.title",
+    "bodyKeys": [
+      "ending.zero.p1",
+      "ending.zero.p2"
+    ],
+    "when": {
+      "survivors": 0
+    }
+  }
+]

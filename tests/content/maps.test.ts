@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '../../src/core/ContentLoader';
+import { SNAPSHOT_MANIFEST_PATH, loadContent } from '../../src/core/ContentLoader';
 import { MAP_IDS } from '../../src/core/mapIds';
 import { validateContent } from '../../src/systems/ContentValidate';
 import { ALL_ROOMS } from '../../src/systems/PrototypeSpec';
@@ -11,10 +11,18 @@ import { analyzeRooms } from '../../src/systems/PrototypeValidator';
 
 const repoRoot = path.resolve('.');
 const publicRoot = path.join(repoRoot, 'public');
+const snapshotRoot = path.join(repoRoot, 'content-src', 'prototype');
 const srcDir = path.join(repoRoot, 'content-src', 'maps');
 
 async function loadRealContent() {
   return loadContent(async (file) => readFileSync(path.join(publicRoot, file), 'utf8'));
+}
+
+async function loadSnapshotContent() {
+  return loadContent(
+    async (file) => readFileSync(path.join(snapshotRoot, file), 'utf8'),
+    SNAPSHOT_MANIFEST_PATH,
+  );
 }
 
 describe('prototype Z1-Z3 maps', () => {
@@ -39,9 +47,18 @@ describe('prototype Z1-Z3 maps', () => {
     }
   });
 
-  it('passes prototype validation including the 31-subset BFS on the shipped content', async () => {
-    const content = await loadRealContent();
+  it('passes prototype validation including the 31-subset BFS on the prototype snapshot', async () => {
+    const content = await loadSnapshotContent();
+    expect(content.manifest.mode).toBe('prototype');
     expect(validateContent(content, { fileExists: () => true })).toEqual([]);
+  });
+
+  it('keeps the prototype snapshot maps identical to the shared public maps', () => {
+    for (const id of ALL_ROOMS) {
+      const snapshot = readFileSync(path.join(snapshotRoot, 'maps', `${id}.tmj`), 'utf8').replace(/\r\n/g, '\n');
+      const shared = readFileSync(path.join(publicRoot, 'maps', `${id}.tmj`), 'utf8').replace(/\r\n/g, '\n');
+      expect(snapshot, id).toBe(shared);
+    }
   });
 
   it('keeps the fallen beam separating the z2_corridor west and east components', async () => {

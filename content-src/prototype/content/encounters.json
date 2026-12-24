@@ -1,0 +1,112 @@
+[
+  {
+    "id": "enc_tutorial_shadow",
+    "kind": "scripted",
+    "rooms": [
+      "z1_vestibule"
+    ],
+    "noFlee": false,
+    "tutorial": true,
+    "enemies": [
+      {
+        "monsterId": "wet_shadow",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_butler",
+    "kind": "boss",
+    "rooms": [
+      "z3_dining"
+    ],
+    "noFlee": true,
+    "enemies": [
+      {
+        "monsterId": "boss_butler",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z1_cloakroom",
+    "kind": "random",
+    "rooms": [
+      "z1_cloakroom"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "wet_shadow",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z2_shadow",
+    "kind": "random",
+    "rooms": [
+      "z2_kitchen",
+      "z2_pantry"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "wet_shadow",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z2_rats",
+    "kind": "random",
+    "rooms": [
+      "z2_kitchen",
+      "z2_pantry"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "mold_rat",
+        "count": 2
+      }
+    ]
+  },
+  {
+    "id": "enc_z3_doll",
+    "kind": "random",
+    "rooms": [
+      "z3_dining"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "rag_doll",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z3_pair",
+    "kind": "random",
+    "rooms": [
+      "z3_dining"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "wet_shadow",
+        "count": 1
+      },
+      {
+        "monsterId": "rag_doll",
+        "count": 1
+      }
+    ]
+  }
+]

@@ -2,7 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BOOT_SPRITESHEETS } from '../src/bootConfig';
-import { loadContent, type ContentDB } from '../src/core/ContentLoader';
+import {
+  CONTENT_MANIFEST_PATH,
+  SNAPSHOT_MANIFEST_PATH,
+  loadContent,
+  type ContentDB,
+} from '../src/core/ContentLoader';
 import {
   validateContentDetailed,
   validateSpritesheets as validateSpritesheetSizes,
@@ -11,6 +16,14 @@ import {
 import type { ContentMode } from '../src/systems/PrototypeSpec';
 
 export const DEFAULT_CONTENT_ROOT = 'public';
+/** Prototype regression snapshot root (docs/ADR-full-mode.md §3). */
+export const SNAPSHOT_CONTENT_ROOT = 'content-src/prototype';
+/**
+ * Content, maps and i18n belong to the validated root; art/audio/tilesets are
+ * shared with the active pack in `public/` (ADR-full-mode §3, §6).
+ */
+const ROOT_SCOPED_PREFIXES = ['content/', 'maps/', 'i18n/'] as const;
+const SHARED_ASSET_ROOT = DEFAULT_CONTENT_ROOT;
 
 export interface CliOptions {
   root: string;
@@ -144,12 +157,31 @@ export function imageSize(file: string): { width: number; height: number } | nul
   }
 }
 
+function resolveManifestPath(root: string): string {
+  if (existsSync(path.join(root, CONTENT_MANIFEST_PATH))) return CONTENT_MANIFEST_PATH;
+  if (existsSync(path.join(root, SNAPSHOT_MANIFEST_PATH))) return SNAPSHOT_MANIFEST_PATH;
+  return CONTENT_MANIFEST_PATH;
+}
+
+function isRootScopedPath(file: string): boolean {
+  return ROOT_SCOPED_PREFIXES.some((prefix) => file.startsWith(prefix));
+}
+
+/** Resolves a content file in `root`, falling back to shared `public/` assets for art/audio/tilesets. */
+function resolveContentPath(root: string, sharedRoot: string, file: string): string {
+  const primary = path.join(root, file);
+  if (existsSync(primary) || isRootScopedPath(file)) return primary;
+  const shared = path.join(sharedRoot, file);
+  return existsSync(shared) ? shared : primary;
+}
+
 /** Checks that every committed BootScene spritesheet exists and slices into whole frames (#70, #73). */
-export function validateSpritesheets(rootDir: string): string[] {
+export function validateSpritesheets(rootDir: string, sharedRootDir?: string): string[] {
   const root = path.resolve(rootDir);
+  const sharedRoot = sharedRootDir ? path.resolve(sharedRootDir) : root;
   const sizes: Record<string, ImageDimensions | null> = {};
   for (const [key, sheet] of Object.entries(BOOT_SPRITESHEETS)) {
-    sizes[key] = imageSize(path.join(root, sheet.url));
+    sizes[key] = imageSize(resolveContentPath(root, sharedRoot, sheet.url));
   }
   return validateSpritesheetSizes(sizes);
 }
@@ -159,16 +191,21 @@ export async function validateAt(
   mode?: ContentMode,
 ): Promise<{ content: ContentDB; mode: ContentMode; errors: string[] }> {
   const root = path.resolve(rootDir);
-  const content = await loadContent(async (file) => readFileSync(path.join(root, file), 'utf8'));
+  const sharedRoot = path.resolve(SHARED_ASSET_ROOT);
+  const resolve = (file: string) => resolveContentPath(root, sharedRoot, file);
+  const content = await loadContent(
+    async (file) => readFileSync(path.join(root, file), 'utf8'),
+    resolveManifestPath(root),
+  );
   const result = validateContentDetailed(content, {
-    fileExists: (file) => existsSync(path.join(root, file)),
-    imageSize: (file) => imageSize(path.join(root, file)),
+    fileExists: (file) => existsSync(resolve(file)),
+    imageSize: (file) => imageSize(resolve(file)),
     mode,
   });
   return {
     content,
     mode: result.mode,
-    errors: [...result.errors, ...validateSpritesheets(root)],
+    errors: [...result.errors, ...validateSpritesheets(root, sharedRoot)],
   };
 }
 

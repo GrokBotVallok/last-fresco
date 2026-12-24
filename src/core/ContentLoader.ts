@@ -71,8 +71,16 @@ function parseWith<T>(path: string, text: string, schema: { parse: (value: unkno
   }
 }
 
-export async function loadContent(read: (path: string) => Promise<string>): Promise<ContentDB> {
-  const manifest = parseWith('content/manifest.json', await read('content/manifest.json'), ManifestSchema);
+/** Manifest location of the active content pack (`--root public`). */
+export const CONTENT_MANIFEST_PATH = 'content/manifest.json';
+/** Manifest location of the prototype snapshot (`--root content-src/prototype`, ADR-full-mode §3). */
+export const SNAPSHOT_MANIFEST_PATH = 'manifest.json';
+
+export async function loadContent(
+  read: (path: string) => Promise<string>,
+  manifestPath: string = CONTENT_MANIFEST_PATH,
+): Promise<ContentDB> {
+  const manifest = parseWith(manifestPath, await read(manifestPath), ManifestSchema);
   const files = manifest.files;
   const heroes = parseWith(files.heroes, await read(files.heroes), HeroDefSchema.array());
   const items = parseWith(files.items, await read(files.items), ItemSchema.array());

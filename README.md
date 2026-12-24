@@ -36,8 +36,9 @@ npm.cmd run art:battle-sprites  # временные спрайты врагов
 # проверки
 npm.cmd test
 npm.cmd run lint
-npm.cmd run validate-content        # tsx tools/validate-content.ts --mode prototype
-npm.cmd run validate-content:full   # tsx tools/validate-content.ts --mode full
+npm.cmd run validate-content            # tsx tools/validate-content.ts --mode prototype --root content-src/prototype
+npm.cmd run validate-content:prototype  # то же: снимок прототипа (--mode prototype --root content-src/prototype)
+npm.cmd run validate-content:full       # tsx tools/validate-content.ts --mode full (активный пак public)
 
 # сборка и предпросмотр
 npm.cmd run build          # tsc --noEmit && vite build -> dist/
@@ -52,10 +53,10 @@ npm.cmd run preview        # http://localhost:4173
 
 `BootScene` во время `preload` показывает центрированный прогресс-бар (база 240×8 на 480×270, ×4 = 960×32) и подпись «Загрузка N%», обновляя их по событию `progress` загрузчика и снимая слушатель при повторном входе. Целевые браузеры поддерживают WebP: Chrome/Edge 32+, Firefox 65+, Safari 14+/iOS 14+, Android Chrome/WebView; анимации WebP не используются.
 
-`validate-content` проверяет контент в режиме `prototype`: Zod-схемы, статические ссылки, тексты, ассеты, правила контента и BFS-проходимость для всех 31 непустых подмножеств живых героев (`src/systems/PrototypeValidator.ts`). `validate-content:full` принимает `--mode full`, но пока выполняет только общие проверки (`validateGeneric`); проверки полной версии ещё не реализованы. Точечный запуск:
+Снимок прототипа Z1–Z3 лежит в `content-src/prototype/` (`manifest.json` в корне снимка, `schemaVersion: 2`, `mode: "prototype"`, `content/*.json`, `maps/*.tmj`, `i18n/ru.json`); активный пак `public/content/` — полная версия (`manifest.mode: "full"`, `schemaVersion: 2`, контент Z4–Z8 наполняется в F4–F6). `validate-content` (и `validate-content:prototype`) проверяет снимок в режиме `prototype`: Zod-схемы, статические ссылки, тексты, общие ассеты из `public/`, правила контента и BFS-проходимость для всех 31 непустых подмножеств живых героев (`src/systems/PrototypeValidator.ts`). `validate-content:full` принимает `--mode full` для активного пака, но пока выполняет только общие проверки (`validateGeneric`); проверки полной версии ещё не реализованы. Точечный запуск:
 
 ```powershell
-npm.cmd exec -- tsx tools/validate-content.ts --mode prototype --root public
+npm.cmd exec -- tsx tools/validate-content.ts --mode prototype --root content-src/prototype
 ```
 
 `build` typecheck'ит проект и пишет `dist/`. Базовый путь Vite — `./`, если не задан `VITE_BASE`. `.github/workflows/pages.yml` — определение публикации на GitHub Pages (задаёт `VITE_BASE` по имени репозитория), но из этого репозитория сайт не публикуется.

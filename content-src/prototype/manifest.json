@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 2,
+  "mode": "prototype",
+  "titleKey": "game.title",
+  "startRoom": "z1_porch",
+  "plan": "content/plan.json",
+  "groups": [
+    {
+      "id": "group_a",
+      "members": [
+        "gleb",
+        "lera",
+        "sonya"
+      ],
+      "spawn": "party_a"
+    },
+    {
+      "id": "group_b",
+      "members": [
+        "timur",
+        "mark"
+      ],
+      "spawn": "party_b"
+    }
+  ],
+  "files": {
+    "heroes": "content/heroes.json",
+    "items": "content/items.json",
+    "rooms": "content/rooms.json",
+    "events": "content/events.json",
+    "monsters": "content/monsters.json",
+    "encounters": "content/encounters.json",
+    "notes": "content/notes.json",
+    "endings": "content/endings.json",
+    "i18n": "i18n/ru.json",
+    "testSaves": "content/test-saves.json"
+  }
+}

@@ -28,13 +28,13 @@ import { eventById, runEvent, type EventIO } from '../../src/systems/EventRunner
 import { createNewGame } from '../../src/systems/GameFactory';
 import { setFlag } from '../../src/systems/FlagSystem';
 
-const publicRoot = path.resolve('public');
+const snapshotRoot = path.resolve('content-src/prototype');
 
 function readJson<T>(file: string): T {
-  return JSON.parse(readFileSync(path.join(publicRoot, file), 'utf8')) as T;
+  return JSON.parse(readFileSync(path.join(snapshotRoot, file), 'utf8')) as T;
 }
 
-const manifest = ManifestSchema.parse(readJson('content/manifest.json'));
+const manifest = ManifestSchema.parse(readJson('manifest.json'));
 const heroes = HeroDefSchema.array().parse(readJson(manifest.files.heroes));
 const items = ItemSchema.array().parse(readJson(manifest.files.items));
 const rooms = RoomSchema.array().parse(readJson(manifest.files.rooms));
@@ -137,7 +137,7 @@ function scriptIo() {
 }
 
 describe('prototype Z1-Z3 content JSON', () => {
-  it('matches GameState v2 schemas and canonical entity sets', () => {
+  it('matches GameState v2 schemas and canonical entity sets in the snapshot', () => {
     expect(manifest.mode).toBe('prototype');
     expect(manifest.schemaVersion).toBe(2);
     expect(manifest.startRoom).toBe('z1_porch');
@@ -310,7 +310,7 @@ describe('prototype Z1-Z3 content JSON', () => {
     }
   });
 
-  it('references only texts present in the real public/i18n/ru.json', () => {
+  it('references only texts present in the prototype snapshot i18n/ru.json', () => {
     const keys = new Set<string>([manifest.titleKey]);
     for (const hero of heroes) keys.add(hero.nameKey);
     for (const hero of heroes) keys.add(hero.roleKey);

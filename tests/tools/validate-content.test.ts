@@ -3,7 +3,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatSummary, imageSize, parseArgs, runCli, validateAt } from '../../tools/validate-content';
+import {
+  SNAPSHOT_CONTENT_ROOT,
+  formatSummary,
+  imageSize,
+  parseArgs,
+  runCli,
+  validateAt,
+} from '../../tools/validate-content';
 import { buildPrototypeContent, writePrototypeRoot } from '../content/prototypeFixture';
 
 const tempDirs: string[] = [];
@@ -105,6 +112,27 @@ describe('validate-content CLI skeleton', () => {
   it('accepts the synthetic root in full mode through the CLI flag', async () => {
     const root = tempRoot();
     await expect(runCli(['--root', root, '--mode', 'full'])).resolves.toBe(0);
+  });
+
+  it('validates the prototype snapshot root with a root-level manifest and shared public assets (#89)', async () => {
+    expect(existsSync(path.resolve(SNAPSHOT_CONTENT_ROOT, 'manifest.json'))).toBe(true);
+    expect(existsSync(path.resolve(SNAPSHOT_CONTENT_ROOT, 'art'))).toBe(false);
+    const result = await validateAt(SNAPSHOT_CONTENT_ROOT, 'prototype');
+    expect(result.errors).toEqual([]);
+    expect(result.mode).toBe('prototype');
+    expect(result.content.manifest).toMatchObject({ schemaVersion: 2, mode: 'prototype' });
+    expect(result.content.rooms).toHaveLength(10);
+    expect(result.content.events).toHaveLength(43);
+  });
+
+  it('runs the CLI against the prototype snapshot with --mode prototype --root (#89)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await expect(
+      runCli(['--mode', 'prototype', '--root', SNAPSHOT_CONTENT_ROOT]),
+    ).resolves.toBe(0);
+    const output = log.mock.calls.flat().join(' ');
+    expect(output).toContain('content ok: 10 rooms, 43 events');
+    expect(output).toContain('(mode prototype)');
   });
 
   it('returns exit code 2 on usage errors', async () => {

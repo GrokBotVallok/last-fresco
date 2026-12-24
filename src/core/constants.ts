@@ -1,6 +1,29 @@
 import uiSpritesheets from '../uiSpritesheets.json';
 
-export const SCHEMA_VERSION = 2;
+/**
+ * State/save contract version (`GameStateSchema`, `GameState.schemaVersion`;
+ * ADR-full-mode §4, PLAN-NEXT §2.2/§3.1). Bumped to 3 for typed
+ * `finalChoice`/`repaint`/`timers`; the 2 -> 3 migration lives in SaveSystem (#88).
+ */
+export const SCHEMA_VERSION = 3;
+
+/**
+ * Content manifest contract version (`ManifestSchema.schemaVersion`), kept
+ * independent from the save state version so both the full pack and the
+ * prototype snapshot stay `schemaVersion: 2` (ADR-full-mode §4.1).
+ */
+export const CONTENT_SCHEMA_VERSION = 2;
+
+/**
+ * Heard flag suffix for cassette documents: `cassette_01` -> `cassette_01_heard`
+ * (doc3 §8.3; docs/FULL-DESIGN.md §3.3). A cassette note may override the flag
+ * name with `flagOnHeard`.
+ */
+export const CASSETTE_HEARD_SUFFIX = '_heard';
+
+export function cassetteHeardFlag(cassetteId: string): string {
+  return cassetteId.endsWith(CASSETTE_HEARD_SUFFIX) ? cassetteId : `${cassetteId}${CASSETTE_HEARD_SUFFIX}`;
+}
 
 /** Hero sprite sheet columns = 4 directions per hero row (#56). */
 export const HERO_SHEET_COLUMNS = uiSpritesheets.sheets.heroes.targetColumns;

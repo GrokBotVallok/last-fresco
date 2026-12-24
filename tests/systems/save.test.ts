@@ -76,7 +76,7 @@ function entryTilePriority(spawns: Record<string, { x: number; y: number }>): { 
 }
 
 describe('SaveSystem', () => {
-  it('migrates a version 1 snapshot to v2 and canonicalizes group ids', async () => {
+  it('migrates a version 1 snapshot to the current schema version and canonicalizes group ids', async () => {
     const db = await content();
     const context = saveContextFor(db);
     const legacy = {
@@ -87,7 +87,7 @@ describe('SaveSystem', () => {
     const next = migrate(legacy, context);
 
     expect(next.schemaVersion).toBe(SCHEMA_VERSION);
-    expect(next.schemaVersion).toBe(2);
+    expect(next.schemaVersion).toBe(3);
     expect(next.floorItems).toEqual({ z1_porch: [{ itemId: 'thermal_lamp', x: 3, y: 4 }] });
     expect(next.deaths).toEqual([]);
     expect(next.storyBag).toEqual([]);
@@ -108,7 +108,7 @@ describe('SaveSystem', () => {
     }
   });
 
-  it('fills v2 defaults when migrating a version 0 snapshot', async () => {
+  it('fills current-schema defaults when migrating a version 0 snapshot', async () => {
     const db = await content();
     const context = saveContextFor(db);
     const current = createNewGame(db, 4);
@@ -125,7 +125,7 @@ describe('SaveSystem', () => {
 
     const next = migrate(legacy, context);
 
-    expect(next.schemaVersion).toBe(2);
+    expect(next.schemaVersion).toBe(SCHEMA_VERSION);
     expect(next.storyBag).toEqual([]);
     expect(next.floorItems).toEqual({});
     expect(next.deaths).toEqual([]);
@@ -138,6 +138,38 @@ describe('SaveSystem', () => {
     expect(next.flags).toEqual({});
     expect(next.seed).toBe(4);
     expect(next.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
+  });
+
+  it('migrates a v2 snapshot through 2 -> 3 keeping data and filling typed v3 defaults', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const current = createNewGame(db, 21);
+    const v2: Record<string, unknown> = {
+      ...current,
+      schemaVersion: 2,
+      flags: { intro_porch_seen: true },
+      counters: { truth_count: 3, encounter_cooldown: 4 },
+      storyBag: ['key_parlor'],
+      notesFound: ['note_01'],
+      roomsVisited: ['z1_porch', 'z1_vestibule'],
+    };
+    delete v2.timers;
+    delete v2.repaint;
+    delete v2.finalChoice;
+
+    const next = migrate(v2, context);
+
+    expect(next.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(next.schemaVersion).toBe(3);
+    expect(next.seed).toBe(21);
+    expect(next.flags.intro_porch_seen).toBe(true);
+    expect(next.counters).toEqual({ truth_count: 3, encounter_cooldown: 4 });
+    expect(next.storyBag).toEqual(['key_parlor']);
+    expect(next.notesFound).toEqual(['note_01']);
+    expect(next.roomsVisited).toEqual(['z1_porch', 'z1_vestibule']);
+    expect(next.timers).toEqual([]);
+    expect(next.repaint).toEqual({});
+    expect(next.finalChoice).toBeNull();
   });
 
   it('defaults deaths to [] for older v2 saves and round-trips death records (#32)', async () => {
@@ -276,7 +308,7 @@ describe('SaveSystem', () => {
     expect(failed).toBe(true);
   });
 
-  it('writes separate v2 JSON blobs under the four new keys', async () => {
+  it('writes separate v3 JSON blobs under the four v2 storage keys', async () => {
     const db = await content();
     const context = saveContextFor(db);
     const storage = memory();
@@ -325,7 +357,7 @@ describe('SaveSystem', () => {
 
     expect(store.slots[0]?.label).toBe('Old A');
     expect(store.slots[0]?.savedAt).toBe(slot1.savedAt);
-    expect(store.slots[0]?.state.schemaVersion).toBe(2);
+    expect(store.slots[0]?.state.schemaVersion).toBe(SCHEMA_VERSION);
     expect(store.slots[0]?.state.seed).toBe(11);
     expect(store.slots[0]?.state.floorItems).toEqual({ z1_porch: [{ itemId: 'thermal_lamp', x: 3, y: 4 }] });
     expect(store.slots[0]?.state.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);

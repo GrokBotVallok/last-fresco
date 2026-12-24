@@ -50,17 +50,15 @@
 | 4 | Ленивая загрузка зон | При росте с 10 до 22 карт и арта видеопамять и время старта растут: загрузка ассетов по зонам (конфиг `zoneAssets`/`*Assets` по образцу `BOOT_SPRITESHEETS`/`BOOT_IMAGES`, `src/bootConfig.ts:43,62`), прогресс-бар и метрика старта < 5 с сохраняются; **включается/уточняется по замерам** #64 — при запасе допустима полная предзагрузка | F1 (контракт), F7 |
 
 - Последствия для F1: `GameState` v3 (#86), `MonsterDef`/`ItemDef.battleEffect` (#87), `MIGRATIONS[2→3]` и тест-фикстура сейва прототипа v2 → v3 (#88), снимок `content-src/prototype/` и CLI `--root` (#89); карты/ассеты общие (`content-src/maps/*.json` → `public/maps/*.tmj`, тайлсет `margin`/`spacing` 2 px, `WORLD_TILE = 256`). Детали, альтернативы и риски — [`ADR-full-mode.md`](ADR-full-mode.md); канон id/текстов — `docs/FULL-DESIGN.md` (F0), в ADR не выдумывается.
-- Строка `SCHEMA_VERSION | 2` в таблице §Экран и мир — исторический факт на `main` @ `3a069aa`; по ADR станет `SCHEMA_VERSION = 3` и отдельная `CONTENT_SCHEMA_VERSION = 2` для манифеста.
+- Строка `SCHEMA_VERSION | 2` в таблице §Экран и мир — исторический факт на `main` @ `3a069aa`; в F1 (`#86`) `SCHEMA_VERSION = 3` и отдельная `CONTENT_SCHEMA_VERSION = 2` для манифеста.
 
-## Состояние (`GameState` v2)
+## Состояние (`GameState` v3)
 
-> Историческое описание v2 на `main` @ `3a069aa`. По ADR ([`ADR-full-mode.md`](ADR-full-mode.md)) в F1 состояние станет **v3**: `schemaVersion: 3` (`SCHEMA_VERSION = 3`), `finalChoice: string | null`, типизированные `repaint`/`timers`; `ManifestSchema.schemaVersion` останется `2` (`CONTENT_SCHEMA_VERSION = 2`).
-
-Схемы — Zod в `src/core/schemas.ts`.
+Схемы — Zod в `src/core/schemas.ts`; версия состояния/сейвов — `SCHEMA_VERSION = 3`, версия манифеста контент-пака отвязана — `CONTENT_SCHEMA_VERSION = 2` (`src/core/constants.ts`; ADR-full-mode §4). Оба манифеста (полный пак и снимок прототипа) остаются `schemaVersion: 2`. В `SaveSystem` работает цепочка `MIGRATIONS`: 0/1 → 2 (`migrateToV2`) → 3 (`migrateToV3`); полный тест-набор сейва прототипа v2 и фикстуры — #88.
 
 ```ts
 interface GameState {
-  schemaVersion: 2;
+  schemaVersion: 3;
   seed: number;
   rngState: number;
   playTimeSec: number;
@@ -74,23 +72,24 @@ interface GameState {
   counters: Record<string, number>;      // truth_count, encounter_cooldown; старт { truth_count: 0, encounter_cooldown: 0 }
   notesFound: string[];
   roomsVisited: string[];
-  timers: unknown[];                     // []
-  repaint: Record<string, unknown>;      // {} — перекраска относится к полной версии
-  finalChoice: null;                     // null
+  timers: TimerState[];                  // v3: { id, kind: 'repaintReveal'|'collapse'|'longAction', roomId?, remainingMs }; по умолчанию []
+  repaint: Record<string, RepaintState>; // v3: { permutation: string[], revealedUntil: number | null }; по умолчанию {}
+  finalChoice: string | null;            // v3: finish | leave | null (значения — src/core/finalConfig.ts); default null
 }
 ```
 
-- `counters.truth_count` — число открытых записей правды (в прототипе максимум 3: `fresco_01`, `note_02`, `fresco_02`); `counters.encounter_cooldown` — оставшиеся шаги без случайных встреч.
+- `counters.truth_count` — число открытых записей правды (в прототипе максимум 3: `fresco_01`, `note_02`, `fresco_02`; в полной версии 0..11, порог `truth_count >= 5`); `counters.encounter_cooldown` — оставшиеся шаги без случайных встреч.
 - `floorItems` v2 сгруппирован по `roomId`; элемент — `{ itemId, x, y }`. Плоский формат v1 и строковые элементы преобразуются миграцией.
 - `HeroState` больше не хранит заряды предметов. `uniqueItem` становится `null`, если уникальный предмет выброшен/потерян; при подборе уникальный предмет возвращается в слот `uniqueItem`, если он свободен.
 - Инварианты (нормализуются/проверяются `PartySystem` и `SaveSystem`): 1–2 живые группы по 1–3 живых героя, каждый живой герой ровно в одной группе, `hero.groupId` совпадает с группой, мёртвые не в `members`, `activeGroupId` указывает на живую группу, `storyBag` независим от слотов.
+- Расширения контентных схем (только необязательные поля; снимок прототипа остаётся валидным): `NoteSchema.kind: 'note' | 'fresco' | 'cassette'` (`audioKey?`, `flagOnHeard?`; текст расшифровки — `bodyKey`), `EndingSchema.when` (`truthMin?`, `truthMax?`, `finalChoice?`; без `variantOf`/`cassetteHeard`/`flags` по F0), `TestSaveSchema` (`truthCount?`, `finalChoice?`), `Condition` (`truthAtLeast`, `finalChoice`, `cassetteHeard`, рекурсия `anyOf/allOf/not`), `Action` (`setFinalChoice`, `playCassette`, `repaint`; ритм-загадка/проектор — F2/F5 по F0).
 - `src/core/state.ts` — хелперы состояния (`activeGroup`, `heroById`, `survivors`, `mapHero` и др.); `src/core/roomRuntime.ts` — коллизии, слои `walls`/`objects`, `untilFlag`, спавны.
 
 ## Системы (`src/systems`)
 
 ### `GameFactory.ts`
 
-`GROUP_IDS = ['group_a', 'group_b']`, `START_COUNTERS = { truth_count: 0, encounter_cooldown: 0 }`. `createNewGame(content, seed)` строит стартовое состояние из `manifest`: группы манифеста по порядку получают канонические id `group_a`/`group_b` (более двух групп — ошибка), герои стартуют с полными HP/молитвой, уникальным предметом и `startSlots` в двух слотах, пустыми `storyBag`/`floorItems`, `notesFound`, `roomsVisited: [startRoom]`, `finalChoice: null`. Старт прототипа: `group_a = [gleb, lera, sonya]`, `group_b = [timur, mark]`, комната `z1_porch`, спавны `party_a`/`party_b`; у `gleb` стартовый слот `medkit`. `Session.groupLabel(id)` переводит `group_a`/`group_b` → `A`/`B`, legacy `g<N>` → `N`, прочее — как есть; эта же логика продублирована в `ui/views.ts` (`groupLetter`).
+`GROUP_IDS = ['group_a', 'group_b']`, `START_COUNTERS = { truth_count: 0, encounter_cooldown: 0 }`. `createNewGame(content, seed)` строит стартовое состояние v3 (`schemaVersion: 3`) из `manifest`: группы манифеста по порядку получают канонические id `group_a`/`group_b` (более двух групп — ошибка), герои стартуют с полными HP/молитвой, уникальным предметом и `startSlots` в двух слотах, пустыми `storyBag`/`floorItems`, `timers: []`, `repaint: {}`, `notesFound`, `roomsVisited: [startRoom]`, `finalChoice: null`. Старт прототипа: `group_a = [gleb, lera, sonya]`, `group_b = [timur, mark]`, комната `z1_porch`, спавны `party_a`/`party_b`; у `gleb` стартовый слот `medkit`. `Session.groupLabel(id)` переводит `group_a`/`group_b` → `A`/`B`, legacy `g<N>` → `N`, прочее — как есть; эта же логика продублирована в `ui/views.ts` (`groupLetter`).
 
 ### `PartySystem.ts`
 
@@ -122,11 +121,11 @@ interface GameState {
 
 ### `Conditions.ts`
 
-Общий вычислитель условий `conditionOk(state, condition, ctx)` / `conditionsOk(state, conditions, ctx)` с контекстом `{ groupId }` (по умолчанию `state.activeGroupId`). Его используют `EventRunner` и `EncounterSystem` (условия комнаты `when`). Поддерживаются `flag`, `flagNot`, `hasItem` (scope `bag|group|any`), `heroAlive`, `heroDead`, `groupHasFreeSlot`, `anyOf`, `allOf`, `not`. Legacy-условие с именем группового предмета трактуется как алиас `hasItem` со scope `group` (пол комнаты и герои неактивной группы не учитываются).
+Общий вычислитель условий `conditionOk(state, condition, ctx)` / `conditionsOk(state, conditions, ctx)` с контекстом `{ groupId }` (по умолчанию `state.activeGroupId`). Его используют `EventRunner` и `EncounterSystem` (условия комнаты `when`). Поддерживаются `flag`, `flagNot`, `hasItem` (scope `bag|group|any`), `heroAlive`, `heroDead`, `groupHasFreeSlot`, `truthAtLeast` (`counters.truth_count >= N`), `finalChoice` (`state.finalChoice`), `cassetteHeard` (флаг `cassette_<id>_heard`, `cassetteHeardFlag` в `constants.ts`), `anyOf`, `allOf`, `not`. Legacy-условие с именем группового предмета трактуется как алиас `hasItem` со scope `group` (пол комнаты и герои неактивной группы не учитываются).
 
 ### `EventRunner.ts`
 
-События — data-driven (`public/content/events.json`) с триггерами `interact | step | enter`, ветвлением `if`/`elseIf`/`else`, `autoMs`/`skippable` для сцены. Действия: `say`, `qte`, `longAction`, вложенный `if`, `runEvent`, `setFlag`/`clearFlag`, `incCounter` (с `onceFlag`), `damage`, `heal`, `giveItem` (`slot|bag|floor`), `removeItem` (`bag|group|floor`), `pickupFloor`, `addNote`/`openNote`/`openFresco`, `teleport` (`active|all`), `startBattle { encounter }`, `autosave`, `ending`, `prototypeEnd`, `openMap`, `openSave`, `fx` (`flash|fade`).
+События — data-driven (`public/content/events.json`) с триггерами `interact | step | enter`, ветвлением `if`/`elseIf`/`else`, `autoMs`/`skippable` для сцены. Действия: `say`, `qte`, `longAction`, вложенный `if`, `runEvent`, `setFlag`/`clearFlag`, `incCounter` (с `onceFlag`), `damage`, `heal`, `giveItem` (`slot|bag|floor`), `removeItem` (`bag|group|floor`), `pickupFloor`, `addNote`/`openNote`/`openFresco`, `teleport` (`active|all`), `startBattle { encounter }`, `autosave`, `ending`, `prototypeEnd`, `openMap`, `openSave`, `fx` (`flash|fade`), `setFinalChoice { choice }`, `playCassette` (делегирует в `EventIO.playCassette`), `repaint { layer, state }` (делегирует в `EventIO.repaint`). Обработка кассет и перекраски — в F2 (`CassetteSystem`, `RepaintSystem`).
 
 `longAction` возвращает `done | interrupted | cancelled`; при неуспехе оставшиеся действия ветки не выполняются. `fastIfSecondGroupInRoom` выбирает `fastDurationMs`, если в комнате активной группы есть вторая живая группа. `pickupFloor` без результата останавливает ветку. Реплики мёртвых героев пропускаются. Если `damage`/`qte.onFail`/`startBattle` приводят к потере активной группы (`GroupWipe`), событие прекращается; критичные флаги (например, `z2_plaster_trap_done`, `z3_chandelier_down`) ставятся в событии до опасного действия. `teleport` запускает `onEnter` целевой комнаты после завершения события.
 
@@ -150,14 +149,14 @@ interface GameState {
 
 ### `SaveSystem.ts`
 
-> *Планируемое по ADR ([`ADR-full-mode.md`](ADR-full-mode.md)):* в F1 (`#88`) в цикл `migrate` добавляется `MIGRATIONS[2→3]` (цепочка v0/v1 → v2 → v3), `GameFactory` пишет `schemaVersion: 3`; ключи `game.save.v2.*` по умолчанию сохраняются, даунгрейд v3 → v2 не поддерживается. Описание ниже — фактическое состояние на `main` @ `3a069aa`.
+> В F1 (`#86`) `SCHEMA_VERSION = 3`, `GameFactory` пишет 3, в цикле `migrate` работает цепочка `MIGRATIONS`: 0/1 → 2 (`migrateToV2`) → 3 (`migrateToV3`); ключи `game.save.v2.*` по умолчанию сохраняются (имя ключа, не версия схемы), даунгрейд v3 → v2 не поддерживается. Полный тест-набор сейва прототипа v2 и фикстуры — #88.
 
 - Ключи: `SAVE_SLOT_KEYS = ['game.save.v2.slot1', 'game.save.v2.slot2', 'game.save.v2.slot3']`, `SAVE_AUTO_KEY = 'game.save.v2.auto'`; blob — `{ savedAt, label, state }`. `SAVE_KEY` из `core/constants.ts` — legacy-ключ `poslednyaya-freska:v1`, реэкспортируется как `LEGACY_SAVE_KEY`.
 - `readStore(storage, context)` возвращает `SaveStore { slots: [3], autosave, errors }`: ошибки чтения/миграции собираются отдельно в `errors`, валидные слоты при этом возвращаются.
 - `migrateLegacyIfNeeded`: одноразовый перенос legacy-контейнера в v2-ключи. Существующие v2-ключи приоритетнее; несовместимый/повреждённый legacy не блокирует чтение/запись v2 и остаётся в `localStorage` резервом (удаляется только после успешной миграции всех записей); нечитаемый v2-ключ также сохраняет legacy-резерв. При ошибке записи (например, `QuotaExceededError`) частично записанные в этом проходе ключи откатываются.
-- `migrate(input, context)`: версии 0/1 → 2. Добавляет `storyBag`, `counters` с дефолтами `truth_count`/`encounter_cooldown`, `timers`, `repaint`, `finalChoice`, `deaths` (по умолчанию `[]`, #32), нормализует `notesFound`/`roomsVisited`/`flags`; конвертирует `floorItems` (плоский массив `{ itemId, roomId, x, y }` или строковые элементы) в `Record<roomId, FloorItem[]>` (строки кладутся на тайл входа комнаты из `saveContextFor`); удаляет устаревшие поля v1 (заряды предметов и счётчик шагов до встречи); приводит группы к каноническим `group_a`/`group_b` для мигрированных сохранений.
+- `migrate(input, context)`: цепочка 0/1 → 2 (`migrateToV2`) → 3 (`migrateToV3`). `migrateToV2` добавляет `storyBag`, `counters` с дефолтами `truth_count`/`encounter_cooldown`, `timers`, `repaint`, `finalChoice`, `deaths` (по умолчанию `[]`, #32), нормализует `notesFound`/`roomsVisited`/`flags`; конвертирует `floorItems` (плоский массив `{ itemId, roomId, x, y }` или строковые элементы) в `Record<roomId, FloorItem[]>` (строки кладутся на тайл входа комнаты из `saveContextFor`); удаляет устаревшие поля v1 (заряды предметов и счётчик шагов до встречи); приводит группы к каноническим `group_a`/`group_b` для мигрированных сохранений. `migrateToV3` сохраняет данные v2 и заполняет типизированные v3-поля (`timers: []`, `repaint: {}`, `finalChoice: null`), ставит `schemaVersion: 3`.
 - `normalizeState`: проверяет инварианты партии, отклоняет сохранения с неизвестными текущему контенту id героев (`SaveError`, `SAVE_REJECTED_MESSAGE = 'Сохранение повреждено или создано другой версией'`), поднимает/исправляет группы и `activeGroupId`.
-- `saveContextFor(content)` строит `knownHeroIds` и `roomEntry`; `saveErrorMessage(error)` отдаёт текст для UI. Экспорт/импорт/удаление: `exportSaveText(storage, target)` возвращает JSON слота/автосейва как есть; `importSaveText(text, slot, storage, context)` принимает blob `{savedAt,label,state}` или сырой `GameState` v1/v2, валидирует `schemaVersion`, мигрирует v1→v2, пишет только в ручной слот 1–3 (автосейв не затрагивается) и бросает `SaveError` с кодами `save.import.format/version/write`; `deleteSaveSlot(storage, slot)` удаляет ручной слот; `saveKeyFor(target)` возвращает ключ слота/автосейва. API: `saveToSlot`/`loadSlot`, `autosave`/`loadAutosave`, `exportSaveText`, `importSaveText`, `deleteSaveSlot`, `saveKeyFor`, `readStore`, `emptyStore`, `migrate`, `SaveError`.
+- `saveContextFor(content)` строит `knownHeroIds` и `roomEntry`; `saveErrorMessage(error)` отдаёт текст для UI. Экспорт/импорт/удаление: `exportSaveText(storage, target)` возвращает JSON слота/автосейва как есть; `importSaveText(text, slot, storage, context)` принимает blob `{savedAt,label,state}` или сырой `GameState` v1/v2/v3, валидирует `schemaVersion`, мигрирует старые версии к `SCHEMA_VERSION`, пишет только в ручной слот 1–3 (автосейв не затрагивается) и бросает `SaveError` с кодами `save.import.format/version/write`; `deleteSaveSlot(storage, slot)` удаляет ручной слот; `saveKeyFor(target)` возвращает ключ слота/автосейва. API: `saveToSlot`/`loadSlot`, `autosave`/`loadAutosave`, `exportSaveText`, `importSaveText`, `deleteSaveSlot`, `saveKeyFor`, `readStore`, `emptyStore`, `migrate`, `SaveError`. В #86 `SCHEMA_VERSION = 3` и базовая миграция `MIGRATIONS[2→3]`; фикстура сейва прототипа v2 и расширенные тесты слот/авто/экспорт — #88.
 
 ### `EndingSystem.ts`
 
@@ -215,15 +214,15 @@ Phaser не создаёт объект сцены заново: `scene.start` /
 
 `public/content/*` (Zod-схемы из `src/core/schemas.ts`, загрузка — `src/core/ContentLoader.ts`):
 
-- `manifest.json` — `schemaVersion: 2`, `mode: "prototype"`, `titleKey`, `startRoom: "z1_porch"`, `groups` (`group_a`/`group_b`), `plan: "content/plan.json"`, `files`.
+- `manifest.json` — `schemaVersion: 2` (`CONTENT_SCHEMA_VERSION`), `mode: "prototype"`, `titleKey`, `startRoom: "z1_porch"`, `groups` (`group_a`/`group_b`), `plan: "content/plan.json"`, `files`.
 - `heroes.json` — 5 героев с `uniqueItem`, `startSlots`, `spriteRow`.
 - `items.json` — 12 предметов с `category` (`unique|spare|story|normal`), `battleEffect`/`passive`, `consume`/`consumeOnUse`.
 - `monsters.json` — 4 монстра (`pattern`, `boss`, `ghost`, `kitWeak`, `prayImmune`, `noFlee`).
 - `encounters.json` — плоский список `EncounterDef` (`kind: scripted|boss|random`, `rooms`, `noFlee`, `tutorial?`, `weight?`, `enemies`): `enc_tutorial_shadow`, `enc_butler` и 5 случайных.
 - `rooms.json` — 10 комнат (`zone`, `map`, `onEnter`, `encounter`, `savePoint`, `exits` с `requires.flag`, `interactables`).
 - `events.json` — события Z1–Z3 (41 обязательное событие из `PrototypeSpec.REQUIRED_EVENTS` + служебные).
-- `notes.json` — `note_01..03`, `fresco_01..02`; `truth: 1` у `fresco_01`, `note_02`, `fresco_02`.
-- `endings.json` — только `ending_0`; `test-saves.json` — тест-сейв `ending_0` (alive: []).
+- `notes.json` — `note_01..03`, `fresco_01..02`; `truth: 1` у `fresco_01`, `note_02`, `fresco_02` (схема также поддерживает `kind: 'cassette'` с `audioKey?`/`flagOnHeard?`).
+- `endings.json` — только `ending_0`; `test-saves.json` — тест-сейв `ending_0` (alive: []). `EndingSchema.when` дополнительно допускает `truthMin?`/`truthMax?`/`finalChoice?`; `TestSaveSchema` — `truthCount?`/`finalChoice?`.
 - `plan.json` — раскладка плана усадьбы для `MapScene` (`PlanSchema` в `schemas.ts`, загрузка в `ContentDB.plan` по `manifest.plan`/`manifest.files.plan`; валидатор проверяет границы, подписи, симметричные связи, 9 комнат Z1–Z3 и туман `east_wing`, #35).
 - `public/i18n/ru.json` — все читаемые строки (UI, события, записки, бой, подсказки).
 - `public/maps/*.tmj` — 10 карт 30×14, генерируются из `content-src/maps/*.json` (ASCII-сетка 14 строк по 30 символов + объекты; легенда — `content-src/map-legend.md`).

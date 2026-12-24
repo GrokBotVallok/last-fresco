@@ -1,6 +1,6 @@
 import { BOOT_SPRITESHEETS } from '../bootConfig';
 import uiSpritesheets from '../uiSpritesheets.json';
-import { MAP_H, MAP_W, TILE, WORLD_SCALE } from '../core/constants';
+import { cassetteHeardFlag, MAP_H, MAP_W, TILE, WORLD_SCALE } from '../core/constants';
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
 import {
@@ -381,6 +381,14 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
       if (!heroIds.has(condition.heroDead)) fail(`${label} condition hero ${condition.heroDead}`);
       return;
     }
+    if ('truthAtLeast' in condition || 'finalChoice' in condition) return;
+    if ('cassetteHeard' in condition) {
+      const cassette = content.notes.find(
+        (note) => note.id === condition.cassetteHeard && note.kind === 'cassette',
+      );
+      if (!cassette) fail(`${label} condition cassette ${condition.cassetteHeard}`);
+      return;
+    }
     if ('anyOf' in condition) {
       for (const entry of condition.anyOf) checkCondition(entry, label);
       return;
@@ -572,6 +580,10 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
         const note = content.notes.find((entry) => entry.id === action.openFresco.id);
         if (!note || note.kind !== 'fresco') fail(`fresco ${action.openFresco.id}`);
       }
+      if ('playCassette' in action) {
+        const note = content.notes.find((entry) => entry.id === action.playCassette);
+        if (!note || note.kind !== 'cassette') fail(`cassette ${action.playCassette}`);
+      }
       if ('teleport' in action) {
         if (!roomIds.has(action.teleport.room)) fail(`teleport ${action.teleport.room}`);
         if (!content.spawns[action.teleport.room]?.[action.teleport.spawn]) {
@@ -613,6 +625,11 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
     }
     if (note.image && !opts.fileExists(note.image)) fail(`missing ${note.image}`);
     if (note.revealedImage && !opts.fileExists(note.revealedImage)) fail(`missing ${note.revealedImage}`);
+    // Conditions (`cassetteHeard`) derive the heard flag as `cassette_<id>_heard`
+    // (docs/FULL-DESIGN.md §3.3), so a cassette override must match that contract.
+    if (note.kind === 'cassette' && note.flagOnHeard !== undefined && note.flagOnHeard !== cassetteHeardFlag(note.id)) {
+      fail(`cassette ${note.id} flagOnHeard ${note.flagOnHeard}`);
+    }
   }
   for (const ending of content.endings) {
     textKeys.add(ending.titleKey);

@@ -83,4 +83,62 @@ describe('ContentValidate v2 contracts', () => {
     expect(clone.items.some((item) => item.id === 'crowbar')).toBe(false);
     expect(validateContent(clone, { fileExists: () => true })).toEqual([]);
   });
+
+  it('validates v3 cassette conditions/actions and truth/finalChoice conditions in full mode', () => {
+    const clone = clonePrototype();
+    clone.i18n.cassette_01_title = 'Кассета';
+    clone.i18n.cassette_01_body = 'Расшифровка';
+    clone.notes.push({
+      id: 'cassette_01',
+      kind: 'cassette',
+      titleKey: 'cassette_01_title',
+      bodyKey: 'cassette_01_body',
+      audioKey: 'audio/sfx_cassette_play',
+      flagOnHeard: 'cassette_01_heard',
+      truth: 1,
+    });
+    const beam = clone.events.find((entry) => entry.id === 'ev_z2_beam');
+    if (!beam) throw new Error('ev_z2_beam');
+    beam.then.push(
+      { playCassette: 'cassette_01' },
+      {
+        if: {
+          if: [
+            { cassetteHeard: 'cassette_01' },
+            { truthAtLeast: 5 },
+            { finalChoice: 'finish' },
+            { anyOf: [{ truthAtLeast: 4 }, { not: { finalChoice: 'leave' } }] },
+          ],
+          then: [{ setFinalChoice: { choice: 'finish' } }, { repaint: { layer: 'repaint_tower', state: 'layer_shift' } }],
+        },
+      },
+    );
+    expect(validateContent(clone, { fileExists: () => true, mode: 'full' })).toEqual([]);
+
+    beam.then.push(
+      {
+        if: {
+          if: [{ cassetteHeard: 'missing_cassette' }],
+          then: [{ playCassette: 'missing_cassette' }],
+        },
+      },
+    );
+    // A note with kind: 'note' is not a valid cassette reference either.
+    beam.then.push({
+      if: {
+        if: [{ cassetteHeard: 'note_01' }],
+        then: [{ playCassette: 'note_01' }],
+      },
+    });
+    // A flagOnHeard override must match the `cassetteHeardFlag(id)` convention.
+    const cassette = clone.notes.find((entry) => entry.id === 'cassette_01');
+    if (!cassette) throw new Error('cassette_01');
+    cassette.flagOnHeard = 'other_flag';
+    const errors = validateContent(clone, { fileExists: () => true, mode: 'full' });
+    expect(errors).toContain('event ev_z2_beam condition cassette missing_cassette');
+    expect(errors).toContain('cassette missing_cassette');
+    expect(errors).toContain('event ev_z2_beam condition cassette note_01');
+    expect(errors).toContain('cassette note_01');
+    expect(errors).toContain('cassette cassette_01 flagOnHeard other_flag');
+  });
 });

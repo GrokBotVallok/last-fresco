@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadContent, type ContentDB } from '../../src/core/ContentLoader';
+import { SCHEMA_VERSION } from '../../src/core/constants';
 import { GameStateSchema, type GameState } from '../../src/core/schemas';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { groupWipe, killHero } from '../../src/systems/PartySystem';
@@ -173,7 +174,7 @@ describe('adaptive save checkpoints and legacy migration', () => {
     expect(store.slots[2]?.label).toBe('Old C');
     expect(store.autosave?.label).toBe('Old auto');
     const migrated = store.slots[0]?.state;
-    expect(migrated?.schemaVersion).toBe(2);
+    expect(migrated?.schemaVersion).toBe(SCHEMA_VERSION);
     expect(migrated?.seed).toBe(51);
     expect(migrated?.storyBag).toEqual([]);
     expect(migrated?.counters).toEqual({ truth_count: 0, encounter_cooldown: 0 });

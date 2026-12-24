@@ -51,6 +51,10 @@ export interface EventIO {
   openMap?(): Promise<void> | void;
   openSave?(): Promise<void> | void;
   fx?(spec: { kind: 'flash' | 'fade'; durationMs?: number }): Promise<void> | void;
+  /** Full-version cassette document id (F2 CassetteSystem, #92). */
+  playCassette?(id: string): Promise<void> | void;
+  /** Full-version repaint layer/state switch (F2 RepaintSystem, #93). */
+  repaint?(spec: { layer: string; state: string }): Promise<void> | void;
 }
 
 export interface EventCtx {
@@ -306,6 +310,14 @@ async function runActions(
       if (io.openSave) await io.openSave();
     } else if ('fx' in action) {
       if (io.fx) await io.fx({ kind: action.fx.kind, durationMs: action.fx.durationMs });
+    } else if ('setFinalChoice' in action) {
+      current = { ...current, finalChoice: action.setFinalChoice.choice };
+    } else if ('playCassette' in action) {
+      // Cassette playback/flag handling belongs to CassetteSystem (F2, #92).
+      if (io.playCassette) await io.playCassette(action.playCassette);
+    } else if ('repaint' in action) {
+      // Repaint state transitions belong to RepaintSystem (F2, #93).
+      if (io.repaint) await io.repaint({ layer: action.repaint.layer, state: action.repaint.state });
     }
     current = syncRng(current, ctx.rng);
     io.sync(current);

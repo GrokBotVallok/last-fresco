@@ -211,19 +211,36 @@ describe('prototype v2 saves -> v3 (slot, autosave, export/import)', () => {
     // A raw v2 GameState (no {savedAt,label,state} wrapper) is accepted too.
     const rawStorage = memory();
     const rawState = JSON.parse(JSON.stringify(exportFixture.state)) as Record<string, unknown>;
-    delete rawState.savedAt;
+    expect('savedAt' in rawState).toBe(false);
     const rawImport = importSaveText(JSON.stringify(rawState), 0, rawStorage, context);
     expect(rawImport.state.schemaVersion).toBe(3);
     expect(rawImport.state.seed).toBe(34567);
     expect(loadSlot(rawStorage, 0, context)?.seed).toBe(34567);
     v3WithDefaults(loadSlot(rawStorage, 0, context) as GameState);
 
-    // Re-exporting the imported v3 save and importing it again is lossless.
-    const v3Export = exportSaveText(storage, 0);
-    const roundTrip = importSaveText(v3Export ?? '', 1, memory(), context);
-    expect(roundTrip.state.schemaVersion).toBe(3);
+    // Re-exporting the imported v3 save (slot index 1) and importing it again is lossless.
+    const v3Export = exportSaveText(storage, 1);
+    expect(v3Export).not.toBeNull();
+    const exportedBlob = JSON.parse(v3Export ?? '{}') as FixtureBlob;
+    expect(exportedBlob.state.schemaVersion).toBe(3);
+    expect(exportedBlob.label).toBe('Прототип v2 — слот 1');
+    const roundTripStorage = memory();
+    const roundTrip = importSaveText(v3Export ?? '', 2, roundTripStorage, context);
+    v3WithDefaults(roundTrip.state);
     expect(roundTrip.state.seed).toBe(12345);
+    expect(roundTrip.state.rngState).toBe(67890);
+    expect(roundTrip.state.playTimeSec).toBe(420);
     expect(roundTrip.state.counters).toEqual({ truth_count: 2, encounter_cooldown: 3 });
+    expect(roundTrip.state.storyBag).toEqual(['key_parlor', 'thermal_lamp_spare']);
+    expect(roundTrip.state.notesFound).toEqual(['note_01', 'fresco_01']);
+    expect(roundTrip.state.roomsVisited).toEqual(['z1_porch', 'z1_vestibule', 'z1_cloakroom']);
+    expect(roundTrip.state.floorItems).toEqual({
+      z1_vestibule: [{ itemId: 'medkit', x: 4, y: 12 }],
+      z1_cloakroom: [{ itemId: 'galoshes', x: 7, y: 3 }],
+    });
+    expect(roundTrip.state.flags.read_note_01).toBe(true);
+    expect(roundTrip.state).toEqual(imported.state);
+    expect(loadSlot(roundTripStorage, 2, context)).toEqual(imported.state);
   });
 
   it('rejects future versions and incompatible prototype v2 saves with SaveError', async () => {

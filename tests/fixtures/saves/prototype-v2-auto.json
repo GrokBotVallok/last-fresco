@@ -108,6 +108,9 @@
     "deaths": [
       { "heroId": "mark", "roomId": "z1_porch", "x": 13, "y": 9, "dir": "s", "decal": 0 }
     ],
+    "timers": [],
+    "repaint": {},
+    "finalChoice": null,
     "flags": {
       "intro_porch_seen": true,
       "intro_vestibule_seen": true,

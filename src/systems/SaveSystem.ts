@@ -13,11 +13,13 @@ export const SAVE_KEYS = [SAVE_SLOT_KEYS[0], SAVE_SLOT_KEYS[1], SAVE_SLOT_KEYS[2
 export { LEGACY_SAVE_KEY };
 export const SAVE_REJECTED_MESSAGE = 'Сохранение повреждено или создано другой версией';
 
+/** Legacy vertical-slice state contract version (`migrateToV2`). */
+const SAVE_SCHEMA_V1 = 1;
 /** Pre-v3 state contract version (legacy v2 saves, migrated to v3 by `MIGRATIONS[2]`). */
 const SAVE_SCHEMA_V2 = 2;
 
 /** Save formats accepted by `importSaveText`: v1, v2 and the current v3 (ADR-full-mode §4). */
-const IMPORTABLE_SAVE_VERSIONS = [1, SAVE_SCHEMA_V2, SCHEMA_VERSION] as const;
+const IMPORTABLE_SAVE_VERSIONS = [SAVE_SCHEMA_V1, SAVE_SCHEMA_V2, SCHEMA_VERSION] as const;
 
 export interface SaveBlob {
   savedAt: string;

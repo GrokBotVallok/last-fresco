@@ -102,6 +102,9 @@
       "z1_vestibule": [{ "itemId": "restorer_kit_spare", "x": 3, "y": 11 }]
     },
     "deaths": [],
+    "timers": [],
+    "repaint": {},
+    "finalChoice": null,
     "flags": {
       "intro_porch_seen": true,
       "intro_vestibule_seen": true,

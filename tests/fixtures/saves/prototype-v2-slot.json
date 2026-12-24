@@ -103,6 +103,9 @@
       "z1_cloakroom": [{ "itemId": "galoshes", "x": 7, "y": 3 }]
     },
     "deaths": [],
+    "timers": [],
+    "repaint": {},
+    "finalChoice": null,
     "flags": {
       "intro_porch_seen": true,
       "intro_vestibule_seen": true,

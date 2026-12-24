@@ -13,8 +13,11 @@ export const SAVE_KEYS = [SAVE_SLOT_KEYS[0], SAVE_SLOT_KEYS[1], SAVE_SLOT_KEYS[2
 export { LEGACY_SAVE_KEY };
 export const SAVE_REJECTED_MESSAGE = 'Сохранение повреждено или создано другой версией';
 
+/** Pre-v3 state contract version (legacy v2 saves, migrated to v3 by `MIGRATIONS[2]`). */
+const SAVE_SCHEMA_V2 = 2;
+
 /** Save formats accepted by `importSaveText`: v1, v2 and the current v3 (ADR-full-mode §4). */
-const IMPORTABLE_SAVE_VERSIONS = [1, 2, SCHEMA_VERSION] as const;
+const IMPORTABLE_SAVE_VERSIONS = [1, SAVE_SCHEMA_V2, SCHEMA_VERSION] as const;
 
 export interface SaveBlob {
   savedAt: string;
@@ -211,8 +214,22 @@ function migrateToV2(input: RawRecord, context: SaveContext): RawRecord {
 
   delete out.charges;
   delete out.stepsSinceEncounter;
-  // #86 bumped SCHEMA_VERSION to 3: legacy v0/v1 snapshots land on the current
-  // contract in one step; the explicit v2 -> v3 migration step is #88.
+  out.schemaVersion = SAVE_SCHEMA_V2;
+  return out;
+}
+
+/**
+ * v2 -> v3 migration (ADR-full-mode §4.2): keeps all v2 data and fills the
+ * typed v3 fields with safe defaults (`finalChoice: null`, `repaint: {}`,
+ * `timers: []`) without losing progress. The dedicated prototype-save fixture
+ * and export/import coverage are extended in #88.
+ */
+function migrateToV3(input: RawRecord): RawRecord {
+  const out: RawRecord = { ...input };
+  out.timers = Array.isArray(input.timers) ? input.timers : [];
+  out.repaint = isRecord(input.repaint) ? input.repaint : {};
+  out.finalChoice =
+    typeof input.finalChoice === 'string' && input.finalChoice.length > 0 ? input.finalChoice : null;
   out.schemaVersion = SCHEMA_VERSION;
   return out;
 }
@@ -222,6 +239,7 @@ type Migration = (raw: RawRecord, context: SaveContext) => RawRecord;
 const MIGRATIONS: Record<number, Migration> = {
   0: migrateToV2,
   1: migrateToV2,
+  [SAVE_SCHEMA_V2]: migrateToV3,
 };
 
 function parseState(raw: RawRecord): GameState {

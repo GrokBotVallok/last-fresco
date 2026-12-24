@@ -140,6 +140,38 @@ describe('SaveSystem', () => {
     expect(next.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);
   });
 
+  it('migrates a v2 snapshot through 2 -> 3 keeping data and filling typed v3 defaults', async () => {
+    const db = await content();
+    const context = saveContextFor(db);
+    const current = createNewGame(db, 21);
+    const v2: Record<string, unknown> = {
+      ...current,
+      schemaVersion: 2,
+      flags: { intro_porch_seen: true },
+      counters: { truth_count: 3, encounter_cooldown: 4 },
+      storyBag: ['key_parlor'],
+      notesFound: ['note_01'],
+      roomsVisited: ['z1_porch', 'z1_vestibule'],
+    };
+    delete v2.timers;
+    delete v2.repaint;
+    delete v2.finalChoice;
+
+    const next = migrate(v2, context);
+
+    expect(next.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(next.schemaVersion).toBe(3);
+    expect(next.seed).toBe(21);
+    expect(next.flags.intro_porch_seen).toBe(true);
+    expect(next.counters).toEqual({ truth_count: 3, encounter_cooldown: 4 });
+    expect(next.storyBag).toEqual(['key_parlor']);
+    expect(next.notesFound).toEqual(['note_01']);
+    expect(next.roomsVisited).toEqual(['z1_porch', 'z1_vestibule']);
+    expect(next.timers).toEqual([]);
+    expect(next.repaint).toEqual({});
+    expect(next.finalChoice).toBeNull();
+  });
+
   it('defaults deaths to [] for older v2 saves and round-trips death records (#32)', async () => {
     const db = await content();
     const context = saveContextFor(db);

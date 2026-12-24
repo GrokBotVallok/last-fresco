@@ -75,7 +75,7 @@ describe('schemas v3 contracts', () => {
     expect(GameStateSchema.safeParse({ ...state, deaths: 'none' }).success).toBe(false);
   });
 
-  it('defaults typed v3 fields when parsing an older state payload', async () => {
+  it('fills missing typed v3 fields with defaults in GameStateSchema (v2 -> v3 migration is covered in SaveSystem/#88)', async () => {
     const db = await content();
     const state = createNewGame(db, 7);
     const raw = { ...state } as Record<string, unknown>;

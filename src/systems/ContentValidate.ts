@@ -1,6 +1,6 @@
 import { BOOT_SPRITESHEETS } from '../bootConfig';
 import uiSpritesheets from '../uiSpritesheets.json';
-import { MAP_H, MAP_W, TILE, WORLD_SCALE } from '../core/constants';
+import { cassetteHeardFlag, MAP_H, MAP_W, TILE, WORLD_SCALE } from '../core/constants';
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
 import {
@@ -625,6 +625,11 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
     }
     if (note.image && !opts.fileExists(note.image)) fail(`missing ${note.image}`);
     if (note.revealedImage && !opts.fileExists(note.revealedImage)) fail(`missing ${note.revealedImage}`);
+    // Conditions (`cassetteHeard`) derive the heard flag as `cassette_<id>_heard`
+    // (docs/FULL-DESIGN.md §3.3), so a cassette override must match that contract.
+    if (note.kind === 'cassette' && note.flagOnHeard !== undefined && note.flagOnHeard !== cassetteHeardFlag(note.id)) {
+      fail(`cassette ${note.id} flagOnHeard ${note.flagOnHeard}`);
+    }
   }
   for (const ending of content.endings) {
     textKeys.add(ending.titleKey);

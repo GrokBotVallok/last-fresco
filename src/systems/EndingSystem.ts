@@ -1,4 +1,5 @@
 import type { ContentDB } from '../core/ContentLoader';
+import { TRUTH_COUNT_COUNTER } from '../core/finalConfig';
 import type { EndingDef, GameState, TestSaveDef } from '../core/schemas';
 import { setFlag } from './FlagSystem';
 import { createNewGame } from './GameFactory';
@@ -77,7 +78,7 @@ export function materializeTestSave(content: ContentDB, spec: TestSaveDef): Game
   let state = createNewGame(content, 1);
   for (const flag of spec.flags) state = setFlag(state, flag, true);
   if (spec.truthCount !== undefined) {
-    state = { ...state, counters: { ...state.counters, truth_count: spec.truthCount } };
+    state = { ...state, counters: { ...state.counters, [TRUTH_COUNT_COUNTER]: spec.truthCount } };
   }
   if (spec.finalChoice !== undefined) state = { ...state, finalChoice: spec.finalChoice };
   const dead = state.heroes.map((hero) => hero.id).filter((id) => !spec.alive.includes(id));

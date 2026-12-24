@@ -130,10 +130,15 @@ describe('ContentValidate v2 contracts', () => {
         then: [{ playCassette: 'note_01' }],
       },
     });
+    // A flagOnHeard override must match the `cassetteHeardFlag(id)` convention.
+    const cassette = clone.notes.find((entry) => entry.id === 'cassette_01');
+    if (!cassette) throw new Error('cassette_01');
+    cassette.flagOnHeard = 'other_flag';
     const errors = validateContent(clone, { fileExists: () => true, mode: 'full' });
     expect(errors).toContain('event ev_z2_beam condition cassette missing_cassette');
     expect(errors).toContain('cassette missing_cassette');
     expect(errors).toContain('event ev_z2_beam condition cassette note_01');
     expect(errors).toContain('cassette note_01');
+    expect(errors).toContain('cassette cassette_01 flagOnHeard other_flag');
   });
 });

@@ -68,6 +68,11 @@ describe('save export/import/delete (03 §4.1, §9.1)', () => {
     const loaded = loadSlot(storage, 1, context);
     expect(loaded?.schemaVersion).toBe(SCHEMA_VERSION);
     expect(loaded?.seed).toBe(12);
+    const rawV2 = { ...createNewGame(db, 13), schemaVersion: 2 };
+    importSaveText(JSON.stringify(rawV2), 2, storage, context);
+    const loadedV2 = loadSlot(storage, 2, context);
+    expect(loadedV2?.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(loadedV2?.seed).toBe(13);
   });
 
   it('reports malformed JSON, unsupported version and storage write failures with distinct codes', async () => {

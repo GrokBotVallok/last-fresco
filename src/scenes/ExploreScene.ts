@@ -1,6 +1,11 @@
 import Phaser from 'phaser';
 import { HERO_FRAME_H, HERO_FRAME_W } from '../bootConfig';
-import { HERO_SHEET_COLUMNS } from '../core/constants';
+import {
+  CAMERA_ZOOM_BASE,
+  CAMERA_ZOOM_LERP,
+  CAMERA_ZOOM_STEP,
+  HERO_SHEET_COLUMNS,
+} from '../core/constants';
 import { bloodDecalTextureKey, corpseTextureKey, DEATH_ANIMATION } from '../core/deathConfig';
 import { DIR_FRAME } from '../core/dir';
 import type { RoomRuntime } from '../core/roomRuntime';
@@ -23,6 +28,7 @@ import {
   ROOM_FADE_MS,
   bloodDecalPosition,
   cameraBounds,
+  cameraVerticalOffset,
   corpsePosition,
   floorItemPosition,
   groupFocusPoint,
@@ -30,6 +36,7 @@ import {
   heroPosition,
   markerRect,
   markerTextureKey,
+  nextCameraZoom,
 } from '../exploreLayout';
 import { deathAnimationFrames, deathKey, deathsInRoom, deathSlotIndex } from '../systems/DeathSystem';
 import { sessionOf } from '../ui/registry';
@@ -48,8 +55,26 @@ export class ExploreScene extends Phaser.Scene {
   private cameraStarted = false;
   /** In-flight 5–6 frame death animations keyed by `deathKey`. */
   private deathAnims = new Map<string, { record: DeathRecord; frame: number }>();
+  /** Zoom applied to the main camera; presentation state, never stored in GameState. */
+  private zoom = CAMERA_ZOOM_BASE;
+  /** Zoom the wheel steers towards; `update()` eases `zoom` to it. */
+  private targetZoom = CAMERA_ZOOM_BASE;
+  /** True while the `wheel` listener is attached to `this.input`. */
+  private wheelBound = false;
   private onResume = (): void => {
     this.redrawActors();
+  };
+  private onWheel = (
+    pointer: Phaser.Input.Pointer | undefined,
+    _currentlyOver: Phaser.GameObjects.GameObject[],
+    _deltaX: number,
+    deltaY: number,
+    _deltaZ: number,
+  ): void => {
+    const native = pointer?.event as { preventDefault?: () => void } | undefined;
+    native?.preventDefault?.();
+    if (sessionOf(this).mode !== 'explore') return;
+    this.targetZoom = nextCameraZoom(this.targetZoom, deltaY);
   };
 
   constructor() {
@@ -60,6 +85,9 @@ export class ExploreScene extends Phaser.Scene {
     // The tilemap is destroyed on shutdown, but roomId would skip rebuilding the same room.
     this.roomId = '';
     this.cameraStarted = false;
+    this.zoom = CAMERA_ZOOM_BASE;
+    this.targetZoom = CAMERA_ZOOM_BASE;
+    this.unbindWheel();
     this.deathAnims.clear();
     this.map?.destroy();
     this.map = null;
@@ -68,6 +96,7 @@ export class ExploreScene extends Phaser.Scene {
     if (!this.scene.isActive('UI')) this.scene.launch('UI');
     this.scene.bringToTop('UI');
     const session = sessionOf(this);
+    this.bindWheel(session);
     const offState = session.bus.on('state:changed', () => this.redrawActors());
     const offRoom = session.bus.on('explore:room', ({ roomId }) => this.showRoom(roomId));
     const offFx = session.bus.on('fx', (spec) => this.playFx(spec));
@@ -77,6 +106,7 @@ export class ExploreScene extends Phaser.Scene {
       offRoom();
       offFx();
       offDeath();
+      this.unbindWheel();
       this.events.off('resume', this.onResume);
       this.map?.destroy();
       this.map = null;
@@ -122,15 +152,52 @@ export class ExploreScene extends Phaser.Scene {
     this.redrawActors(roomChanged);
   }
 
+  /** Wheel zoom is active only while the session is in the explore mode (PLAN-NEXT §3.5). */
+  private bindWheel(session: ReturnType<typeof sessionOf>): void {
+    if (session.mode !== 'explore' || this.wheelBound) return;
+    const input = this.input as Phaser.Input.InputPlugin | undefined;
+    if (!input || typeof input.on !== 'function') return;
+    input.on('wheel', this.onWheel);
+    this.wheelBound = true;
+  }
+
+  private unbindWheel(): void {
+    if (!this.wheelBound) return;
+    const input = this.input as Phaser.Input.InputPlugin | undefined;
+    if (input && typeof input.off === 'function') input.off('wheel', this.onWheel);
+    this.wheelBound = false;
+  }
+
+  private applyZoom(camera: Phaser.Cameras.Scene2D.Camera, zoom: number): void {
+    camera.setZoom(zoom);
+    camera.setFollowOffset(0, cameraVerticalOffset(zoom, HERO_FRAME_H));
+  }
+
   private applyCamera(runtime?: { width: number; height: number }): void {
     const camera = this.cameras.main;
     const bounds = cameraBounds(runtime);
     camera.setBounds(bounds.x, bounds.y, bounds.width, bounds.height);
+    this.applyZoom(camera, this.zoom);
     if (this.cameraStarted) return;
     camera.setDeadzone(CAMERA_DEADZONE, CAMERA_DEADZONE);
     // startFollow also sets roundPixels=true and lerp(CAMERA_LERP, CAMERA_LERP).
     camera.startFollow(this.focus, true, CAMERA_LERP, CAMERA_LERP);
     this.cameraStarted = true;
+  }
+
+  /** Eases the applied zoom towards the wheel target and keeps the hero clear of the strips. */
+  update(): void {
+    if (this.zoom === this.targetZoom) return;
+    const camera = this.cameras?.main;
+    if (!camera) return;
+    const session = sessionOf(this);
+    const diff = this.targetZoom - this.zoom;
+    if (session.settings.reduceAnimations || Math.abs(diff) <= CAMERA_ZOOM_STEP * CAMERA_ZOOM_LERP) {
+      this.zoom = this.targetZoom;
+    } else {
+      this.zoom += diff * CAMERA_ZOOM_LERP;
+    }
+    this.applyZoom(camera, this.zoom);
   }
 
   private updateCameraFocus(snap: boolean): void {
@@ -140,7 +207,10 @@ export class ExploreScene extends Phaser.Scene {
     const point = groupFocusPoint(group.x, group.y);
     this.focus.x = point.x;
     this.focus.y = point.y;
-    if (snap) this.cameras.main.centerOn(point.x, point.y);
+    if (snap) {
+      const offset = cameraVerticalOffset(this.zoom, HERO_FRAME_H);
+      this.cameras.main.centerOn(point.x, point.y - offset);
+    }
   }
 
   private playFx(spec: { kind: 'flash' | 'fade'; durationMs?: number }): void {

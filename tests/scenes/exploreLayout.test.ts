@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { SCREEN_H, SCREEN_SCALE, SCREEN_W, WORLD_SCALE, WORLD_TILE } from '../../src/core/constants';
+import { HERO_FRAME_H } from '../../src/bootConfig';
+import {
+  CAMERA_ZOOM_BASE,
+  CAMERA_ZOOM_MAX,
+  CAMERA_ZOOM_STEP,
+  HUD_H,
+  SCREEN_H,
+  SCREEN_SCALE,
+  SCREEN_W,
+  TOP_BAR_H,
+  WORLD_SCALE,
+  WORLD_TILE,
+} from '../../src/core/constants';
 import {
   BLOOD_DECAL_SIZE,
   CORPSE_H,
@@ -22,11 +34,15 @@ import {
   TILE_CENTER_X,
   TILE_FLOOR_Y,
   bloodDecalPosition,
+  cameraVerticalOffset,
+  cameraVisibleWorld,
+  clampCameraZoom,
   corpsePosition,
   floorItemPosition,
   heroNamePosition,
   heroPosition,
   markerRect,
+  nextCameraZoom,
 } from '../../src/exploreLayout';
 
 describe('ExploreScene world ×16 layout (#44)', () => {
@@ -120,5 +136,73 @@ describe('ExploreScene world ×16 layout (#44)', () => {
     expect(FX_OVERLAY.width).toBe(1920);
     expect(FX_OVERLAY.height).toBe(1080);
     expect(ROOM_FADE_MS).toBe(250);
+  });
+});
+
+describe('ExploreScene camera zoom (#79, PLAN-NEXT §3.5)', () => {
+  it('clamps zoom into [CAMERA_ZOOM_BASE, CAMERA_ZOOM_MAX] with a safe fallback', () => {
+    expect(clampCameraZoom(CAMERA_ZOOM_BASE)).toBe(CAMERA_ZOOM_BASE);
+    expect(clampCameraZoom(CAMERA_ZOOM_MAX)).toBe(CAMERA_ZOOM_MAX);
+    expect(clampCameraZoom(1)).toBe(1);
+    expect(clampCameraZoom(0.1)).toBe(CAMERA_ZOOM_BASE);
+    expect(clampCameraZoom(-3)).toBe(CAMERA_ZOOM_BASE);
+    expect(clampCameraZoom(5)).toBe(CAMERA_ZOOM_MAX);
+    expect(clampCameraZoom(Number.NaN)).toBe(CAMERA_ZOOM_BASE);
+    expect(clampCameraZoom(Number.POSITIVE_INFINITY)).toBe(CAMERA_ZOOM_BASE);
+    expect(clampCameraZoom('0.8' as unknown as number)).toBe(CAMERA_ZOOM_BASE);
+  });
+
+  it('steps by CAMERA_ZOOM_STEP on the wheel sign and clamps at both ends', () => {
+    expect(nextCameraZoom(CAMERA_ZOOM_BASE, -100)).toBe(0.7);
+    expect(nextCameraZoom(0.7, -1)).toBe(0.8);
+    expect(nextCameraZoom(0.8, 1)).toBe(0.7);
+    expect(nextCameraZoom(CAMERA_ZOOM_BASE, 100)).toBe(CAMERA_ZOOM_BASE);
+    expect(nextCameraZoom(CAMERA_ZOOM_MAX, -100)).toBe(CAMERA_ZOOM_MAX);
+    expect(nextCameraZoom(0.7, 0)).toBe(0.7);
+    expect(nextCameraZoom(0.7, Number.NaN)).toBe(0.7);
+    expect(nextCameraZoom(0.7, undefined as unknown as number)).toBe(0.7);
+
+    let zoom: number = CAMERA_ZOOM_BASE;
+    const steps = Math.round((CAMERA_ZOOM_MAX - CAMERA_ZOOM_BASE) / CAMERA_ZOOM_STEP);
+    expect(steps).toBe(14);
+    for (let i = 0; i < steps; i += 1) zoom = nextCameraZoom(zoom, -1);
+    expect(zoom).toBe(CAMERA_ZOOM_MAX);
+    for (let i = 0; i < steps; i += 1) zoom = nextCameraZoom(zoom, 1);
+    expect(zoom).toBe(CAMERA_ZOOM_BASE);
+  });
+
+  it('keeps the hero feet at max(screen centre, top bar + hero height × zoom)', () => {
+    const atBase = cameraVerticalOffset(CAMERA_ZOOM_BASE, HERO_FRAME_H);
+    expect(atBase).toBe(0);
+    expect(cameraVerticalOffset(1, HERO_FRAME_H)).toBe(0);
+    expect(cameraVerticalOffset(1.09, HERO_FRAME_H)).toBe(0);
+    expect(cameraVerticalOffset(1.1, HERO_FRAME_H)).toBeGreaterThan(0);
+
+    const atMax = cameraVerticalOffset(CAMERA_ZOOM_MAX, HERO_FRAME_H);
+    expect(atMax).toBe(174);
+    // Screen mapping: feet = SCREEN_H / 2 + offset × zoom; head = feet − heroFrameH × zoom.
+    const feet = SCREEN_H / 2 + atMax * CAMERA_ZOOM_MAX;
+    const head = feet - HERO_FRAME_H * CAMERA_ZOOM_MAX;
+    expect(feet).toBe(888);
+    expect(feet).toBeLessThanOrEqual(SCREEN_H - HUD_H);
+    expect(head).toBe(TOP_BAR_H);
+    expect(cameraVerticalOffset(Number.NaN, HERO_FRAME_H)).toBe(0);
+    expect(cameraVerticalOffset(2, 0)).toBe(0);
+  });
+
+  it('reports the visible world area at a zoom', () => {
+    const base = cameraVisibleWorld(CAMERA_ZOOM_BASE);
+    expect(base.width).toBe(3200);
+    expect(base.width / WORLD_TILE).toBe(12.5);
+    expect(base.height).toBeCloseTo((SCREEN_H - TOP_BAR_H - HUD_H) / CAMERA_ZOOM_BASE, 10);
+    expect(base.height).toBeCloseTo(1293.3333333333333, 6);
+    expect(base.height / WORLD_TILE).toBeGreaterThan(5);
+    expect(base.height / WORLD_TILE).toBeLessThan(5.1);
+
+    const max = cameraVisibleWorld(CAMERA_ZOOM_MAX);
+    expect(max.width).toBe(SCREEN_W / CAMERA_ZOOM_MAX);
+    expect(max.height).toBe((SCREEN_H - TOP_BAR_H - HUD_H) / CAMERA_ZOOM_MAX);
+    expect(cameraVisibleWorld(0.1)).toEqual(base);
+    expect(cameraVisibleWorld(10)).toEqual(max);
   });
 });

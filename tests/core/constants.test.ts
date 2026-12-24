@@ -22,6 +22,15 @@ describe('core/constants screen and map contract', () => {
     expect(constants.CAMERA_MARGIN_TOP).toBe(412);
     expect(constants.CAMERA_MARGIN_BOTTOM).toBe(476);
     expect(constants.CAMERA_MARGIN_SIDE).toBe(832);
+    // Camera zoom contract (#79, PLAN-NEXT §3.5, requirement 20.12.2026).
+    expect(constants.CAMERA_ZOOM_BASE).toBe(0.6);
+    expect(constants.CAMERA_ZOOM_MAX).toBe(2);
+    expect(constants.CAMERA_ZOOM_STEP).toBe(0.1);
+    expect(constants.CAMERA_ZOOM_LERP).toBe(0.2);
+    expect(constants.CAMERA_ZOOM_WHEEL_DIRECTION).toBe(-1);
+    // Wheel up (deltaY < 0) zooms in, wheel down (deltaY > 0) zooms out.
+    expect(Math.sign(constants.CAMERA_ZOOM_WHEEL_DIRECTION * -1)).toBe(1);
+    expect(Math.sign(constants.CAMERA_ZOOM_WHEEL_DIRECTION * 1)).toBe(-1);
 
     const files = readdirSync(path.resolve('public/maps'));
     for (const legacy of ['hall', 'corridor', 'gallery', 'study', 'atelier']) {

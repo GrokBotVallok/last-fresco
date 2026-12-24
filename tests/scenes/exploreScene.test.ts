@@ -125,6 +125,8 @@ function attachExplore(session: Session, options: { tilemap?: boolean } = {}) {
     setDeadzone: vi.fn(),
     startFollow: vi.fn(),
     centerOn: vi.fn(),
+    setZoom: vi.fn(),
+    setFollowOffset: vi.fn(),
   };
   const makeGraphics = (): GraphicsRecord & {
     setDepth: () => unknown;

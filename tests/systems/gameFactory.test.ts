@@ -11,6 +11,7 @@ describe('GameFactory', () => {
     const db = await content();
     const state = createNewGame(db, 7);
     expect(state.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(state.schemaVersion).toBe(3);
     expect(GameStateSchema.parse(state)).toEqual(state);
 
     expect(state.groups.map((group) => group.id)).toEqual(['group_a', 'group_b']);

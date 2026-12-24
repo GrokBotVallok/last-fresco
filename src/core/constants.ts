@@ -3,7 +3,7 @@ import uiSpritesheets from '../uiSpritesheets.json';
 /**
  * State/save contract version (`GameStateSchema`, `GameState.schemaVersion`;
  * ADR-full-mode §4, PLAN-NEXT §2.2/§3.1). Bumped to 3 for typed
- * `finalChoice`/`repaint`/`timers`; the 2 -> 3 migration lives in SaveSystem (#88).
+ * `finalChoice`/`repaint`/`timers`; the 2 -> 3 migration lives in SaveSystem.
  */
 export const SCHEMA_VERSION = 3;
 

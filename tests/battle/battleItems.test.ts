@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { battleItems } from '../../src/battle/setup';
+import { battleItems, buildBattle } from '../../src/battle/setup';
 import { ItemSchema } from '../../src/core/schemas';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { content } from '../helpers';
@@ -75,6 +75,63 @@ describe('battleItems contract mapping', () => {
         .filter((entry) => entry.source === 'bag')
         .map((entry) => entry.id),
     ).toEqual(['dictaphone', 'galoshes']);
+  });
+
+  it('passes F1 battle contract fields through to BattleItem and EngineEnemy (#87)', async () => {
+    const db = await content();
+    const flashSpare = ItemSchema.parse({
+      id: 'flash_camera_spare',
+      nameKey: 'item.flash_camera.name',
+      descKey: 'item.flash_camera.desc',
+      icon: 0,
+      category: 'spare',
+      battleEffect: { type: 'flash', chancePercent: 50, targets: 'enemy' },
+    });
+    const dictSpare = ItemSchema.parse({
+      id: 'dictaphone_spare',
+      nameKey: 'item.dictaphone.name',
+      descKey: 'item.dictaphone.desc',
+      icon: 0,
+      category: 'spare',
+      battleEffect: { type: 'dictaphone', prayerBonus: 1, studioOnly: 'z4_studio', targets: 'self' },
+    });
+    const extendedItems = { ...db, items: [...db.items, flashSpare, dictSpare] };
+    const base = createNewGame(db, 1);
+    const state = { ...base, storyBag: ['flash_camera_spare', 'dictaphone_spare'] };
+    const items = battleItems(state, extendedItems, 'gleb');
+    expect(items.find((entry) => entry.id === 'flash_camera_spare')).toMatchObject({
+      kind: 'flash',
+      chancePercent: 50,
+    });
+    expect(items.find((entry) => entry.id === 'dictaphone_spare')).toMatchObject({
+      kind: 'dictaphone',
+      power: 1,
+      prayerBonus: 1,
+      studioOnly: 'z4_studio',
+    });
+
+    const vulnerableAfter = [{ flag: 'read_fresco_07' }, { cassetteHeard: 'cassette_01' }];
+    const extendedMonsters = {
+      ...db,
+      monsters: db.monsters.map((monster) =>
+        monster.id === 'boss_butler'
+          ? {
+              ...monster,
+              pattern: 'seversky' as const,
+              fog: true,
+              summon: { monsterId: 'wet_shadow', count: 'aliveMinusOne' as const },
+              vulnerableAfter,
+            }
+          : monster,
+      ),
+    };
+    const config = buildBattle(base, extendedMonsters, 'enc_butler');
+    expect(config.enemies[0]).toMatchObject({
+      pattern: 'seversky',
+      fog: true,
+      summon: { monsterId: 'wet_shadow', count: 'aliveMinusOne' },
+      vulnerableAfter,
+    });
   });
 
   it('does not derive battle effects from deprecated ItemBattle.battle/power', async () => {

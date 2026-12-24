@@ -410,12 +410,33 @@ export type RoomDef = z.infer<typeof RoomSchema>;
 export const ItemCategorySchema = z.enum(['unique', 'spare', 'story', 'normal']);
 export type ItemCategory = z.infer<typeof ItemCategorySchema>;
 
+/**
+ * Percent bounds for `ItemDef.battleEffect.chancePercent` (PLAN-NEXT §3.1;
+ * docs/FULL-DESIGN.md §7.2: `flash_camera_spare` succeeds with 50%).
+ */
+export const BATTLE_EFFECT_CHANCE_PERCENT_MIN = 0;
+export const BATTLE_EFFECT_CHANCE_PERCENT_MAX = 100;
+
 export const ItemBattleEffectSchema = z
   .object({
     type: z.enum(['heal', 'flash', 'lockDown', 'dictaphone', 'none']),
     power: z.number().int().nonnegative().optional(),
     lockAmount: z.number().int().nonnegative().optional(),
     prayerBonus: z.number().int().nonnegative().optional(),
+    /**
+     * Success chance in percent (0..100). `flash_camera_spare` uses 50;
+     * absent means the effect always succeeds (docs/FULL-DESIGN.md §7.2).
+     */
+    chancePercent: z
+      .number()
+      .min(BATTLE_EFFECT_CHANCE_PERCENT_MIN)
+      .max(BATTLE_EFFECT_CHANCE_PERCENT_MAX)
+      .optional(),
+    /**
+     * Battle effect applies only while the active group is in this room id
+     * (`dictaphone_spare`: `z4_studio`; docs/FULL-DESIGN.md §7.2).
+     */
+    studioOnly: z.string().min(1).optional(),
     targets: z.enum(['ally', 'enemy', 'self', 'none']).optional(),
   })
   .strict();
@@ -475,8 +496,32 @@ export const HeroDefSchema = z
   .strict();
 export type HeroDef = z.infer<typeof HeroDefSchema>;
 
-export const MonsterPatternSchema = z.enum(['basic', 'butler']);
+/**
+ * Monster battle patterns. `basic`/`butler` are the prototype patterns;
+ * `damp`/`keeper`/`seversky` are the full-version bosses (PLAN-NEXT §3.1 §3.2;
+ * docs/FULL-DESIGN.md §6.2). Pattern behaviour itself is implemented in F3.
+ */
+export const MONSTER_PATTERNS = ['basic', 'butler', 'damp', 'keeper', 'seversky'] as const;
+export const MonsterPatternSchema = z.enum(MONSTER_PATTERNS);
 export type MonsterPattern = z.infer<typeof MonsterPatternSchema>;
+
+/**
+ * Summon count rules (PLAN-NEXT §3.1; docs/FULL-DESIGN.md §6.2):
+ * `aliveMinusOne` = `max(0, aliveHeroCount - 1)` (`boss_seversky` phase 2
+ * summons that many `wet_shadow`s).
+ */
+export const SUMMON_COUNT_MODES = ['aliveMinusOne'] as const;
+export const SummonCountModeSchema = z.enum(SUMMON_COUNT_MODES);
+export type SummonCountMode = z.infer<typeof SummonCountModeSchema>;
+
+export const MonsterSummonSchema = z
+  .object({
+    /** Monster id to summon (must exist in `monsters.json`; checked in `validateGeneric`). */
+    monsterId: z.string().min(1),
+    count: SummonCountModeSchema,
+  })
+  .strict();
+export type MonsterSummon = z.infer<typeof MonsterSummonSchema>;
 
 export const MonsterSchema = z
   .object({
@@ -492,6 +537,16 @@ export const MonsterSchema = z
     kitWeak: z.boolean().optional(),
     prayImmune: z.boolean().optional(),
     noFlee: z.boolean().optional(),
+    /** Starts the battle under fog (`boss_damp`, `boss_seversky` phase 1; docs/FULL-DESIGN.md §6.2). */
+    fog: z.boolean().optional(),
+    /** Summons other monsters when a phase begins (`boss_seversky` phase 2; docs/FULL-DESIGN.md §6.2). */
+    summon: MonsterSummonSchema.optional(),
+    /**
+     * Conditions under which the monster becomes vulnerable, combined as OR
+     * (`boss_seversky`: `fresco_07` read OR `cassette_01_heard`; docs/FULL-DESIGN.md §6.2).
+     * Conditions are validated recursively in `validateGeneric`.
+     */
+    vulnerableAfter: z.array(ConditionSchema).min(1).optional(),
   })
   .strict();
 export type MonsterDef = z.infer<typeof MonsterSchema>;

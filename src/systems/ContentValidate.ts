@@ -11,7 +11,17 @@ import {
   MAP_WORLD_W,
   TILESET_ASSET,
 } from '../core/tilemapConfig';
-import type { Action, Condition, EventDef, HeroDef, I18nTree, ItemDef, MonsterDef } from '../core/schemas';
+import {
+  BATTLE_EFFECT_CHANCE_PERCENT_MAX,
+  BATTLE_EFFECT_CHANCE_PERCENT_MIN,
+  type Action,
+  type Condition,
+  type EventDef,
+  type HeroDef,
+  type I18nTree,
+  type ItemDef,
+  type MonsterDef,
+} from '../core/schemas';
 import { isTileBlocked } from '../core/roomRuntime';
 import { materializeTestSave, resolveEnding } from './EndingSystem';
 import { analyzeRooms, validatePrototypeBfs } from './PrototypeValidator';
@@ -399,6 +409,31 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
     }
     checkCondition(condition.not, label);
   };
+
+  // F1 monster contracts (PLAN-NEXT §3.1): summon target and vulnerability conditions.
+  for (const monster of content.monsters) {
+    if (monster.summon && !monsterIds.has(monster.summon.monsterId)) {
+      fail(`monster ${monster.id} summon ${monster.summon.monsterId}`);
+    }
+    for (const condition of monster.vulnerableAfter ?? []) {
+      checkCondition(condition, `monster ${monster.id}`);
+    }
+  }
+  // F1 item battle effect contracts (PLAN-NEXT §3.1): room gate and chance range.
+  for (const item of content.items) {
+    const effect = item.battleEffect;
+    if (!effect) continue;
+    if (effect.studioOnly !== undefined && !roomIds.has(effect.studioOnly)) {
+      fail(`item ${item.id} battleEffect studioOnly ${effect.studioOnly}`);
+    }
+    if (
+      effect.chancePercent !== undefined &&
+      (effect.chancePercent < BATTLE_EFFECT_CHANCE_PERCENT_MIN ||
+        effect.chancePercent > BATTLE_EFFECT_CHANCE_PERCENT_MAX)
+    ) {
+      fail(`item ${item.id} battleEffect chancePercent ${effect.chancePercent}`);
+    }
+  }
 
   const usedEvents = new Set<string>();
   for (const room of content.rooms) {

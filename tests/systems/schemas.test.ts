@@ -365,4 +365,90 @@ describe('schemas v3 contracts', () => {
     expect(ManifestSchema.safeParse({ ...manifest, schemaVersion: SCHEMA_VERSION }).success).toBe(false);
     expect(ManifestSchema.safeParse({ ...manifest, mode: 'full' }).success).toBe(true);
   });
+
+  it('parses full-version MonsterDef fields and ItemDef.battleEffect extensions (#87)', () => {
+    const baseMonster = {
+      id: 'boss_seversky',
+      nameKey: 'monster.boss_seversky.name',
+      hp: 200,
+      atk: 14,
+      def: 4,
+      spd: 5,
+      boss: true,
+      noFlee: true,
+    };
+    const seversky = MonsterSchema.parse({
+      ...baseMonster,
+      pattern: 'seversky',
+      fog: true,
+      summon: { monsterId: 'wet_shadow', count: 'aliveMinusOne' },
+      vulnerableAfter: [
+        { flag: 'read_fresco_07' },
+        { cassetteHeard: 'cassette_01' },
+        { anyOf: [{ flag: 'read_fresco_07' }, { cassetteHeard: 'cassette_01' }] },
+      ],
+    });
+    expect(seversky.pattern).toBe('seversky');
+    expect(seversky.fog).toBe(true);
+    expect(seversky.summon).toEqual({ monsterId: 'wet_shadow', count: 'aliveMinusOne' });
+    expect(seversky.vulnerableAfter).toHaveLength(3);
+
+    expect(MonsterSchema.parse({ ...baseMonster, id: 'boss_damp', pattern: 'damp', fog: true }).fog).toBe(true);
+    expect(MonsterSchema.parse({ ...baseMonster, id: 'boss_keeper', pattern: 'keeper' }).pattern).toBe('keeper');
+
+    // Negative schema cases.
+    expect(MonsterSchema.safeParse({ ...baseMonster, pattern: 'unknown' }).success).toBe(false);
+    expect(MonsterSchema.safeParse({ ...baseMonster, pattern: 'damp', fog: 'yes' }).success).toBe(false);
+    expect(
+      MonsterSchema.safeParse({ ...baseMonster, pattern: 'seversky', summon: { monsterId: 'wet_shadow', count: 'all' } })
+        .success,
+    ).toBe(false);
+    expect(
+      MonsterSchema.safeParse({ ...baseMonster, pattern: 'seversky', summon: { monsterId: '', count: 'aliveMinusOne' } })
+        .success,
+    ).toBe(false);
+    expect(
+      MonsterSchema.safeParse({ ...baseMonster, pattern: 'seversky', summon: { monsterId: 'wet_shadow' } }).success,
+    ).toBe(false);
+    expect(
+      MonsterSchema.safeParse({ ...baseMonster, pattern: 'seversky', summon: { monsterId: 'wet_shadow', count: 'aliveMinusOne', extra: 1 } })
+        .success,
+    ).toBe(false);
+    expect(MonsterSchema.safeParse({ ...baseMonster, pattern: 'seversky', vulnerableAfter: [] }).success).toBe(false);
+    expect(
+      MonsterSchema.safeParse({ ...baseMonster, pattern: 'seversky', vulnerableAfter: [{ flag: '' }] }).success,
+    ).toBe(false);
+    expect(
+      MonsterSchema.safeParse({ ...baseMonster, pattern: 'seversky', vulnerableAfter: [{ truthAtLeast: -1 }] }).success,
+    ).toBe(false);
+
+    const baseItem = {
+      id: 'flash_camera_spare',
+      nameKey: 'item.flash_camera_spare.name',
+      descKey: 'item.flash_camera_spare.desc',
+      icon: 0,
+      category: 'spare',
+      battleEffect: { type: 'flash', chancePercent: 50, targets: 'enemy' },
+    };
+    expect(ItemSchema.parse(baseItem).battleEffect?.chancePercent).toBe(50);
+    expect(
+      ItemSchema.parse({
+        ...baseItem,
+        id: 'dictaphone_spare',
+        battleEffect: { type: 'dictaphone', prayerBonus: 1, studioOnly: 'z4_studio', targets: 'self' },
+      }).battleEffect,
+    ).toEqual({ type: 'dictaphone', prayerBonus: 1, studioOnly: 'z4_studio', targets: 'self' });
+    expect(ItemSchema.safeParse({ ...baseItem, battleEffect: { type: 'flash', chancePercent: 0 } }).success).toBe(true);
+    expect(ItemSchema.safeParse({ ...baseItem, battleEffect: { type: 'flash', chancePercent: 100 } }).success).toBe(true);
+    expect(ItemSchema.safeParse({ ...baseItem, battleEffect: { type: 'flash', chancePercent: -1 } }).success).toBe(false);
+    expect(ItemSchema.safeParse({ ...baseItem, battleEffect: { type: 'flash', chancePercent: 101 } }).success).toBe(false);
+    expect(ItemSchema.safeParse({ ...baseItem, battleEffect: { type: 'flash', chancePercent: '50' } }).success).toBe(false);
+    expect(ItemSchema.safeParse({ ...baseItem, battleEffect: { type: 'flash', chancePercent: 50, studioOnly: '' } }).success).toBe(
+      false,
+    );
+    expect(ItemSchema.safeParse({ ...baseItem, battleEffect: { type: 'flash', studioOnly: 4 } }).success).toBe(false);
+    expect(
+      ItemSchema.safeParse({ ...baseItem, battleEffect: { type: 'flash', chancePercent: 50, extra: true } }).success,
+    ).toBe(false);
+  });
 });

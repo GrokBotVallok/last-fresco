@@ -1,3 +1,5 @@
+import type { Condition, MonsterSummon } from '../core/schemas';
+
 export type BattleOutcome = 'victory' | 'fled' | 'groupWipe';
 
 export type ItemKind = 'none' | 'heal' | 'flash' | 'lockDown' | 'dictaphone';
@@ -17,6 +19,10 @@ export interface BattleItem {
   consume: boolean;
   lockAmount?: number;
   prayerBonus?: number;
+  /** Success chance in percent (`flash_camera_spare`: 50; FULL-DESIGN §7.2); unset = always succeeds. */
+  chancePercent?: number;
+  /** Battle effect applies only while the active group is in this room id (`dictaphone_spare`: `z4_studio`). */
+  studioOnly?: string;
   targets?: 'ally' | 'enemy' | 'self' | 'none';
   /** Where the item is carried: the hero's signature slot, a normal slot or the shared story bag. */
   source: ItemSource;
@@ -35,7 +41,8 @@ export interface EngineHero {
   items: BattleItem[];
 }
 
-export type EnemyPattern = 'basic' | 'butler';
+/** Mirrors `MonsterPatternSchema` (prototype `basic`/`butler` + full-version bosses). */
+export type EnemyPattern = 'basic' | 'butler' | 'damp' | 'keeper' | 'seversky';
 
 export interface EngineEnemy {
   id: string;
@@ -52,6 +59,12 @@ export interface EngineEnemy {
   kitWeak?: boolean;
   prayImmune?: boolean;
   noFlee?: boolean;
+  /** Starts the battle under fog (`boss_damp`, `boss_seversky` phase 1; FULL-DESIGN §6.2). */
+  fog?: boolean;
+  /** Summons monsters on a phase change (`boss_seversky` phase 2; FULL-DESIGN §6.2). */
+  summon?: MonsterSummon;
+  /** Conditions under which the monster becomes vulnerable, combined as OR (FULL-DESIGN §6.2). */
+  vulnerableAfter?: Condition[];
 }
 
 export interface EngineConfig {

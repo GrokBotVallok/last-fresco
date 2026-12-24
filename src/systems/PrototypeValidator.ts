@@ -227,7 +227,9 @@ function evalCondition(facts: Facts, condition: Condition): boolean {
   }
   if ('anyOf' in condition) return condition.anyOf.some((entry) => evalCondition(facts, entry));
   if ('allOf' in condition) return condition.allOf.every((entry) => evalCondition(facts, entry));
-  return !evalCondition(facts, condition.not);
+  if ('not' in condition) return !evalCondition(facts, condition.not);
+  // Full-version-only conditions never appear in the prototype snapshot (ADR-full-mode §3).
+  return false;
 }
 
 function evalConditions(facts: Facts, conditions: Condition[]): boolean {

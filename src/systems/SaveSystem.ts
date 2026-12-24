@@ -13,6 +13,9 @@ export const SAVE_KEYS = [SAVE_SLOT_KEYS[0], SAVE_SLOT_KEYS[1], SAVE_SLOT_KEYS[2
 export { LEGACY_SAVE_KEY };
 export const SAVE_REJECTED_MESSAGE = 'Сохранение повреждено или создано другой версией';
 
+/** Save formats accepted by `importSaveText`: v1, v2 and the current v3 (ADR-full-mode §4). */
+const IMPORTABLE_SAVE_VERSIONS = [1, 2, SCHEMA_VERSION] as const;
+
 export interface SaveBlob {
   savedAt: string;
   label: string;
@@ -208,6 +211,8 @@ function migrateToV2(input: RawRecord, context: SaveContext): RawRecord {
 
   delete out.charges;
   delete out.stepsSinceEncounter;
+  // #86 bumped SCHEMA_VERSION to 3: legacy v0/v1 snapshots land on the current
+  // contract in one step; the explicit v2 -> v3 migration step is #88.
   out.schemaVersion = SCHEMA_VERSION;
   return out;
 }
@@ -360,7 +365,7 @@ export function migrate(input: unknown, context: SaveContext): GameState {
   const migrated = initialVersion < SCHEMA_VERSION;
   const normalized = normalizeState(parsed, migrated, context);
   if (!migrated) return normalized;
-  // Re-parse only after the v1 -> v2 rewrite, so the returned contract is guaranteed v2.
+  // Re-parse only after the legacy rewrite, so the returned contract matches SCHEMA_VERSION (v3).
   return parseState(normalized as unknown as RawRecord);
 }
 
@@ -534,8 +539,9 @@ export function deleteSaveSlot(storage: Storage, target: SaveSlot): void {
 }
 
 /**
- * Parses an exported save file (blob `{savedAt,label,state}` or raw v1/v2
- * `GameState`), migrates v1 -> v2 and writes it into a manual slot 1-3.
+ * Parses an exported save file (blob `{savedAt,label,state}` or raw v1/v2/v3
+ * `GameState`), migrates older versions to `SCHEMA_VERSION` and writes it into
+ * a manual slot 1-3.
  * The autosave is never touched. Throws `SaveError` with `save.import.*` codes
  * for malformed files, unsupported versions and storage write failures.
  */
@@ -556,7 +562,9 @@ export function importSaveText(
   const rawState = isRecord(parsed.state) ? parsed.state : parsed;
   if (!('schemaVersion' in rawState)) throw new SaveError('save.import.format');
   const version = Number(rawState.schemaVersion);
-  if (version !== 1 && version !== 2) throw new SaveError('save.import.version');
+  if (!IMPORTABLE_SAVE_VERSIONS.some((supported) => supported === version)) {
+    throw new SaveError('save.import.version');
+  }
   let state: GameState;
   try {
     state = migrate(rawState, context);

@@ -5,7 +5,7 @@ import { signatureOf, type ContentDB } from './ContentLoader';
 import { EventBus } from './EventBus';
 import { t } from './i18n';
 import { Rng } from './Rng';
-import type { Dir, GameState, I18nTree } from './schemas';
+import type { Dir, GameState, I18nTree, NoteKind } from './schemas';
 import { activeGroup, survivors } from './state';
 import { ambienceForRoom, type AudioBus } from '../ui/audio';
 import type { InputAdapter } from '../ui/InputAdapter';
@@ -102,7 +102,7 @@ export interface GameLike {
 }
 
 export interface DocRequest {
-  kind: 'note' | 'fresco';
+  kind: NoteKind;
   id: string;
   revealed: boolean;
   /** True on the first read (before `read_<id>` is set by the event). */

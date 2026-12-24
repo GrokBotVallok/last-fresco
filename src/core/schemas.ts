@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { SCHEMA_VERSION } from './constants';
+import { CONTENT_SCHEMA_VERSION, SCHEMA_VERSION } from './constants';
 import { BLOOD_DECAL_COUNT } from './deathConfig';
+import { FINAL_CHOICE_VALUES, type FinalChoice } from './finalConfig';
 
 export const DirSchema = z.enum(['n', 's', 'e', 'w']);
 export type Dir = z.infer<typeof DirSchema>;
@@ -75,6 +76,42 @@ export const DeathRecordSchema = z
   .strict();
 export type DeathRecord = z.infer<typeof DeathRecordSchema>;
 
+/**
+ * Timer kinds required by the full version (docs/FULL-DESIGN.md §5.4):
+ * - `repaintReveal` — 30 s "true layer" reveal of the Z6 repaint;
+ * - `collapse` — timed ceiling collapses in Z8;
+ * - `longAction` — long-action timing tracked by TimerSystem.
+ */
+export const TIMER_KINDS = ['repaintReveal', 'collapse', 'longAction'] as const;
+export const TimerKindSchema = z.enum(TIMER_KINDS);
+export type TimerKind = z.infer<typeof TimerKindSchema>;
+
+/** Serialized timer state in `GameState.timers` (F0 §5.4; shape chosen in F1). */
+export const TimerStateSchema = z
+  .object({
+    id: z.string().min(1),
+    kind: TimerKindSchema,
+    /** Room or area the timer belongs to, when it is location-bound. */
+    roomId: z.string().min(1).optional(),
+    remainingMs: z.number().int().nonnegative(),
+  })
+  .strict();
+export type TimerState = z.infer<typeof TimerStateSchema>;
+
+/**
+ * Repaint state per room (`GameState.repaint[roomId]`, doc2 «Модель состояния»;
+ * docs/FULL-DESIGN.md §5.1): `permutation` is the exit-object order after the
+ * repaint, `revealedUntil` is the moment the "true layer" reveal ends
+ * (`null` when the true layer is not currently revealed).
+ */
+export const RepaintStateSchema = z
+  .object({
+    permutation: z.array(z.string().min(1)),
+    revealedUntil: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+export type RepaintState = z.infer<typeof RepaintStateSchema>;
+
 export const GameStateSchema = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
@@ -92,14 +129,20 @@ export const GameStateSchema = z
     counters: z.record(z.string(), z.number().int().nonnegative()),
     notesFound: z.array(z.string()),
     roomsVisited: z.array(z.string()),
-    timers: z.array(z.unknown()),
-    repaint: z.record(z.string(), z.unknown()),
-    finalChoice: z.null(),
+    /** v3: typed timers (docs/FULL-DESIGN.md §5.4); defaults to []. */
+    timers: z.array(TimerStateSchema).default([]),
+    /** v3: typed repaint states per room (docs/FULL-DESIGN.md §5.1); defaults to {}. */
+    repaint: z.record(z.string(), RepaintStateSchema).default({}),
+    /** v3: `finish | leave | null`; valid values live in `finalConfig.ts`. */
+    finalChoice: z.union([z.string().min(1), z.null()]).default(null),
   })
   .strict();
 export type GameState = z.infer<typeof GameStateSchema>;
 
 export type ItemScope = 'bag' | 'group' | 'any';
+
+export const FinalChoiceSchema = z.enum(FINAL_CHOICE_VALUES);
+export type FinalChoiceValue = z.infer<typeof FinalChoiceSchema>;
 
 export type Condition =
   | { flag: string }
@@ -109,6 +152,9 @@ export type Condition =
   | { heroAlive: string }
   | { heroDead: string }
   | { groupHasFreeSlot: true }
+  | { truthAtLeast: number }
+  | { finalChoice: FinalChoice }
+  | { cassetteHeard: string }
   | { anyOf: Condition[] }
   | { allOf: Condition[] }
   | { not: Condition };
@@ -128,6 +174,9 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     z.object({ heroAlive: z.string().min(1) }).strict(),
     z.object({ heroDead: z.string().min(1) }).strict(),
     z.object({ groupHasFreeSlot: z.literal(true) }).strict(),
+    z.object({ truthAtLeast: z.number().int().nonnegative() }).strict(),
+    z.object({ finalChoice: FinalChoiceSchema }).strict(),
+    z.object({ cassetteHeard: z.string().min(1) }).strict(),
     z.object({ anyOf: z.array(ConditionSchema).min(1) }).strict(),
     z.object({ allOf: z.array(ConditionSchema).min(1) }).strict(),
     z.object({ not: ConditionSchema }).strict(),
@@ -171,7 +220,10 @@ export type Action =
   | { prototypeEnd: true }
   | { openMap: true }
   | { openSave: true }
-  | { fx: { kind: FxKind; durationMs?: number } };
+  | { fx: { kind: FxKind; durationMs?: number } }
+  | { setFinalChoice: { choice: FinalChoice } }
+  | { playCassette: string }
+  | { repaint: { layer: string; state: string } };
 
 export const GiveItemTargetSchema = z.enum(['slot', 'bag', 'floor']);
 export const RemoveItemSourceSchema = z.enum(['bag', 'group', 'floor']);
@@ -288,6 +340,13 @@ export const ActionSchema: z.ZodType<Action> = z.lazy(() =>
     z
       .object({
         fx: z.object({ kind: z.enum(['flash', 'fade']), durationMs: z.number().positive().optional() }).strict(),
+      })
+      .strict(),
+    z.object({ setFinalChoice: z.object({ choice: FinalChoiceSchema }).strict() }).strict(),
+    z.object({ playCassette: z.string().min(1) }).strict(),
+    z
+      .object({
+        repaint: z.object({ layer: z.string().min(1), state: z.string().min(1) }).strict(),
       })
       .strict(),
   ]),
@@ -461,16 +520,26 @@ export const EncounterSchema = z
   .strict();
 export type EncounterDef = z.infer<typeof EncounterSchema>;
 
+/** Document kinds: notes, frescos and full-version cassettes (docs/FULL-DESIGN.md §3.1, §3.3). */
+export const NOTE_KINDS = ['note', 'fresco', 'cassette'] as const;
+export const NoteKindSchema = z.enum(NOTE_KINDS);
+export type NoteKind = z.infer<typeof NoteKindSchema>;
+
 export const NoteSchema = z
   .object({
     id: z.string().min(1),
-    kind: z.enum(['note', 'fresco']),
+    kind: NoteKindSchema,
     titleKey: z.string().min(1),
+    /** Body/transcript text key (for cassettes this is the transcript). */
     bodyKey: z.string().min(1),
     revealedKey: z.string().min(1).optional(),
     image: z.string().min(1).optional(),
     revealedImage: z.string().min(1).optional(),
     truth: z.union([z.literal(0), z.literal(1)]).optional(),
+    /** Cassette audio asset key (kind: 'cassette'). */
+    audioKey: z.string().min(1).optional(),
+    /** Flag set when a cassette is heard, e.g. `cassette_01_heard` (kind: 'cassette'). */
+    flagOnHeard: z.string().min(1).optional(),
   })
   .strict();
 export type NoteDef = z.infer<typeof NoteSchema>;
@@ -485,6 +554,11 @@ export const EndingSchema = z
         survivors: z.number().int().nonnegative().optional(),
         min: z.number().int().nonnegative().optional(),
         max: z.number().int().nonnegative().optional(),
+        /** truth_count >= truthMin (docs/FULL-DESIGN.md §4.3). */
+        truthMin: z.number().int().nonnegative().optional(),
+        /** truth_count <= truthMax (docs/FULL-DESIGN.md §4.3). */
+        truthMax: z.number().int().nonnegative().optional(),
+        finalChoice: FinalChoiceSchema.optional(),
       })
       .strict(),
   })
@@ -497,6 +571,9 @@ export const TestSaveSchema = z
     endingId: z.string().min(1),
     alive: z.array(z.string()),
     flags: z.array(z.string()),
+    /** Optional full-version fields (docs/FULL-DESIGN.md §4.5; F1 schema extension). */
+    truthCount: z.number().int().nonnegative().optional(),
+    finalChoice: FinalChoiceSchema.optional(),
   })
   .strict();
 export type TestSaveDef = z.infer<typeof TestSaveSchema>;
@@ -549,7 +626,7 @@ export type ManifestMode = z.infer<typeof ManifestModeSchema>;
 
 export const ManifestSchema = z
   .object({
-    schemaVersion: z.literal(SCHEMA_VERSION),
+    schemaVersion: z.literal(CONTENT_SCHEMA_VERSION),
     mode: ManifestModeSchema.default('prototype'),
     titleKey: z.string().min(1),
     startRoom: z.string().min(1),

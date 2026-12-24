@@ -13,10 +13,11 @@ export const START_COUNTERS: Readonly<Record<string, number>> = Object.freeze({
 });
 
 /**
- * Builds the v2 start state from the manifest:
+ * Builds the v3 start state from the manifest:
  * - manifest groups are mapped by order to the canonical `group_a` / `group_b` ids;
  * - each hero starts at full hp/prayer with their unique item and `startSlots` in the two slots;
- * - `storyBag`, room-keyed `floorItems`, `counters`, timers and repaint are initialized.
+ * - `storyBag`, room-keyed `floorItems`, `counters`, typed `timers`/`repaint` and
+ *   `finalChoice: null` are initialized.
  */
 export function createNewGame(content: ContentDB, seed: number): GameState {
   const normalizedSeed = seed >>> 0;

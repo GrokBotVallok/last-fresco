@@ -1,6 +1,6 @@
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
-import type { GameState, I18nTree } from '../core/schemas';
+import type { GameState, I18nTree, NoteKind } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
 
 /** Formats play time as mm:ss, or h:mm:ss once the hour is reached. */
@@ -26,7 +26,7 @@ export type JournalTab = 'note' | 'fresco' | 'cassette';
 
 export interface JournalDocView {
   id: string;
-  kind: 'note' | 'fresco';
+  kind: NoteKind;
   title: string;
   imageKey: string;
   truth: boolean;

@@ -381,6 +381,14 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
       if (!heroIds.has(condition.heroDead)) fail(`${label} condition hero ${condition.heroDead}`);
       return;
     }
+    if ('truthAtLeast' in condition || 'finalChoice' in condition) return;
+    if ('cassetteHeard' in condition) {
+      const cassette = content.notes.find(
+        (note) => note.id === condition.cassetteHeard && note.kind === 'cassette',
+      );
+      if (!cassette) fail(`${label} condition cassette ${condition.cassetteHeard}`);
+      return;
+    }
     if ('anyOf' in condition) {
       for (const entry of condition.anyOf) checkCondition(entry, label);
       return;
@@ -571,6 +579,10 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
       if ('openFresco' in action) {
         const note = content.notes.find((entry) => entry.id === action.openFresco.id);
         if (!note || note.kind !== 'fresco') fail(`fresco ${action.openFresco.id}`);
+      }
+      if ('playCassette' in action) {
+        const note = content.notes.find((entry) => entry.id === action.playCassette);
+        if (!note || note.kind !== 'cassette') fail(`cassette ${action.playCassette}`);
       }
       if ('teleport' in action) {
         if (!roomIds.has(action.teleport.room)) fail(`teleport ${action.teleport.room}`);

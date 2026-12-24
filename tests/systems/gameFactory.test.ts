@@ -7,7 +7,7 @@ import { createNewGame, GROUP_IDS, START_COUNTERS } from '../../src/systems/Game
 import { content } from '../helpers';
 
 describe('GameFactory', () => {
-  it('builds a GameState v2 with two canonical groups at their spawns', async () => {
+  it('builds a GameState v3 with two canonical groups at their spawns', async () => {
     const db = await content();
     const state = createNewGame(db, 7);
     expect(state.schemaVersion).toBe(SCHEMA_VERSION);
@@ -32,7 +32,7 @@ describe('GameFactory', () => {
     });
   });
 
-  it('initializes v2 collections, storyBag and counters', async () => {
+  it('initializes v3 collections, storyBag and counters', async () => {
     const db = await content();
     const state = createNewGame(db, 7);
     expect(state.storyBag).toEqual([]);

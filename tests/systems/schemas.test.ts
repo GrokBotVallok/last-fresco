@@ -1,25 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { SCHEMA_VERSION } from '../../src/core/constants';
+import { CONTENT_SCHEMA_VERSION, SCHEMA_VERSION } from '../../src/core/constants';
+import { FINAL_CHOICE_VALUES, TRUTH_COUNT_THRESHOLD } from '../../src/core/finalConfig';
 import {
   ActionSchema,
   ConditionSchema,
   EncounterSchema,
+  EndingSchema,
   GameStateSchema,
   ItemSchema,
   ManifestSchema,
   MonsterSchema,
   NoteSchema,
   RoomSchema,
+  TestSaveSchema,
   type GameState,
 } from '../../src/core/schemas';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { content } from '../helpers';
 
-describe('schemas v2 contracts', () => {
-  it('builds and validates GameState v2 with storyBag, counters and room-keyed floorItems', async () => {
+describe('schemas v3 contracts', () => {
+  it('builds and validates GameState v3 with storyBag, counters and room-keyed floorItems', async () => {
     const db = await content();
     const state: GameState = createNewGame(db, 7);
     expect(state.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(state.schemaVersion).toBe(3);
+    expect(SCHEMA_VERSION).toBe(3);
+    expect(CONTENT_SCHEMA_VERSION).toBe(2);
     expect(state.floorItems).toEqual({});
     expect(state.deaths).toEqual([]);
     expect(state.storyBag).toEqual([]);
@@ -69,15 +75,82 @@ describe('schemas v2 contracts', () => {
     expect(GameStateSchema.safeParse({ ...state, deaths: 'none' }).success).toBe(false);
   });
 
+  it('defaults typed v3 fields when parsing an older state payload', async () => {
+    const db = await content();
+    const state = createNewGame(db, 7);
+    const raw = { ...state } as Record<string, unknown>;
+    delete raw.timers;
+    delete raw.repaint;
+    delete raw.finalChoice;
+    const parsed = GameStateSchema.parse(raw);
+    expect(parsed.timers).toEqual([]);
+    expect(parsed.repaint).toEqual({});
+    expect(parsed.finalChoice).toBeNull();
+  });
+
+  it('validates typed timers, repaint states and finalChoice (F0 §4.1, §5.1, §5.4)', async () => {
+    const db = await content();
+    const state = createNewGame(db, 7);
+    const timer = { id: 'timer_repaint_tower', kind: 'repaintReveal', roomId: 'z6_top', remainingMs: 30000 };
+    const repaint = { permutation: ['door_a', 'door_b'], revealedUntil: 120 };
+    const next = { ...state, timers: [timer], repaint: { z6_top: repaint }, finalChoice: 'finish' };
+    expect(GameStateSchema.parse(next)).toMatchObject({
+      timers: [timer],
+      repaint: { z6_top: repaint },
+      finalChoice: 'finish',
+    });
+
+    for (const choice of [...FINAL_CHOICE_VALUES, null]) {
+      expect(GameStateSchema.safeParse({ ...state, finalChoice: choice }).success).toBe(true);
+    }
+    expect(GameStateSchema.safeParse({ ...state, finalChoice: '' }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, finalChoice: 1 }).success).toBe(false);
+
+    expect(GameStateSchema.safeParse({ ...state, timers: [timer] }).success).toBe(true);
+    expect(GameStateSchema.safeParse({ ...state, timers: [{ ...timer, kind: 'unknown' }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, timers: [{ ...timer, remainingMs: -1 }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, timers: [{ ...timer, extra: true }] }).success).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, repaint: { z6_top: repaint } }).success).toBe(true);
+    expect(
+      GameStateSchema.safeParse({ ...state, repaint: { z6_top: { ...repaint, revealedUntil: null } } }).success,
+    ).toBe(true);
+    expect(
+      GameStateSchema.safeParse({ ...state, repaint: { z6_top: { ...repaint, permutation: [1] } } }).success,
+    ).toBe(false);
+    expect(GameStateSchema.safeParse({ ...state, repaint: { z6_top: { ...repaint, extra: true } } }).success).toBe(
+      false,
+    );
+  });
+
   it('parses new Condition variants recursively', () => {
     const conditions = [
       { hasItem: { item: 'thermal_lamp', scope: 'any' } },
       { heroDead: 'gleb' },
       { groupHasFreeSlot: true },
-      { anyOf: [{ flag: 'a' }, { not: { allOf: [{ flagNot: 'b' }, { heroAlive: 'lera' }] } }] },
+      { truthAtLeast: TRUTH_COUNT_THRESHOLD },
+      { finalChoice: 'finish' },
+      { cassetteHeard: 'cassette_01' },
+      {
+        anyOf: [
+          { flag: 'a' },
+          {
+            not: {
+              allOf: [
+                { flagNot: 'b' },
+                { heroAlive: 'lera' },
+                { anyOf: [{ truthAtLeast: 5 }, { finalChoice: 'leave' }] },
+              ],
+            },
+          },
+        ],
+      },
     ];
     for (const condition of conditions) expect(ConditionSchema.safeParse(condition).success).toBe(true);
     expect(ConditionSchema.safeParse({ hasItem: { item: 'x', scope: 'floor' } }).success).toBe(false);
+    expect(ConditionSchema.safeParse({ truthAtLeast: -1 }).success).toBe(false);
+    expect(ConditionSchema.safeParse({ truthAtLeast: 1.5 }).success).toBe(false);
+    expect(ConditionSchema.safeParse({ finalChoice: 'stay' }).success).toBe(false);
+    expect(ConditionSchema.safeParse({ cassetteHeard: '' }).success).toBe(false);
   });
 
   it('parses every new Action form', () => {
@@ -97,9 +170,16 @@ describe('schemas v2 contracts', () => {
       { startBattle: { encounter: 'enc_butler' } },
       { giveItem: { item: 'galoshes', to: 'floor', room: 'z3_dining', x: 19, y: 10 } },
       { damage: { target: 'firstAlive', amount: 10 } },
+      { setFinalChoice: { choice: 'finish' } },
+      { playCassette: 'cassette_01' },
+      { repaint: { layer: 'repaint_tower', state: 'layer_shift' } },
     ];
     for (const action of actions) expect(ActionSchema.safeParse(action).success).toBe(true);
     expect(ActionSchema.safeParse({ startBattle: { monsters: ['wet_shadow'], boss: false } }).success).toBe(false);
+    expect(ActionSchema.safeParse({ setFinalChoice: { choice: 'stay' } }).success).toBe(false);
+    expect(ActionSchema.safeParse({ playCassette: '' }).success).toBe(false);
+    expect(ActionSchema.safeParse({ repaint: { layer: 'repaint_tower' } }).success).toBe(false);
+    expect(ActionSchema.safeParse({ repaint: { layer: '', state: 'x' } }).success).toBe(false);
   });
 
   it('parses updated Item, Monster, Encounter, Room, Note and Manifest contracts', () => {
@@ -169,10 +249,80 @@ describe('schemas v2 contracts', () => {
     ).toBe(5);
 
     expect(NoteSchema.parse({ id: 'fresco_01', kind: 'fresco', titleKey: 't', bodyKey: 'b', truth: 1 }).truth).toBe(1);
+    expect(
+      NoteSchema.parse({
+        id: 'cassette_01',
+        kind: 'cassette',
+        titleKey: 'note.cassette_01.title',
+        bodyKey: 'note.cassette_01.transcript',
+        audioKey: 'audio/sfx_cassette_play',
+        flagOnHeard: 'cassette_01_heard',
+        truth: 1,
+      }).flagOnHeard,
+    ).toBe('cassette_01_heard');
+    expect(NoteSchema.safeParse({ id: 'x', kind: 'video', titleKey: 't', bodyKey: 'b' }).success).toBe(false);
+
+    expect(
+      EndingSchema.parse({
+        id: 'ending_5',
+        titleKey: 'ending.five.title',
+        bodyKeys: ['ending.five.p1'],
+        when: { survivors: 5, truthMin: 5, finalChoice: 'finish' },
+      }).when.truthMin,
+    ).toBe(5);
+    expect(
+      EndingSchema.safeParse({
+        id: 'ending_4',
+        titleKey: 't',
+        bodyKeys: ['b'],
+        when: { survivors: 4, truthMin: 5, truthMax: 11, finalChoice: 'finish' },
+      }).success,
+    ).toBe(true);
+    // F0 resolved `when` without `variantOf`/`cassetteHeard`/`flags`.
+    expect(
+      EndingSchema.safeParse({
+        id: 'ending_3',
+        titleKey: 't',
+        bodyKeys: ['b'],
+        when: { min: 3, max: 5, variantOf: 'ending_3' },
+      }).success,
+    ).toBe(false);
+    expect(
+      EndingSchema.safeParse({ id: 'e', titleKey: 't', bodyKeys: ['b'], when: { finalChoice: 'stay' } }).success,
+    ).toBe(false);
+
+    expect(
+      TestSaveSchema.parse({
+        id: 'ending_5',
+        endingId: 'ending_5',
+        alive: ['gleb', 'lera', 'timur', 'sonya', 'mark'],
+        flags: [],
+        truthCount: 5,
+        finalChoice: 'finish',
+      }).finalChoice,
+    ).toBe('finish');
+    expect(
+      TestSaveSchema.safeParse({
+        id: 'ending_5',
+        endingId: 'ending_5',
+        alive: [],
+        flags: [],
+        truthCount: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      TestSaveSchema.safeParse({
+        id: 'ending_5',
+        endingId: 'ending_5',
+        alive: [],
+        flags: [],
+        finalChoice: 'stay',
+      }).success,
+    ).toBe(false);
 
     expect(
       ManifestSchema.parse({
-        schemaVersion: SCHEMA_VERSION,
+        schemaVersion: CONTENT_SCHEMA_VERSION,
         mode: 'prototype',
         titleKey: 'game.title',
         startRoom: 'z1_porch',
@@ -192,5 +342,27 @@ describe('schemas v2 contracts', () => {
         plan: 'content/plan.json',
       }).mode,
     ).toBe('prototype');
+
+    const manifest = {
+      schemaVersion: CONTENT_SCHEMA_VERSION,
+      mode: 'prototype',
+      titleKey: 'game.title',
+      startRoom: 'z1_porch',
+      groups: [{ id: 'group_a', members: ['gleb'], spawn: 'party_a' }],
+      files: {
+        heroes: 'content/heroes.json',
+        items: 'content/items.json',
+        rooms: 'content/rooms.json',
+        events: 'content/events.json',
+        monsters: 'content/monsters.json',
+        encounters: 'content/encounters.json',
+        notes: 'content/notes.json',
+        endings: 'content/endings.json',
+        i18n: 'i18n/ru.json',
+        testSaves: 'content/test-saves.json',
+      },
+    };
+    expect(ManifestSchema.safeParse({ ...manifest, schemaVersion: SCHEMA_VERSION }).success).toBe(false);
+    expect(ManifestSchema.safeParse({ ...manifest, mode: 'full' }).success).toBe(true);
   });
 });

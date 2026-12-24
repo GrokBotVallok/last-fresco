@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SCHEMA_VERSION } from '../../src/core/constants';
 import { createNewGame } from '../../src/systems/GameFactory';
 import {
   autosave,
@@ -56,7 +57,7 @@ describe('save export/import/delete (03 §4.1, §9.1)', () => {
     expect(storage.getItem('game.save.v2.slot3')).toBeNull();
   });
 
-  it('accepts a raw v2 state and a v1 state (migrated to v2)', async () => {
+  it('accepts a raw v3 state and a v1 state (migrated to the current version)', async () => {
     const db = await content();
     const context = saveContextFor(db);
     const storage = memory();
@@ -65,7 +66,7 @@ describe('save export/import/delete (03 §4.1, §9.1)', () => {
     expect(loadSlot(storage, 0, context)?.seed).toBe(11);
     importSaveText(JSON.stringify(legacyState(db, 12)), 1, storage, context);
     const loaded = loadSlot(storage, 1, context);
-    expect(loaded?.schemaVersion).toBe(2);
+    expect(loaded?.schemaVersion).toBe(SCHEMA_VERSION);
     expect(loaded?.seed).toBe(12);
   });
 

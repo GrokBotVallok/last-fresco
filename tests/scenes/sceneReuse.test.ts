@@ -167,6 +167,8 @@ function attach(
       setDeadzone: (width?: number, height?: number) => void;
       startFollow: (target: object, roundPixels?: boolean, lerpX?: number, lerpY?: number) => void;
       centerOn: (x: number, y: number) => void;
+      setZoom: (zoom: number) => void;
+      setFollowOffset: (x: number, y: number) => void;
     } };
     registry: { get: (key: string) => unknown; set: (key: string, value: unknown) => void };
     events: {
@@ -213,6 +215,8 @@ function attach(
       setDeadzone: () => undefined,
       startFollow: () => undefined,
       centerOn: () => undefined,
+      setZoom: () => undefined,
+      setFollowOffset: () => undefined,
     },
   };
   host.registry = {

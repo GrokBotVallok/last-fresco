@@ -43,6 +43,36 @@ export const CAMERA_MARGIN_TOP = 412;
 export const CAMERA_MARGIN_BOTTOM = 476;
 export const CAMERA_MARGIN_SIDE = 832;
 
+/**
+ * Explore camera zoom (P1b, PLAN-NEXT §3.5, требование пользователя 20.12.2026).
+ * Base zoom pulls the camera back 1.67× from the old `zoom = 1`: between the
+ * strips ~12.5 × 5.05 tiles are visible (was ~7.5 × 3), the hero is ~154×230 px
+ * (~21% of screen height instead of ~36%), markers 128 → 77 px and icons
+ * 256 → 154 px stay readable. `0.5` was rejected as too small.
+ */
+export const CAMERA_ZOOM_BASE = 0.6;
+/**
+ * Maximum zoom ×2 of the old scale (PLAN-NEXT §3.5): at 2 the hero is
+ * 512×768 screen px and almost fills the 776 px gap between the strips.
+ */
+export const CAMERA_ZOOM_MAX = 2;
+/**
+ * One mouse-wheel notch step in zoom units (PLAN-NEXT §3.5); 0.6 → 2.0 is
+ * 14 steps. The exact value is pinned by tests/core/constants.test.ts.
+ */
+export const CAMERA_ZOOM_STEP = 0.1;
+/**
+ * Per-frame easing of the current zoom towards the wheel target in
+ * `ExploreScene.update()` (PLAN-NEXT §3.5); `reduceAnimations` applies it instantly.
+ */
+export const CAMERA_ZOOM_LERP = 0.2;
+/**
+ * Mouse-wheel sign (PLAN-NEXT §3.5): `deltaY < 0` (wheel up) zooms in,
+ * `deltaY > 0` (wheel down) zooms out, so the step is `±CAMERA_ZOOM_STEP` in the
+ * opposite direction of the scroll delta.
+ */
+export const CAMERA_ZOOM_WHEEL_DIRECTION = -1;
+
 export const MAP_OX = 0;
 export const MAP_OY = 0;
 export const SAVE_KEY = 'poslednyaya-freska:v1';

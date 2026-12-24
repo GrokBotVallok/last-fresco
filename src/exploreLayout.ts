@@ -2,11 +2,17 @@ import {
   CAMERA_MARGIN_BOTTOM,
   CAMERA_MARGIN_SIDE,
   CAMERA_MARGIN_TOP,
+  CAMERA_ZOOM_BASE,
+  CAMERA_ZOOM_MAX,
+  CAMERA_ZOOM_STEP,
+  CAMERA_ZOOM_WHEEL_DIRECTION,
+  HUD_H,
   MAP_H,
   MAP_W,
   SCREEN_H,
   SCREEN_SCALE,
   SCREEN_W,
+  TOP_BAR_H,
   WORLD_SCALE,
   WORLD_TILE,
 } from './core/constants';
@@ -97,15 +103,75 @@ export const ROOM_FADE_COLOR = { r: 14, g: 17, b: 22 } as const;
 
 /**
  * ExploreScene camera (#45, PLAN.md §1.3, план-х16.md «Камера»).
- * Smooth follow ~0.15 with a ~64 px dead zone, no zoom; margins 412/476/832
+ * Smooth follow ~0.15 with a ~64 px dead zone; margins 412/476/832
  * come from core/constants and keep the hero centred clear of the HUD strips.
+ * Zoom (#79, PLAN-NEXT §3.5) lives in `[CAMERA_ZOOM_BASE, CAMERA_ZOOM_MAX]`;
+ * the same world-space margins work across that range (Phaser clamps scroll
+ * against the zoomed display size).
  */
 export const CAMERA_LERP = 0.15;
 export const CAMERA_DEADZONE = 64;
 
+/** Rounds wheel-step results to the `CAMERA_ZOOM_STEP = 0.1` grid (2 decimals). */
+const CAMERA_ZOOM_PRECISION = 100;
+
+/**
+ * Clamps a camera zoom into `[CAMERA_ZOOM_BASE, CAMERA_ZOOM_MAX]`
+ * (PLAN-NEXT §3.5). Non-numeric / non-finite input safely falls back to the base.
+ */
+export function clampCameraZoom(zoom: number): number {
+  if (typeof zoom !== 'number' || !Number.isFinite(zoom)) return CAMERA_ZOOM_BASE;
+  return Math.max(CAMERA_ZOOM_BASE, Math.min(CAMERA_ZOOM_MAX, zoom));
+}
+
+/**
+ * One mouse-wheel notch (PLAN-NEXT §3.5): `deltaY < 0` zooms in by
+ * `CAMERA_ZOOM_STEP`, `deltaY > 0` zooms out; zero/invalid delta leaves the
+ * clamped zoom unchanged. The sign lives in `CAMERA_ZOOM_WHEEL_DIRECTION`.
+ */
+export function nextCameraZoom(current: number, wheelDeltaY: number): number {
+  const base = clampCameraZoom(current);
+  if (typeof wheelDeltaY !== 'number' || !Number.isFinite(wheelDeltaY) || wheelDeltaY === 0) {
+    return base;
+  }
+  const step = CAMERA_ZOOM_WHEEL_DIRECTION * Math.sign(wheelDeltaY) * CAMERA_ZOOM_STEP;
+  const next = Math.round((base + step) * CAMERA_ZOOM_PRECISION) / CAMERA_ZOOM_PRECISION;
+  return clampCameraZoom(next);
+}
+
+/**
+ * World-space vertical follow offset (subtracted from the focus point by
+ * Phaser `setFollowOffset`) so the hero's feet stay at screen y
+ * `max(SCREEN_H / 2, TOP_BAR_H + heroFrameH × zoom)` (PLAN-NEXT §3.5).
+ * Zero while zoom ≤ ~1.09 (the feet fit at the screen centre); at zoom 2 the
+ * feet sit at 888 px and the head at 120 px, inside the 120..896 px gap.
+ * Phaser's followOffset is in world px and zoom scales around the camera
+ * midpoint, so the screen offset is divided by zoom.
+ */
+export function cameraVerticalOffset(zoom: number, heroFrameH: number): number {
+  const z = clampCameraZoom(zoom);
+  if (typeof heroFrameH !== 'number' || !Number.isFinite(heroFrameH) || heroFrameH <= 0) return 0;
+  const centerY = SCREEN_H / 2;
+  const feetScreenY = Math.max(centerY, TOP_BAR_H + heroFrameH * z);
+  return (feetScreenY - centerY) / z;
+}
+
+/**
+ * Visible world area at a zoom (PLAN-NEXT §3.5): full screen width, and the
+ * height between the top bar and the bottom HUD strip.
+ */
+export function cameraVisibleWorld(zoom: number): { width: number; height: number } {
+  const z = clampCameraZoom(zoom);
+  return {
+    width: SCREEN_W / z,
+    height: (SCREEN_H - TOP_BAR_H - HUD_H) / z,
+  };
+}
+
 /**
  * Camera bounds: the loaded room map (runtime width/height in tiles) plus the
  * 412/476/832 margins. Falls back to the 30×14 map constants without runtime.
+ * Bounds are world-space and stay valid for the whole zoom range.
  */
 export function cameraBounds(room?: { width: number; height: number }): Rect {
   const mapW = (room?.width ?? MAP_W) * WORLD_TILE;

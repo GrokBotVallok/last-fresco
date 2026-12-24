@@ -84,7 +84,7 @@
 | Холст | `SCREEN_W × SCREEN_H` = **1920×1080** (`480×270` × `SCREEN_SCALE = 4`) |
 | Мир | `WORLD_SCALE = 16`: `TILE = 16` логический, `WORLD_TILE = 256` мировой; карта 30×14 |
 | Полосы | `TOP_BAR_H = 120`, `HUD_H = 184`, `HUD_Y = 896` |
-| Камера | запас `CAMERA_MARGIN_TOP/BOTTOM/SIDE` = 412/476/832, lerp 0.15 |
+| Камера | запас `CAMERA_MARGIN_TOP/BOTTOM/SIDE` = 412/476/832, lerp 0.15, мёртвая зона 64; базовый зум `CAMERA_ZOOM_BASE` = 0.6 (#79), колесо мыши `CAMERA_ZOOM_STEP` = 0.1 до `CAMERA_ZOOM_MAX` = 2 только в `explore`, сглаживание `CAMERA_ZOOM_LERP` = 0.2, вертикальный followOffset при `zoom > ~1.09` |
 | Режим | `Phaser.Scale.FIT` + `CENTER_BOTH`; **целочисленного масштаба нет** (#41 not planned) |
 | Фильтрация | `pixelArt: false`, `antialias: true`, `LINEAR` (WebP-арт), `roundPixels: true` |
 | Брейкпоинты | нет media-queries: масштаб FIT; тач-полоса `156px` (`body.show-touch`), портретная заглушка `#portrait` |
@@ -98,7 +98,7 @@
 | `BootScene` | — | `bootConfig.ts` | прогресс-бар 960×32, «Загрузка N%», экран ошибки |
 | `WarningScene` | — | `warningLayout.ts` | 18+ и фоточувствительность, «Продолжить»/«Доступность» |
 | `TitleScene` | — | `titleLayout.ts` | 3 слота (дата, `мм:сс`, состав), «Продолжить» при автосейве, загрузка/удаление, экспорт/импорт JSON |
-| `ExploreScene` | `explore` | `exploreLayout.ts` | мир ×16, камера за активной связкой, имена героев |
+| `ExploreScene` | `explore` | `exploreLayout.ts` | мир ×16, камера за активной связкой (базовый зум 0.6, колесо мыши до ×2), имена героев |
 | `UIScene` | `dialog`/`longAction` | `hud.ts` | верхняя полоса, HUD (связка, HP, `Tab · B`), диалог с портретом 128×160 и «Далее», тосты, полоса `longAction`, подсказки |
 | `DocumentScene` | `doc` | `documentConfig.ts` | записка 640×800, фреска 1280×720, тост «Правда +1» |
 | `BattleScene` | `battle` | `battleLayout.ts` | порядок хода, команды/цели/предметы, лог, статусы, скрытие «Бегства» при `noFlee` |
@@ -146,6 +146,7 @@
 | `I` / `J` / `M` / `G` | инвентарь / журнал / карта / группы; повторное нажатие и `Esc`/`X` закрывают |
 | Внутри `GroupScene` | `I`/`J`/`M`/`Tab` **не работают** (модальность) |
 | `Space`/`Tab` | `preventDefault` в `InputAdapter` (не скроллят страницу) |
+| Колесо мыши | только в режиме `explore` — зум камеры 0.6..2.0 (шаг 0.1, сглаживание 0.2), `preventDefault` (не скроллит страницу); в диалоге/бою/документах/модалках не действует |
 
 Фокус всегда один на экран (курсор сцены), порядок обхода — порядок строк раскладки; клик по `Zone` ставит курсор на ту же строку.
 

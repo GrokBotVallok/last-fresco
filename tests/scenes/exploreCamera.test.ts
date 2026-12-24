@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HERO_FRAME_H } from '../../src/bootConfig';
 import type { Session } from '../../src/core/Session';
@@ -5,7 +7,10 @@ import {
   CAMERA_MARGIN_BOTTOM,
   CAMERA_MARGIN_SIDE,
   CAMERA_MARGIN_TOP,
-  HUD_H,
+  CAMERA_ZOOM_BASE,
+  CAMERA_ZOOM_LERP,
+  CAMERA_ZOOM_MAX,
+  CAMERA_ZOOM_STEP,
   HUD_Y,
   MAP_H,
   MAP_W,
@@ -14,7 +19,13 @@ import {
   TOP_BAR_H,
   WORLD_TILE,
 } from '../../src/core/constants';
-import { CAMERA_DEADZONE, CAMERA_LERP, cameraBounds } from '../../src/exploreLayout';
+import {
+  CAMERA_DEADZONE,
+  CAMERA_LERP,
+  cameraBounds,
+  cameraVerticalOffset,
+  cameraVisibleWorld,
+} from '../../src/exploreLayout';
 import { ExploreScene } from '../../src/scenes/ExploreScene';
 
 vi.mock('phaser', () => {
@@ -66,23 +77,33 @@ function focusAt(tileX: number, tileY: number): FocusPoint {
   };
 }
 
-/** Projects a world point to screen space through the bounded camera (Phaser clamp). */
-function project(point: FocusPoint): FocusPoint {
+/**
+ * Projects a world point to screen space through the bounded camera
+ * (Phaser clamp in world px, zoom scales around the camera midpoint).
+ */
+function project(
+  point: FocusPoint,
+  zoom: number = CAMERA_ZOOM_BASE,
+  offsetY: number = cameraVerticalOffset(zoom, HERO_FRAME_H),
+): FocusPoint {
   const bounds = cameraBounds();
-  const halfW = SCREEN_W / 2;
-  const halfH = SCREEN_H / 2;
+  const viewW = SCREEN_W / zoom;
+  const viewH = SCREEN_H / zoom;
   const centerX = Math.min(
-    Math.max(point.x, bounds.x + halfW),
-    bounds.x + bounds.width - halfW,
+    Math.max(point.x, bounds.x + viewW / 2),
+    bounds.x + bounds.width - viewW / 2,
   );
   const centerY = Math.min(
-    Math.max(point.y, bounds.y + halfH),
-    bounds.y + bounds.height - halfH,
+    Math.max(point.y - offsetY, bounds.y + viewH / 2),
+    bounds.y + bounds.height - viewH / 2,
   );
-  return { x: point.x - centerX + halfW, y: point.y - centerY + halfH };
+  return {
+    x: (point.x - centerX) * zoom + SCREEN_W / 2,
+    y: (point.y - centerY) * zoom + SCREEN_H / 2,
+  };
 }
 
-function attachExplore(initial: { roomId: string; x: number; y: number }) {
+function attachExplore(initial: { roomId: string; x: number; y: number; mode?: string }) {
   const listeners = new Map<string, Set<(payload?: unknown) => void>>();
   const group = {
     id: 'g1',
@@ -101,6 +122,7 @@ function attachExplore(initial: { roomId: string; x: number; y: number }) {
     dir: 0,
   };
   const session = {
+    mode: initial.mode ?? 'explore',
     state: {
       activeGroupId: 'g1',
       groups: [group, inactiveGroup],
@@ -142,9 +164,28 @@ function attachExplore(initial: { roomId: string; x: number; y: number }) {
     setDeadzone: vi.fn(),
     startFollow: vi.fn(),
     centerOn: vi.fn(),
+    setZoom: vi.fn(),
+    setFollowOffset: vi.fn(),
+  };
+  const inputListeners = new Map<string, Set<(...args: unknown[]) => void>>();
+  const input = {
+    on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+      const set = inputListeners.get(event) ?? new Set();
+      set.add(fn);
+      inputListeners.set(event, set);
+    }),
+    off: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+      inputListeners.get(event)?.delete(fn);
+    }),
+  };
+  const emitWheel = (deltaY: number) => {
+    const event = { preventDefault: vi.fn() };
+    for (const fn of [...(inputListeners.get('wheel') ?? [])]) fn({ event }, [], 0, deltaY, 0);
+    return event;
   };
   const host = {
     cameras: { main: camera },
+    input,
     registry: {
       get: (key: string) => (key === 'session' ? (session as unknown as Session) : undefined),
     },
@@ -184,7 +225,7 @@ function attachExplore(initial: { roomId: string; x: number; y: number }) {
   };
   const scene = new ExploreScene();
   Object.assign(scene as unknown as Record<string, unknown>, host);
-  return { scene, camera, group, inactiveGroup, emit };
+  return { scene, camera, session, input, group, inactiveGroup, emit, emitWheel };
 }
 
 describe('ExploreScene camera (#45, план-х16.md «Камера»)', () => {
@@ -209,27 +250,43 @@ describe('ExploreScene camera (#45, план-х16.md «Камера»)', () => {
       width: ROOM2.width * WORLD_TILE + CAMERA_MARGIN_SIDE * 2,
       height: ROOM2.height * WORLD_TILE + CAMERA_MARGIN_TOP + CAMERA_MARGIN_BOTTOM,
     });
-    // Acceptance window: 7.5 tiles wide and about 3 tiles between the strips.
-    expect(SCREEN_W / WORLD_TILE).toBe(7.5);
-    expect((SCREEN_H - TOP_BAR_H - HUD_H) / WORLD_TILE).toBeGreaterThan(3);
-    expect((SCREEN_H - TOP_BAR_H - HUD_H) / WORLD_TILE).toBeLessThan(3.1);
+    // Base zoom pulls the camera back: ~12.5 × 5.05 tiles instead of ~7.5 × 3.
+    const visible = cameraVisibleWorld(CAMERA_ZOOM_BASE);
+    expect(visible.width / WORLD_TILE).toBe(12.5);
+    expect(visible.height / WORLD_TILE).toBeGreaterThan(5);
+    expect(visible.height / WORLD_TILE).toBeLessThan(5.1);
   });
 
-  it('keeps the hero clear of the top bar and HUD at the map edges', () => {
-    const topFeet = project(focusAt(0, 0));
-    expect(topFeet.y).toBe(SCREEN_H / 2);
-    const topHead = topFeet.y - HERO_FRAME_H;
-    expect(topHead).toBeGreaterThan(TOP_BAR_H);
+  it('keeps the hero clear of the top bar and HUD at the map edges across the whole zoom range', () => {
+    const steps = Math.round((CAMERA_ZOOM_MAX - CAMERA_ZOOM_BASE) / CAMERA_ZOOM_STEP);
+    const eps = 1e-6;
+    for (let i = 0; i <= steps; i += 1) {
+      const zoom = Number((CAMERA_ZOOM_BASE + i * CAMERA_ZOOM_STEP).toFixed(2));
+      const topFeet = project(focusAt(0, 0), zoom);
+      const topHead = topFeet.y - HERO_FRAME_H * zoom;
+      expect(topHead).toBeGreaterThan(TOP_BAR_H - eps);
+      expect(topFeet.y).toBeLessThan(HUD_Y + eps);
 
-    const bottomFeet = project(focusAt(0, MAP_H - 1));
-    expect(bottomFeet.y).toBeLessThan(HUD_Y);
+      const bottomFeet = project(focusAt(0, MAP_H - 1), zoom);
+      const bottomHead = bottomFeet.y - HERO_FRAME_H * zoom;
+      expect(bottomFeet.y).toBeLessThan(HUD_Y + eps);
+      expect(bottomHead).toBeGreaterThan(TOP_BAR_H - eps);
+    }
+
+    // At max zoom the vertical follow offset holds the hero inside 120..896 px.
+    const atMax = project(focusAt(0, 0), CAMERA_ZOOM_MAX);
+    expect(atMax.y).toBeCloseTo(888, 6);
+    expect(atMax.y - HERO_FRAME_H * CAMERA_ZOOM_MAX).toBeCloseTo(TOP_BAR_H, 6);
+    expect(atMax.y).toBeLessThanOrEqual(HUD_Y);
   });
 
-  it('sets camera bounds, deadzone and follow params in one startFollow call', () => {
+  it('sets camera bounds, base zoom, follow offset, deadzone and follow params on create', () => {
     const { scene, camera } = attachExplore({ roomId: 'room1', x: 2, y: 3 });
     scene.create();
     const bounds = cameraBounds({ width: MAP_W, height: MAP_H });
     expect(camera.setBounds).toHaveBeenCalledWith(bounds.x, bounds.y, bounds.width, bounds.height);
+    expect(camera.setZoom).toHaveBeenCalledWith(CAMERA_ZOOM_BASE);
+    expect(camera.setFollowOffset).toHaveBeenCalledWith(0, cameraVerticalOffset(CAMERA_ZOOM_BASE, HERO_FRAME_H));
     expect(camera.setDeadzone).toHaveBeenCalledWith(CAMERA_DEADZONE, CAMERA_DEADZONE);
     expect(camera.startFollow).toHaveBeenCalledTimes(1);
     const target = camera.startFollow.mock.calls[0]?.[0] as FocusPoint;
@@ -285,6 +342,153 @@ describe('ExploreScene camera (#45, план-х16.md «Камера»)', () => {
     const bounds = cameraBounds(ROOM2);
     expect(camera.setBounds).toHaveBeenLastCalledWith(bounds.x, bounds.y, bounds.width, bounds.height);
     expect(camera.startFollow).toHaveBeenCalledTimes(1);
+  });
+
+  it('subscribes to wheel only in explore mode and removes the listener on shutdown', () => {
+    const active = attachExplore({ roomId: 'room1', x: 2, y: 3 });
+    active.scene.create();
+    expect(active.input.on).toHaveBeenCalledWith('wheel', expect.any(Function));
+    active.emit('scene:shutdown');
+    expect(active.input.off).toHaveBeenCalledWith('wheel', expect.any(Function));
+
+    const battle = attachExplore({ roomId: 'room1', x: 2, y: 3, mode: 'battle' });
+    battle.scene.create();
+    expect(battle.input.on).not.toHaveBeenCalled();
+    battle.scene.update();
+    expect(battle.camera.setZoom).toHaveBeenCalledTimes(1);
+    battle.emit('scene:shutdown');
+    expect(battle.input.off).not.toHaveBeenCalled();
+  });
+
+  it('steps the wheel target with CAMERA_ZOOM_STEP, clamps and prevents page scroll', () => {
+    const { scene, camera, session, emitWheel } = attachExplore({ roomId: 'room1', x: 2, y: 3 });
+    session.settings.reduceAnimations = true;
+    scene.create();
+    const view = scene as unknown as { zoom: number; targetZoom: number };
+    camera.setZoom.mockClear();
+    camera.setFollowOffset.mockClear();
+
+    const event = emitWheel(-100);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(view.targetZoom).toBe(0.7);
+    scene.update();
+    expect(view.zoom).toBe(0.7);
+    expect(camera.setZoom).toHaveBeenLastCalledWith(0.7);
+    expect(camera.setFollowOffset).toHaveBeenLastCalledWith(0, 0);
+
+    for (let i = 0; i < 20; i += 1) emitWheel(-100);
+    expect(view.targetZoom).toBe(CAMERA_ZOOM_MAX);
+    scene.update();
+    expect(view.zoom).toBe(CAMERA_ZOOM_MAX);
+    const maxOffset = cameraVerticalOffset(CAMERA_ZOOM_MAX, HERO_FRAME_H);
+    expect(camera.setFollowOffset).toHaveBeenLastCalledWith(0, maxOffset);
+    expect(camera.setZoom).toHaveBeenLastCalledWith(CAMERA_ZOOM_MAX);
+
+    emitWheel(100);
+    expect(view.targetZoom).toBe(Number((CAMERA_ZOOM_MAX - CAMERA_ZOOM_STEP).toFixed(2)));
+    for (let i = 0; i < 20; i += 1) emitWheel(100);
+    expect(view.targetZoom).toBe(CAMERA_ZOOM_BASE);
+    scene.update();
+    expect(view.zoom).toBe(CAMERA_ZOOM_BASE);
+    expect(camera.setZoom).toHaveBeenLastCalledWith(CAMERA_ZOOM_BASE);
+    expect(camera.setFollowOffset).toHaveBeenLastCalledWith(0, 0);
+  });
+
+  it('ignores wheel events outside explore even when bound during explore', () => {
+    const { scene, session, emitWheel } = attachExplore({ roomId: 'room1', x: 2, y: 3 });
+    session.settings.reduceAnimations = true;
+    scene.create();
+    const view = scene as unknown as { zoom: number; targetZoom: number };
+    const z = view.zoom;
+    session.mode = 'dialog';
+    const event = emitWheel(-100);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(view.targetZoom).toBe(z);
+    session.mode = 'battle';
+    emitWheel(-100);
+    expect(view.targetZoom).toBe(z);
+    session.mode = 'explore';
+    emitWheel(-100);
+    expect(view.targetZoom).toBe(0.7);
+  });
+
+  it('eases zoom toward the target with CAMERA_ZOOM_LERP and snaps with reduceAnimations', () => {
+    const { scene, camera, session, emitWheel } = attachExplore({ roomId: 'room1', x: 2, y: 3 });
+    session.settings.reduceAnimations = false;
+    scene.create();
+    const view = scene as unknown as { zoom: number; targetZoom: number };
+    camera.setZoom.mockClear();
+    emitWheel(-100);
+    scene.update();
+    expect(view.zoom).toBeCloseTo(CAMERA_ZOOM_BASE + CAMERA_ZOOM_STEP * CAMERA_ZOOM_LERP, 10);
+    expect(camera.setZoom).toHaveBeenLastCalledWith(view.zoom);
+    for (let i = 0; i < 100; i += 1) scene.update();
+    expect(view.zoom).toBe(0.7);
+    expect(camera.setZoom).toHaveBeenLastCalledWith(0.7);
+
+    session.settings.reduceAnimations = true;
+    emitWheel(-100);
+    scene.update();
+    expect(view.zoom).toBe(0.8);
+    expect(camera.setZoom).toHaveBeenLastCalledWith(0.8);
+  });
+
+  it('snaps centerOn with the current zoom and follow offset on room change', () => {
+    const { scene, camera, session, group, emit, emitWheel } = attachExplore({
+      roomId: 'room1',
+      x: 2,
+      y: 3,
+    });
+    session.settings.reduceAnimations = true;
+    scene.create();
+    for (let i = 0; i < 20; i += 1) emitWheel(-100);
+    scene.update();
+    expect((scene as unknown as { zoom: number }).zoom).toBe(CAMERA_ZOOM_MAX);
+    camera.centerOn.mockClear();
+    camera.setZoom.mockClear();
+    camera.setFollowOffset.mockClear();
+    camera.setBounds.mockClear();
+
+    group.roomId = 'room2';
+    group.x = 1;
+    group.y = 1;
+    emit('explore:room', { roomId: 'room2' });
+    const point = focusAt(1, 1);
+    const offset = cameraVerticalOffset(CAMERA_ZOOM_MAX, HERO_FRAME_H);
+    expect(camera.centerOn).toHaveBeenLastCalledWith(point.x, point.y - offset);
+    expect(camera.setZoom).toHaveBeenLastCalledWith(CAMERA_ZOOM_MAX);
+    expect(camera.setFollowOffset).toHaveBeenLastCalledWith(0, offset);
+    const bounds = cameraBounds(ROOM2);
+    expect(camera.setBounds).toHaveBeenLastCalledWith(bounds.x, bounds.y, bounds.width, bounds.height);
+    expect(camera.startFollow).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not zoom or bind wheel in UIScene, battle, documents or modal scenes', () => {
+    const scenes = [
+      'UIScene',
+      'BattleScene',
+      'DocumentScene',
+      'MapScene',
+      'SaveScene',
+      'JournalScene',
+      'GroupScene',
+      'InventoryScene',
+      'PauseScene',
+      'SettingsScene',
+      'QTEScene',
+      'TitleScene',
+      'EndingScene',
+      'PrototypeEndScene',
+      'WarningScene',
+      'BootScene',
+    ];
+    for (const name of scenes) {
+      const source = readFileSync(path.resolve('src/scenes', `${name}.ts`), 'utf8');
+      expect(source, name).not.toMatch(/setZoom\s*\(/);
+      expect(source, name).not.toContain("'wheel'");
+    }
+    const stateSchema = readFileSync(path.resolve('src/core/schemas.ts'), 'utf8');
+    expect(stateSchema).not.toMatch(/zoom/i);
   });
 
   it('shutdown and destroy handlers survive a cleared main camera', () => {

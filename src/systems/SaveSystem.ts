@@ -172,7 +172,11 @@ function migrateFloorItems(
   return out;
 }
 
-/** v1 -> v2 migration. v1 fields `charges` and `stepsSinceEncounter` are dropped. */
+/**
+ * v0/v1 -> v2 migration. v1 fields `charges` and `stepsSinceEncounter` are
+ * dropped; the v3-only fields (`timers`/`repaint`/`finalChoice`) are filled by
+ * `migrateToV3` in the next chain step.
+ */
 function migrateToV2(input: RawRecord, context: SaveContext): RawRecord {
   const out: RawRecord = { ...input };
 
@@ -194,9 +198,6 @@ function migrateToV2(input: RawRecord, context: SaveContext): RawRecord {
   if (counters.encounter_cooldown == null) counters.encounter_cooldown = 0;
   out.counters = counters;
 
-  out.timers = Array.isArray(input.timers) ? input.timers : [];
-  out.repaint = isRecord(input.repaint) ? input.repaint : {};
-  out.finalChoice = input.finalChoice ?? null;
   out.notesFound = Array.isArray(input.notesFound)
     ? input.notesFound.filter((entry): entry is string => typeof entry === 'string')
     : [];
@@ -221,8 +222,8 @@ function migrateToV2(input: RawRecord, context: SaveContext): RawRecord {
 /**
  * v2 -> v3 migration (ADR-full-mode §4.2): keeps all v2 data and fills the
  * typed v3 fields with safe defaults (`finalChoice: null`, `repaint: {}`,
- * `timers: []`) without losing progress. The dedicated prototype-save fixture
- * and export/import coverage are extended in #88.
+ * `timers: []`) without losing progress. Covered by the prototype v2 fixture
+ * (`tests/fixtures/saves/`) for manual slot, autosave and export/import.
  */
 function migrateToV3(input: RawRecord): RawRecord {
   const out: RawRecord = { ...input };

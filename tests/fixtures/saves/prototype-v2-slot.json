@@ -1,0 +1,118 @@
+{
+  "savedAt": "2026-01-15T18:30:00.000Z",
+  "label": "Прототип v2 — слот 1",
+  "state": {
+    "schemaVersion": 2,
+    "seed": 12345,
+    "rngState": 67890,
+    "playTimeSec": 420,
+    "activeGroupId": "group_a",
+    "heroes": [
+      {
+        "id": "gleb",
+        "hp": 31,
+        "maxHp": 44,
+        "prayer": 2,
+        "maxPrayer": 3,
+        "atk": 8,
+        "def": 6,
+        "spd": 4,
+        "alive": true,
+        "groupId": "group_a",
+        "uniqueItem": "thermal_lamp",
+        "slots": ["medkit", null]
+      },
+      {
+        "id": "lera",
+        "hp": 20,
+        "maxHp": 32,
+        "prayer": 4,
+        "maxPrayer": 4,
+        "atk": 6,
+        "def": 9,
+        "spd": 5,
+        "alive": true,
+        "groupId": "group_a",
+        "uniqueItem": "flash_camera",
+        "slots": [null, null]
+      },
+      {
+        "id": "sonya",
+        "hp": 12,
+        "maxHp": 26,
+        "prayer": 5,
+        "maxPrayer": 5,
+        "atk": 8,
+        "def": 3,
+        "spd": 9,
+        "alive": true,
+        "groupId": "group_a",
+        "uniqueItem": "lockpicks",
+        "slots": [null, null]
+      },
+      {
+        "id": "timur",
+        "hp": 36,
+        "maxHp": 36,
+        "prayer": 4,
+        "maxPrayer": 4,
+        "atk": 11,
+        "def": 5,
+        "spd": 5,
+        "alive": true,
+        "groupId": "group_b",
+        "uniqueItem": "restorer_kit",
+        "slots": [null, null]
+      },
+      {
+        "id": "mark",
+        "hp": 28,
+        "maxHp": 28,
+        "prayer": 10,
+        "maxPrayer": 10,
+        "atk": 4,
+        "def": 4,
+        "spd": 3,
+        "alive": true,
+        "groupId": "group_b",
+        "uniqueItem": "dictaphone",
+        "slots": [null, null]
+      }
+    ],
+    "groups": [
+      {
+        "id": "group_a",
+        "members": ["gleb", "lera", "sonya"],
+        "roomId": "z1_vestibule",
+        "x": 12,
+        "y": 7,
+        "dir": "e"
+      },
+      {
+        "id": "group_b",
+        "members": ["timur", "mark"],
+        "roomId": "z1_porch",
+        "x": 14,
+        "y": 10,
+        "dir": "s"
+      }
+    ],
+    "storyBag": ["key_parlor", "thermal_lamp_spare"],
+    "floorItems": {
+      "z1_vestibule": [{ "itemId": "medkit", "x": 4, "y": 12 }],
+      "z1_cloakroom": [{ "itemId": "galoshes", "x": 7, "y": 3 }]
+    },
+    "deaths": [],
+    "flags": {
+      "intro_porch_seen": true,
+      "intro_vestibule_seen": true,
+      "map_opened": true,
+      "read_note_01": true,
+      "z1_corridor_open": true,
+      "box_spare_taken": true
+    },
+    "counters": { "truth_count": 2, "encounter_cooldown": 3 },
+    "notesFound": ["note_01", "fresco_01"],
+    "roomsVisited": ["z1_porch", "z1_vestibule", "z1_cloakroom"]
+  }
+}

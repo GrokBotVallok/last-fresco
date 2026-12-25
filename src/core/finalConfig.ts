@@ -12,3 +12,10 @@ export const TRUTH_COUNT_COUNTER = 'truth_count';
 
 /** Threshold `truth_count >= 5` unlocking the final choice (doc3 §3.1, §6; docs/FULL-DESIGN.md §3.2, §4.1). */
 export const TRUTH_COUNT_THRESHOLD = 5;
+
+/**
+ * Flag set when the final boss falls (template `boss_<id>_dead`;
+ * docs/FULL-DESIGN.md §4.1, §8.1). The choice appears only after that victory.
+ */
+export const BOSS_SEVERSKY_ID = 'boss_seversky';
+export const BOSS_SEVERSKY_DEAD_FLAG = `boss_${BOSS_SEVERSKY_ID}_dead`;

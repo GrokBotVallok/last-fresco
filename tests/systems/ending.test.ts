@@ -18,11 +18,22 @@ import {
   type GameState,
 } from '../../src/core/schemas';
 import { survivors } from '../../src/core/state';
+import { TRUTH_COUNT_COUNTER, TRUTH_COUNT_THRESHOLD } from '../../src/core/finalConfig';
 import {
+  CANONICAL_ENDING_RULES,
+  ENDING_1_ID,
+  ENDING_2_ID,
+  ENDING_3_ID,
+  ENDING_3_VARIANT_FINISHED,
+  ENDING_3_VARIANT_LEFT_WITH_TRUTH,
+  ENDING_3_VARIANT_UNFINISHED,
+  ENDING_4_ID,
+  ENDING_5_ID,
   GAME_OVER_ENDING,
   LEGACY_ENDING_IDS,
   materializeTestSave,
   resolveEnding,
+  resolveEndingText,
 } from '../../src/systems/EndingSystem';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { killHero } from '../../src/systems/PartySystem';
@@ -189,5 +200,149 @@ describe('endings', () => {
     expect(state.groups.length).toBeGreaterThan(0);
     const roomId = state.groups[0].roomId;
     expect(db.rooms.some((room) => room.id === roomId)).toBe(true);
+  });
+
+  it('materializes truthCount and finalChoice from the test-save schema', async () => {
+    const db = await content();
+    const aliveIds = db.heroes.map((hero) => hero.id);
+    const state = materializeTestSave(db, {
+      id: 'ending_5_probe',
+      endingId: ENDING_5_ID,
+      alive: aliveIds,
+      flags: [],
+      truthCount: TRUTH_COUNT_THRESHOLD,
+      finalChoice: 'finish',
+    });
+    expect(state.counters[TRUTH_COUNT_COUNTER]).toBe(TRUTH_COUNT_THRESHOLD);
+    expect(state.finalChoice).toBe('finish');
+    expect(survivors(state)).toBe(aliveIds.length);
+  });
+});
+
+function canonicalEndings(): EndingDef[] {
+  return CANONICAL_ENDING_RULES.map((rule) => ({
+    id: rule.id,
+    titleKey: `ending.${rule.id}.title`,
+    bodyKeys: [`ending.${rule.id}.p1`],
+    when: { ...rule.when },
+  }));
+}
+
+async function withAlive(count: number, extras: Partial<GameState> = {}): Promise<GameState> {
+  const db = await content();
+  let state = createNewGame(db, 11);
+  const living = state.heroes.filter((hero) => hero.alive);
+  for (const hero of living.slice(count)) state = killHero(state, hero.id);
+  return { ...state, ...extras, counters: { ...state.counters, ...extras.counters } };
+}
+
+describe('full-version ending matrix', () => {
+  it('resolves ending_5 and ending_4 only with truth and finish', async () => {
+    const endings = canonicalEndings();
+    const fiveFinish = await withAlive(5, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'finish',
+    });
+    expect(resolveEnding(endings, fiveFinish).id).toBe(ENDING_5_ID);
+
+    const fourFinish = await withAlive(4, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'finish',
+    });
+    expect(resolveEnding(endings, fourFinish).id).toBe(ENDING_4_ID);
+  });
+
+  it('resolves ending_3 for three survivors and for unfinished four or five', async () => {
+    const endings = canonicalEndings();
+    const three = await withAlive(3, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'finish',
+    });
+    expect(resolveEnding(endings, three).id).toBe(ENDING_3_ID);
+
+    const fiveLeave = await withAlive(5, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'leave',
+    });
+    expect(resolveEnding(endings, fiveLeave).id).toBe(ENDING_3_ID);
+
+    const fourLowTruth = await withAlive(4, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD - 1 },
+      finalChoice: null,
+    });
+    expect(resolveEnding(endings, fourLowTruth).id).toBe(ENDING_3_ID);
+  });
+
+  it('resolves ending_2 and ending_1 from the survivor matrix', async () => {
+    const endings = canonicalEndings();
+    expect(resolveEnding(endings, await withAlive(2)).id).toBe(ENDING_2_ID);
+    expect(resolveEnding(endings, await withAlive(1)).id).toBe(ENDING_1_ID);
+  });
+
+  it('keeps ending_0 ahead of the matrix even with truth and finish', async () => {
+    const endings = canonicalEndings();
+    const db = await content();
+    let dead = createNewGame(db, 12);
+    for (const hero of dead.heroes) dead = killHero(dead, hero.id);
+    dead = {
+      ...dead,
+      counters: { ...dead.counters, [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'finish',
+    };
+    expect(resolveEnding(endings, dead).id).toBe('ending_0');
+  });
+
+  it('uses first matching rule in file order, not exact-then-range', async () => {
+    const endings: EndingDef[] = [
+      { id: 'ending_0', titleKey: 't0', bodyKeys: ['b0'], when: { survivors: 0 } },
+      { id: ENDING_3_ID, titleKey: 't3', bodyKeys: ['b3'], when: { min: 3, max: 5 } },
+      { id: ENDING_5_ID, titleKey: 't5', bodyKeys: ['b5'], when: { survivors: 5, truthMin: 5, finalChoice: 'finish' } },
+    ];
+    const fiveFinish = await withAlive(5, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'finish',
+    });
+    expect(resolveEnding(endings, fiveFinish).id).toBe(ENDING_3_ID);
+  });
+
+  it('selects the three ending_3 text variants and ending_1/ending_2 finish phrases', async () => {
+    const finishedThree = await withAlive(3, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'finish',
+    });
+    expect(resolveEndingText(finishedThree)).toEqual({
+      endingId: ENDING_3_ID,
+      variant: ENDING_3_VARIANT_FINISHED,
+      mentionFallen: false,
+      finishFaceDetail: false,
+    });
+
+    const leftFour = await withAlive(4, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'leave',
+    });
+    expect(resolveEndingText(leftFour)).toEqual({
+      endingId: ENDING_3_ID,
+      variant: ENDING_3_VARIANT_LEFT_WITH_TRUTH,
+      mentionFallen: true,
+      finishFaceDetail: false,
+    });
+
+    const unfinishedFive = await withAlive(5, {
+      counters: { [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD - 1 },
+      finalChoice: null,
+    });
+    expect(resolveEndingText(unfinishedFive).variant).toBe(ENDING_3_VARIANT_UNFINISHED);
+
+    const oneFinish = await withAlive(1, { finalChoice: 'finish' });
+    expect(resolveEndingText(oneFinish)).toMatchObject({
+      endingId: ENDING_1_ID,
+      finishFaceDetail: true,
+    });
+    const twoNoFinish = await withAlive(2, { finalChoice: 'leave' });
+    expect(resolveEndingText(twoNoFinish)).toMatchObject({
+      endingId: ENDING_2_ID,
+      finishFaceDetail: false,
+    });
   });
 });

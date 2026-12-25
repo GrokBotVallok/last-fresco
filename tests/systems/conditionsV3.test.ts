@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION } from '../../src/core/constants';
 import { Rng } from '../../src/core/Rng';
-import { TRUTH_COUNT_COUNTER, TRUTH_COUNT_THRESHOLD } from '../../src/core/finalConfig';
+import {
+  BOSS_SEVERSKY_DEAD_FLAG,
+  TRUTH_COUNT_COUNTER,
+  TRUTH_COUNT_THRESHOLD,
+} from '../../src/core/finalConfig';
+import { REPAINT_LAYER_ID, REPAINT_STATE_SHIFTED } from '../../src/core/repaintConfig';
+import { CASSETTE_01_ID } from '../../src/core/cassetteConfig';
 import { EventSchema, type Action, type EventDef } from '../../src/core/schemas';
 import { conditionOk } from '../../src/systems/Conditions';
 import { runEvent, type EventIO } from '../../src/systems/EventRunner';
@@ -78,13 +84,18 @@ describe('v3 conditions and actions', () => {
         repainted.push(spec);
       },
     });
+    const ready = {
+      ...state,
+      counters: { ...state.counters, [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      flags: { ...state.flags, [BOSS_SEVERSKY_DEAD_FLAG]: true },
+    };
     const ev = event('ev_v3_actions', [
       { setFinalChoice: { choice: 'leave' } },
-      { playCassette: 'cassette_01' },
-      { repaint: { layer: 'repaint_tower', state: 'layer_shift' } },
+      { playCassette: CASSETTE_01_ID },
+      { repaint: { layer: REPAINT_LAYER_ID, state: REPAINT_STATE_SHIFTED } },
     ]);
     const next = await runEvent(
-      state,
+      ready,
       ev,
       {
         groupId: 'group_a',
@@ -96,7 +107,7 @@ describe('v3 conditions and actions', () => {
       io,
     );
     expect(next.finalChoice).toBe('leave');
-    expect(played).toEqual(['cassette_01']);
-    expect(repainted).toEqual([{ layer: 'repaint_tower', state: 'layer_shift' }]);
+    expect(played).toEqual([CASSETTE_01_ID]);
+    expect(repainted).toEqual([{ layer: REPAINT_LAYER_ID, state: REPAINT_STATE_SHIFTED }]);
   });
 });

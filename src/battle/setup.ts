@@ -118,6 +118,32 @@ export function buildBattle(state: GameState, content: ContentDB, encounterId: s
     }
   }
 
+  const summonTemplates: Record<string, EngineEnemy> = {};
+  for (const enemy of enemies) {
+    if (!enemy.summon) continue;
+    const summonDef = content.monsters.find((monster) => monster.id === enemy.summon?.monsterId);
+    if (!summonDef) throw new Error(`monster:${enemy.summon.monsterId}`);
+    if (summonTemplates[summonDef.id]) continue;
+    const scaledSummon = scaleByGroupSize(summonDef, groupSize);
+    const template: EngineEnemy = {
+      id: summonDef.id,
+      defId: summonDef.id,
+      nameKey: summonDef.nameKey,
+      hp: scaledSummon.hp,
+      maxHp: scaledSummon.hp,
+      atk: scaledSummon.atk,
+      def: summonDef.def,
+      spd: summonDef.spd,
+      boss: summonDef.boss === true,
+      pattern: summonDef.pattern,
+    };
+    if (summonDef.ghost === true) template.ghost = true;
+    if (summonDef.kitWeak === true) template.kitWeak = true;
+    if (summonDef.prayImmune === true) template.prayImmune = true;
+    if (summonDef.noFlee === true) template.noFlee = true;
+    summonTemplates[summonDef.id] = template;
+  }
+
   const noFlee = encounter.noFlee === true || enemies.some((enemy) => enemy.noFlee === true);
   const config: EngineConfig = {
     rngState: state.rngState,
@@ -126,6 +152,7 @@ export function buildBattle(state: GameState, content: ContentDB, encounterId: s
     encounterId: encounter.id,
     noFlee,
     truthCount: state.counters.truth_count ?? 0,
+    roomId: group.roomId,
     heroes: livingIds.map((id) => {
       const hero = heroById(state, id);
       return {
@@ -143,5 +170,6 @@ export function buildBattle(state: GameState, content: ContentDB, encounterId: s
     enemies,
   };
   if (encounter.tutorial === true) config.tutorial = true;
+  if (Object.keys(summonTemplates).length > 0) config.summonTemplates = summonTemplates;
   return config;
 }

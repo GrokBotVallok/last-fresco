@@ -220,6 +220,8 @@ const SCENE_KEYS = [
   'qte.fail',
   'qte.qte_plaster',
   'qte.qte_chandelier',
+  'qte.qte_glass',
+  'qte.qte_beam',
   'key.Space',
   'key.ArrowUp',
   'key.ArrowDown',

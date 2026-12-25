@@ -343,6 +343,37 @@
       "action_dust": "Пыль в глаза",
       "action_raise": "Замах подносом",
       "action_creak": "Скрип швов"
+    },
+    "wall_crawler": {
+      "name": "Обои-ползуны",
+      "action": "Стелющийся удар"
+    },
+    "garden_scarecrow": {
+      "name": "Садовые пугала",
+      "action": "Мешковина"
+    },
+    "knight_mannequin": {
+      "name": "Рыцарь-манекен",
+      "action": "Железный заслон"
+    },
+    "boss_damp": {
+      "name": "Сырость",
+      "action_wind": "Сырой ветер",
+      "action_grip": "Хватка тины",
+      "action_inhale": "Вдох"
+    },
+    "boss_keeper": {
+      "name": "Хранитель слоёв",
+      "action_chunk": "Глыба штукатурки",
+      "action_squeeze": "Сдавить",
+      "action_layers": "Слои",
+      "action_settle": "Осесть"
+    },
+    "boss_seversky": {
+      "name": "Северский",
+      "action_brush": "Взмах кисти",
+      "action_paint": "Слой краски",
+      "action_canvas": "Пустой холст"
     }
   },
   "room": {
@@ -641,6 +672,24 @@
     "butler_dust": "{actor} бросает пыль в глаза {target}.",
     "butler_raise": "{actor} заносит поднос.",
     "butler_creak": "Швы {actor} скрипят.",
+    "fog_block": "Туман глушит удар.",
+    "fog_clear": "Вспышка рвёт туман.",
+    "fog_clear_pray": "Молитва рассеивает туман.",
+    "flash_miss": "Вспышка не сработала.",
+    "layers": "Слои не поддаются.",
+    "dictaphone_studio": "Магнитофон действует только в студии.",
+    "summon": "{actor} призывает {target}.",
+    "phase": "{actor}: фаза {n}.",
+    "damp_wind": "{actor} бьёт {target} сырым ветром: {n}.",
+    "damp_grip": "{actor} хватает {target} тиной: {n}.",
+    "damp_inhale": "{actor} делает вдох.",
+    "keeper_chunk": "{actor} обрушивает на {target} глыбу штукатурки: {n}.",
+    "keeper_squeeze": "{actor} сдавливает {target}: {n}.",
+    "keeper_layers": "{actor} собирает слои.",
+    "keeper_settle": "{actor} оседает.",
+    "seversky_brush": "{actor} бьёт {target} взмахом кисти: {n}.",
+    "seversky_paint": "{actor} кладёт слой краски на {target}: {n}.",
+    "seversky_canvas": "{actor} замирает над пустым холстом.",
     "flash_not_work": "Вспышка не сработала",
     "passive": "пассивный",
     "no_target": "Нет подходящей цели",
@@ -684,8 +733,12 @@
     "fail": "Не успели.",
     "qte_plaster": "Успеть отойти!",
     "qte_chandelier": "Отскочить!",
+    "qte_glass": "Успеть отскочить от стекла!",
+    "qte_beam": "Увернуться от балки!",
     "plaster_title": "Успеть отойти!",
     "chandelier_title": "Отскочить!",
+    "glass_title": "Стеклянная крыша",
+    "beam_title": "Падающая балка",
     "instruction": "Нажмите {key} до конца полосы. Одна попытка.",
     "keys": "Space / Enter",
     "success": "УСПЕХ",

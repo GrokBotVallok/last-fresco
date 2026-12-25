@@ -78,6 +78,13 @@ export interface EngineConfig {
   tutorial?: boolean;
   /** `counters.truth_count`, used by prayer damage and stun chance. */
   truthCount?: number;
+  /** Active group room; `dictaphone_spare.studioOnly` is checked against this id. */
+  roomId?: string;
+  /**
+   * Scaled summon templates keyed by `MonsterDef.id` (`wet_shadow` for Seversky).
+   * Built in `setup.ts` from content; tests may pass them directly.
+   */
+  summonTemplates?: Record<string, EngineEnemy>;
 }
 
 export type Command =
@@ -128,6 +135,14 @@ export interface Combatant {
   /** Boss butler: seams are open while `round <= seamsUntilRound`; effective DEF is 1. */
   seamsUntilRound: number;
   items: BattleItem[];
+  /** Fog is active on this combatant; cleared by flash or prayer and does not return. */
+  fog: boolean;
+  summon?: MonsterSummon;
+  vulnerableAfter?: Condition[];
+  /** Cached OR of `vulnerableAfter` against battle flags; true when the list is absent. */
+  vulnerable: boolean;
+  /** Seversky phase 1/2/3; unused (0) for other patterns. */
+  bossPhase: number;
 }
 
 export type EngineStatus =

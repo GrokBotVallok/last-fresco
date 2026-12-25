@@ -126,7 +126,7 @@ interface GameState {
 
 ### `EventRunner.ts`
 
-События — data-driven (`public/content/events.json`) с триггерами `interact | step | enter`, ветвлением `if`/`elseIf`/`else`, `autoMs`/`skippable` для сцены. Действия: `say`, `qte`, `longAction`, вложенный `if`, `runEvent`, `setFlag`/`clearFlag`, `incCounter` (с `onceFlag`), `damage`, `heal`, `giveItem` (`slot|bag|floor`), `removeItem` (`bag|group|floor`), `pickupFloor`, `addNote`/`openNote`/`openFresco`, `teleport` (`active|all`), `startBattle { encounter }`, `autosave`, `ending`, `prototypeEnd`, `openMap`, `openSave`, `fx` (`flash|fade`), `setFinalChoice { choice }`, `playCassette` (делегирует в `EventIO.playCassette`), `repaint { layer, state }` (делегирует в `EventIO.repaint`). Обработка кассет и перекраски — в F2 (`CassetteSystem`, `RepaintSystem`).
+События — data-driven (`public/content/events.json`) с триггерами `interact | step | enter`, ветвлением `if`/`elseIf`/`else`, `autoMs`/`skippable` для сцены. Действия: `say`, `qte`, `longAction`, вложенный `if`, `runEvent`, `setFlag`/`clearFlag`, `incCounter` (с `onceFlag`), `damage`, `heal`, `giveItem` (`slot|bag|floor`), `removeItem` (`bag|group|floor`), `pickupFloor`, `addNote`/`openNote`/`openFresco`, `teleport` (`active|all`), `startBattle { encounter }`, `autosave`, `ending`, `prototypeEnd`, `openMap`, `openSave`, `fx` (`flash|fade`), `setFinalChoice { choice }` (через `FinalChoiceSystem`), `playCassette` (через `CassetteSystem.listenCassette`, затем `EventIO.playCassette`), `repaint { layer, state }` (через `RepaintSystem.applyRepaintAction`, затем `EventIO.repaint`).
 
 `longAction` возвращает `done | interrupted | cancelled`; при неуспехе оставшиеся действия ветки не выполняются. `fastIfSecondGroupInRoom` выбирает `fastDurationMs`, если в комнате активной группы есть вторая живая группа. `pickupFloor` без результата останавливает ветку. Реплики мёртвых героев пропускаются. Если `damage`/`qte.onFail`/`startBattle` приводят к потере активной группы (`GroupWipe`), событие прекращается; критичные флаги (например, `z2_plaster_trap_done`, `z3_chandelier_down`) ставятся в событии до опасного действия. `teleport` запускает `onEnter` целевой комнаты после завершения события.
 
@@ -161,7 +161,27 @@ interface GameState {
 
 ### `EndingSystem.ts`
 
-`resolveEnding` возвращает `ending_0` при `aliveCount === 0` (до матрицы концовок, `truth_count`/`finalChoice` не влияют); иначе ищет точное `survivors`, затем диапазон `min..max`, затем fallback `ending_0`/первую не-legacy концовку/встроенный контракт `ending_0`. Старые id концовок (`ending_five`, `ending_some`, `ending_one`, `ending_none`) отфильтрованы. `PrototypeEndScene` — не концовка и `EndingResolver` его не выбирает. `materializeTestSave` собирает состояние из `test-saves.json`.
+`resolveEnding` возвращает `ending_0` при `aliveCount === 0` (до матрицы концовок, `truth_count`/`finalChoice` не влияют). Иначе берёт **первое подходящее** правило `endings.json` по порядку файла: условия `survivors`/`min`/`max`/`truthMin`/`truthMax`/`finalChoice` (`docs/FULL-DESIGN.md` §4.3). Канонический порядок правил — `CANONICAL_ENDING_RULES` (`ending_5` → `ending_4` → `ending_3` при `alive >= 3` → `ending_2` → `ending_1`). Fallback — `ending_0`/первая не-legacy концовка/встроенный контракт `ending_0`. Старые id (`ending_five`, `ending_some`, `ending_one`, `ending_none`) отфильтрованы. `ending_3` — один id; `resolveEndingText` выбирает одну из трёх текстовых ветвей и фразу `finish` для `ending_1`/`ending_2` (рендер — волна UI, `EndingScene` в F2 не меняется). `materializeTestSave` читает `truthCount?`/`finalChoice?` из `test-saves.json`. Тексты и сейвы `ending_1..5` наполняются в F6.
+
+### `FinalChoiceSystem.ts` и `core/finalConfig.ts` (F2, #91)
+
+Чистые правила финального выбора: допустимые значения `finish` | `leave` (`FINAL_CHOICE_VALUES`), порог `TRUTH_COUNT_THRESHOLD = 5`, флаг `boss_seversky_dead`. Выбор доступен только после гибели финального босса и при `truth_count >= 5`; иначе `finalChoice` остаётся `null`. `applyFinalChoice` идемпотентен и не перезаписывает уже сделанный выбор. Действие `setFinalChoice` в `EventRunner` идёт через эту систему. UI (`Esc/X`) — #114.
+
+### `CassetteSystem.ts` и `core/cassetteConfig.ts` (F2, #92)
+
+Прослушивание доступно, если кассета в `storyBag` и есть плеер: `dictaphone` у живого героя **или** стационарный `dictaphone_spare` в `z4_studio`. Первое прослушивание ставит `flagOnHeard` либо `cassette_<id>_heard`, добавляет id в `notesFound` (решение F2: момент — прослушивание, не подбор) и для `truth: 1` один раз увеличивает `truth_count` с флагом `record_<id>`. Повтор ничего не меняет. `dictaphonePrayerBonus`: `dictaphone` даёт +2 в любой комнате, `dictaphone_spare` — +1 только в `z4_studio`, иначе 0; стак — максимум, как у прототипа. Применение бонуса в `BattleEngine` остаётся волне F3 (#100).
+
+### `RepaintSystem.ts` и `core/repaintConfig.ts` (F2, #93)
+
+Перекраска `repaint_tower` в `z6_top`: детерминированная перестановка выходов `permuteExits` от `seed` и id комнаты (отдельный `Rng`, `rngState` партии не тратится); при ≥2 выходах тождественная перестановка сдвигается. Вспышка показывает настоящий слой `REPAINT_REVEAL_MS = 30000` через таймер `repaintReveal`. `currentExitOrder` возвращает настоящий порядок, пока слой раскрыт, иначе `permutation`. Состояния действия `repaint`: `shifted` | `revealed`. Палитра/индексы цветов — `REPAINT_PALETTE*`. Визуал — #116.
+
+### `RhythmPuzzleSystem.ts` и `core/rhythmConfig.ts` (F2, #94)
+
+F0 подтвердил ритм-загадку насоса Z5 (`docs/FULL-DESIGN.md` §5.2). Система сравнивает интервалы с образцом с допуском в мс; ручной ввод всегда доступен; запись диктофона необязательна и не тратит попытку. Конкретный ритм, допуск и N в источниках не заданы и передаются в `RhythmPuzzleSpec` контентом F5.
+
+### `TimerSystem.ts` и `core/timersConfig.ts` (F2, #96)
+
+F0 подтвердил, что `timers` нужны (`docs/FULL-DESIGN.md` §5.4). `startTimer` пишет/заменяет таймер по `id` в `GameState.timers`; `tickTimers(elapsedMs, { paused })` уменьшает `remainingMs`, снимает истёкшие и возвращает их вызывающему. В паузе/бою/меню тик не идёт (`TIMER_PAUSED_MODES`); `Session` тикает раз в `TIMER_SESSION_TICK_MS`. Истечение `repaintReveal` сбрасывает `revealedUntil`. Урон и интервал обвалов Z8 — F3/F6, в F2 не задаются.
 
 ## Бой (`src/battle`)
 
@@ -255,7 +275,7 @@ Phaser не создаёт объект сцены заново: `scene.start` /
 ## Тесты и окружение
 
 - `tests/core` — константы и масштабы (1920×1080, тайл 256, `WORLD_SCALE`/`SCREEN_SCALE`), `tilemapConfig`, `Rng`, `EventBus`, `i18n`, `roomRuntime`, `state`, `Session` (без Phaser), изоляция `src/core` от Phaser.
-- `tests/systems` — схемы, `GameFactory`, `SaveSystem`, `PartySystem`, `InventorySystem`, `EventRunner`, `EncounterSystem`, `MovementSystem`, `EndingSystem`.
+- `tests/systems` — схемы, `GameFactory`, `SaveSystem`, `PartySystem`, `InventorySystem`, `EventRunner`, `EncounterSystem`, `MovementSystem`, `EndingSystem`, `FinalChoiceSystem`, `CassetteSystem`, `RepaintSystem`, `RhythmPuzzleSystem`, `TimerSystem`.
 - `tests/battle` — движок, формулы, масштабирование, предметы.
 - `tests/content` — валидатор (включая 31 подмножество), генераторы/карты, i18n, контент прототипа, `playthrough.test.ts` (smoke-проверка дерева и старта игры + сценарный проход критического пути Z1–Z3, воспроизводимость по seed и альтернативные ветки).
 - `tests/scenes`, `tests/ui` — контракты сцен под 1920×1080/тайл 256/`pixelArt: false` (`renderConfig`, `exploreCamera`, `exploreLayout`, `bootConfig`, `bootProgress`, `bootScene`, `exploreScene`, `documentConfig`, `documentScene`, `worldTilemap`, `screenScenesLayout`, `uiSceneLayout`, `modalLayout`, `battleLayout`), ввод, тема, тач, представления (`ui/views.ts`), аудио, debug-панель, настройки/подсказки, потоки титула (`titleController`/`titleLayout`), экспорт/импорт/удаление слотов, портретная заглушка (`orientation`), HUD-хелперы низкого HP. `tests/scenes/sceneReuse.test.ts` дважды запускает каждую сцену в одном процессе (второй бой `BattleScene` снова двигает курсор по `ArrowDown`). `tests/ui/reportError.test.ts` проверяет, что необработанное исключение попадает в оверлей и в консоль. Отдельного браузерного раннера (Playwright) в репозитории нет: проход «первый бой → второй бой без перезагрузки страницы» записан в ручном чек-листе `docs/CHECKLIST.md` §4; правила боя в одном процессе без Phaser покрывает `tests/content/playthrough.test.ts`.

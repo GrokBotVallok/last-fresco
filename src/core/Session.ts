@@ -30,6 +30,8 @@ import { DIRS, DIR_VEC } from './dir';
 import { isCancel, isConfirmOrInteract } from '../ui/widgets';
 import { SCREEN_SCENES, showEnding, showPrototypeEnd, showTitle, type ScreenMode } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
+import { tickTimers } from '../systems/TimerSystem';
+import { TIMER_SESSION_TICK_MS, timersPausedInMode } from './timersConfig';
 import { expandEncounter, virtualSteps } from '../systems/EncounterSystem';
 import {
   eventById,
@@ -211,8 +213,9 @@ export class Session {
     this.bus.on('explore:room', ({ roomId }) => this.syncAmbience(roomId));
     this.timer = setInterval(() => {
       if (this.ended || this.mode === 'title') return;
-      this.state = { ...this.state, playTimeSec: this.state.playTimeSec + 1 };
-    }, 1000);
+      const ticked = tickTimers(this.state, TIMER_SESSION_TICK_MS, { paused: timersPausedInMode(this.mode) });
+      this.state = { ...ticked.state, playTimeSec: ticked.state.playTimeSec + 1 };
+    }, TIMER_SESSION_TICK_MS);
   }
 
   destroy(): void {

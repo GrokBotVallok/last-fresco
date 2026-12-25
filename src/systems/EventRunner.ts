@@ -3,8 +3,11 @@ import { Rng } from '../core/Rng';
 import type { Action, EventDef, GameState, HeroState } from '../core/schemas';
 import { groupMembers, heroById, mapHero } from '../core/state';
 import type { BattleOutcome } from '../battle/types';
+import { listenCassette } from './CassetteSystem';
 import { conditionsOk } from './Conditions';
+import { applyFinalChoice } from './FinalChoiceSystem';
 import { clearFlag, setFlag } from './FlagSystem';
+import { applyRepaintAction } from './RepaintSystem';
 import {
   addFloorItem,
   bagAdd,
@@ -311,12 +314,16 @@ async function runActions(
     } else if ('fx' in action) {
       if (io.fx) await io.fx({ kind: action.fx.kind, durationMs: action.fx.durationMs });
     } else if ('setFinalChoice' in action) {
-      current = { ...current, finalChoice: action.setFinalChoice.choice };
+      current = applyFinalChoice(current, action.setFinalChoice.choice);
     } else if ('playCassette' in action) {
-      // Cassette playback/flag handling belongs to CassetteSystem (F2, #92).
+      const note = ctx.content.notes.find((entry) => entry.id === action.playCassette);
+      if (note) current = listenCassette(current, note);
       if (io.playCassette) await io.playCassette(action.playCassette);
     } else if ('repaint' in action) {
-      // Repaint state transitions belong to RepaintSystem (F2, #93).
+      const roomId = current.groups.find((group) => group.id === ctx.groupId)?.roomId;
+      const room = roomId ? ctx.content.rooms.find((entry) => entry.id === roomId) : undefined;
+      const exitIds = room?.exits.map((exit) => exit.object) ?? [];
+      current = applyRepaintAction(current, { layer: action.repaint.layer, state: action.repaint.state }, exitIds);
       if (io.repaint) await io.repaint({ layer: action.repaint.layer, state: action.repaint.state });
     }
     current = syncRng(current, ctx.rng);

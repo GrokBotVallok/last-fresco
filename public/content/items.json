@@ -128,5 +128,52 @@
     "battleEffect": {
       "type": "none"
     }
+  },
+  {
+    "id": "flash_camera_spare",
+    "nameKey": "item.flash_camera_spare.name",
+    "descKey": "item.flash_camera_spare.desc",
+    "icon": 1,
+    "category": "spare",
+    "battleEffect": {
+      "type": "flash",
+      "chancePercent": 50,
+      "targets": "enemy"
+    }
+  },
+  {
+    "id": "crowbar",
+    "nameKey": "item.crowbar.name",
+    "descKey": "item.crowbar.desc",
+    "icon": 12,
+    "category": "story"
+  },
+  {
+    "id": "dictaphone_spare",
+    "nameKey": "item.dictaphone_spare.name",
+    "descKey": "item.dictaphone_spare.desc",
+    "icon": 4,
+    "category": "spare",
+    "battleEffect": {
+      "type": "dictaphone",
+      "prayerBonus": 1,
+      "studioOnly": "z4_studio",
+      "targets": "self"
+    }
+  },
+  {
+    "id": "key_tower",
+    "nameKey": "item.key_tower.name",
+    "descKey": "item.key_tower.desc",
+    "icon": 8,
+    "category": "story",
+    "consumeOnUse": true
+  },
+  {
+    "id": "cassette_01",
+    "nameKey": "item.cassette_01.name",
+    "descKey": "item.cassette_01.desc",
+    "icon": 13,
+    "category": "story"
   }
 ]

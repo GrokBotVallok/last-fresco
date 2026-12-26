@@ -108,5 +108,64 @@
         "count": 1
       }
     ]
+  },
+  {
+    "id": "enc_z4_crawler",
+    "kind": "random",
+    "rooms": [
+      "z4_darkroom"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "wall_crawler",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z4_doll",
+    "kind": "random",
+    "rooms": [
+      "z4_darkroom"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "rag_doll",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z5_scarecrow",
+    "kind": "scripted",
+    "rooms": [
+      "z4_corridor",
+      "z5_greenhouse"
+    ],
+    "noFlee": true,
+    "enemies": [
+      {
+        "monsterId": "garden_scarecrow",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_boss_damp",
+    "kind": "boss",
+    "rooms": [
+      "z5_gazebo"
+    ],
+    "noFlee": true,
+    "enemies": [
+      {
+        "monsterId": "boss_damp",
+        "count": 1
+      }
+    ]
   }
 ]

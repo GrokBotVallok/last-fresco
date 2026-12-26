@@ -6,7 +6,7 @@ import { applyBattleResult } from '../../src/battle/applyBattle';
 import { BattleEngine, playBattle } from '../../src/battle/BattleEngine';
 import { buildBattle } from '../../src/battle/setup';
 import type { BattleOutcome, Command } from '../../src/battle/types';
-import { loadContent, signatureOf, type ContentDB } from '../../src/core/ContentLoader';
+import { SNAPSHOT_MANIFEST_PATH, loadContent, signatureOf, type ContentDB } from '../../src/core/ContentLoader';
 import { DIRS, DIR_VEC } from '../../src/core/dir';
 import { Rng } from '../../src/core/Rng';
 import { isTileBlocked, type RoomRuntime } from '../../src/core/roomRuntime';
@@ -26,7 +26,7 @@ import { bagAdd, carriedItems, pickupFloor } from '../../src/systems/InventorySy
 import { findInteract, planMove, teleportGroup, transitionTo } from '../../src/systems/MovementSystem';
 import { killHero } from '../../src/systems/PartySystem';
 
-const publicRoot = path.resolve('public');
+const snapshotRoot = path.resolve('content-src/prototype');
 const SEED = 20261216;
 const Z1_Z3_ROOMS = [
   'z1_porch',
@@ -41,7 +41,10 @@ const Z1_Z3_ROOMS = [
 ] as const;
 
 async function loadRealContent(): Promise<ContentDB> {
-  return loadContent(async (file) => readFileSync(path.join(publicRoot, file), 'utf8'));
+  return loadContent(
+    async (file) => readFileSync(path.join(snapshotRoot, file), 'utf8'),
+    SNAPSHOT_MANIFEST_PATH,
+  );
 }
 
 /** Deterministic battle policy: attack the first living enemy. */
@@ -65,7 +68,7 @@ interface BattleRecord {
  * MovementSystem (`planMove`/`findInteract`/`transitionTo`), EventRunner
  * (`runEvent`), EncounterSystem (through `planMove`/`rollEncounter`),
  * BattleEngine (`playBattle`) + `applyBattleResult`, InventorySystem
- * (`pickupFloor`) and content loaded from `public/content` + `public/maps`.
+ * (`pickupFloor`) and prototype snapshot content from `content-src/prototype`.
  */
 class Playthrough {
   state: GameState;

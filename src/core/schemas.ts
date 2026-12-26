@@ -396,7 +396,7 @@ export const RoomSchema = z
   .object({
     id: z.string().min(1),
     nameKey: z.string().min(1),
-    zone: z.enum(['Z1', 'Z2', 'Z3', 'Z4']).optional(),
+    zone: z.enum(['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7', 'Z8']).optional(),
     map: z.string().min(1),
     onEnter: z.string().min(1).optional(),
     encounter: RoomEncounterSchema.optional(),

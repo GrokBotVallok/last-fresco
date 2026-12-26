@@ -127,7 +127,7 @@ describe('loadWorldTilemap (issue #43)', () => {
     expect(MAP_WORLD_H).toBe(3584);
 
     const content = await realContent();
-    expect(content.runtime).toHaveLength(10);
+    expect(content.runtime).toHaveLength(15);
     for (const runtime of content.runtime) {
       expect(runtime.tileWidth, runtime.id).toBe(TILE);
       expect(runtime.tileHeight, runtime.id).toBe(TILE);

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { BattleOutcome } from '../../src/battle/types';
-import { loadContent, signatureOf, type ContentDB } from '../../src/core/ContentLoader';
+import { SNAPSHOT_MANIFEST_PATH, loadContent, signatureOf, type ContentDB } from '../../src/core/ContentLoader';
 import { Rng } from '../../src/core/Rng';
 import type { GameState } from '../../src/core/schemas';
 import { activeGroup, heroById } from '../../src/core/state';
@@ -610,9 +610,13 @@ describe('adaptive prototype branches on shipped Z1-Z3 content', () => {
     expect(victory.floorItems.z3_dining).toContainEqual({ itemId: 'galoshes', x: 19, y: 10 });
     expect(victoryIo.calls).toContain('autosave');
 
-    const endBase = placeGroups(createNewGame(db, 30), db, 'z4_corridor', 'from_window');
+    const snapshot = await loadContent(
+      async (file) => readFileSync(path.resolve('content-src/prototype', file), 'utf8'),
+      SNAPSHOT_MANIFEST_PATH,
+    );
+    const endBase = placeGroups(createNewGame(snapshot, 30), snapshot, 'z4_corridor', 'from_window');
     const endIo = makeIo();
-    const ended = await runEvent(endBase, eventById(db, 'ev_proto_end'), ctx(endBase, db, 'group_a'), endIo);
+    const ended = await runEvent(endBase, eventById(snapshot, 'ev_proto_end'), ctx(endBase, snapshot, 'group_a'), endIo);
     expect(ended.flags.proto_end_seen).toBe(true);
     expect(endIo.calls).toEqual(['autosave', 'prototypeEnd']);
   });

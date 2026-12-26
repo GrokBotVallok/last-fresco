@@ -348,9 +348,10 @@
   },
   {
     "id": "z4_corridor",
+    "zone": "Z4",
     "nameKey": "room.z4_corridor",
     "map": "maps/z4_corridor.tmj",
-    "onEnter": "ev_proto_end",
+    "onEnter": "ev_z4_corridor_first",
     "exits": [
       {
         "object": "door_w",
@@ -359,8 +360,189 @@
         "requires": {
           "flag": "lock_east_open"
         }
+      },
+      {
+        "object": "door_darkroom",
+        "to": "z4_darkroom",
+        "spawn": "from_corridor"
+      },
+      {
+        "object": "door_studio",
+        "to": "z4_studio",
+        "spawn": "from_corridor"
+      },
+      {
+        "object": "door_garden",
+        "to": "z5_greenhouse",
+        "spawn": "from_garden",
+        "requires": {
+          "flag": "lock_garden_open"
+        }
       }
     ],
-    "interactables": []
+    "interactables": [
+      {
+        "object": "note_04",
+        "event": "ev_note_04"
+      },
+      {
+        "object": "shed_crowbar",
+        "event": "ev_shed_crowbar"
+      },
+      {
+        "object": "door_garden",
+        "event": "ev_lock_garden"
+      },
+      {
+        "object": "greenhouse_glass",
+        "event": "ev_greenhouse_glass"
+      }
+    ]
+  },
+  {
+    "id": "z4_darkroom",
+    "zone": "Z4",
+    "nameKey": "room.z4_darkroom",
+    "map": "maps/z4_darkroom.tmj",
+    "onEnter": "ev_z4_darkroom_first",
+    "encounter": {
+      "chancePercent": 10
+    },
+    "exits": [
+      {
+        "object": "door_corridor",
+        "to": "z4_corridor",
+        "spawn": "from_darkroom"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "fresco_03",
+        "event": "ev_fresco_03"
+      },
+      {
+        "object": "darkroom_mirror",
+        "event": "ev_darkroom_mirror"
+      },
+      {
+        "object": "camera_spare_shelf",
+        "event": "ev_camera_spare_shelf"
+      }
+    ]
+  },
+  {
+    "id": "z4_studio",
+    "zone": "Z4",
+    "nameKey": "room.z4_studio",
+    "map": "maps/z4_studio.tmj",
+    "onEnter": "ev_z4_studio_first",
+    "savePoint": true,
+    "exits": [
+      {
+        "object": "door_corridor",
+        "to": "z4_corridor",
+        "spawn": "from_studio"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "cassette_shelf",
+        "event": "ev_cassette_shelf"
+      },
+      {
+        "object": "dictaphone_spare",
+        "event": "ev_dictaphone_spare"
+      },
+      {
+        "object": "save_z4",
+        "event": "ev_save_z4"
+      }
+    ]
+  },
+  {
+    "id": "z5_greenhouse",
+    "zone": "Z5",
+    "nameKey": "room.z5_greenhouse",
+    "map": "maps/z5_greenhouse.tmj",
+    "onEnter": "ev_z5_greenhouse_first",
+    "exits": [
+      {
+        "object": "door_garden",
+        "to": "z4_corridor",
+        "spawn": "from_garden",
+        "requires": {
+          "flag": "lock_garden_open"
+        }
+      },
+      {
+        "object": "door_pump",
+        "to": "z5_pumproom",
+        "spawn": "from_greenhouse"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "fresco_04",
+        "event": "ev_fresco_04"
+      },
+      {
+        "object": "glass_roof",
+        "event": "ev_qte_glass"
+      }
+    ]
+  },
+  {
+    "id": "z5_pumproom",
+    "zone": "Z5",
+    "nameKey": "room.z5_pumproom",
+    "map": "maps/z5_pumproom.tmj",
+    "onEnter": "ev_z5_pumproom_first",
+    "savePoint": true,
+    "exits": [
+      {
+        "object": "door_greenhouse",
+        "to": "z5_greenhouse",
+        "spawn": "from_pump"
+      },
+      {
+        "object": "door_gazebo",
+        "to": "z5_gazebo",
+        "spawn": "from_pump"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "pump_panel",
+        "event": "ev_pump_panel"
+      },
+      {
+        "object": "save_z5",
+        "event": "ev_save_z5"
+      }
+    ]
+  },
+  {
+    "id": "z5_gazebo",
+    "zone": "Z5",
+    "nameKey": "room.z5_gazebo",
+    "map": "maps/z5_gazebo.tmj",
+    "onEnter": "ev_z5_gazebo_first",
+    "exits": [
+      {
+        "object": "door_pump",
+        "to": "z5_pumproom",
+        "spawn": "from_gazebo"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "note_05",
+        "event": "ev_note_05"
+      },
+      {
+        "object": "boss_spawn",
+        "event": "ev_boss_damp_intro"
+      }
+    ]
   }
 ]

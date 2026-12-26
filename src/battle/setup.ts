@@ -2,6 +2,7 @@ import type { ContentDB } from '../core/ContentLoader';
 import type { GameState, ItemDef, ItemPassive } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
 import { scaleByGroupSize } from './EnemyScaling';
+import { GARDEN_SCARECROW_ID, scarecrowCountForGroup } from './fullBattleConfig';
 import type { BattleItem, EngineConfig, EngineEnemy, ItemKind, ItemSource } from './types';
 
 function mapItem(def: ItemDef, source: ItemSource): BattleItem {
@@ -92,7 +93,9 @@ export function buildBattle(state: GameState, content: ContentDB, encounterId: s
     const def = content.monsters.find((monster) => monster.id === entry.monsterId);
     if (!def) throw new Error(`monster:${entry.monsterId}`);
     const scaled = scaleByGroupSize(def, groupSize);
-    for (let i = 0; i < entry.count; i += 1) {
+    // FULL-DESIGN §6.1: garden_scarecrow bodies equal living group size (1/2/3).
+    const count = def.id === GARDEN_SCARECROW_ID ? scarecrowCountForGroup(groupSize) : entry.count;
+    for (let i = 0; i < count; i += 1) {
       const n = (counts.get(def.id) ?? 0) + 1;
       counts.set(def.id, n);
       const enemy: EngineEnemy = {

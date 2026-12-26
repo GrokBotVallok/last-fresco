@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { SNAPSHOT_MANIFEST_PATH, loadContent } from '../../src/core/ContentLoader';
 import { MAP_IDS } from '../../src/core/mapIds';
 import { validateContent } from '../../src/systems/ContentValidate';
-import { ALL_ROOMS } from '../../src/systems/PrototypeSpec';
+import { ALL_ROOMS, PROTOTYPE_ROOMS } from '../../src/systems/PrototypeSpec';
 import { analyzeRooms } from '../../src/systems/PrototypeValidator';
 
 const repoRoot = path.resolve('.');
@@ -26,14 +26,24 @@ async function loadSnapshotContent() {
 }
 
 describe('prototype Z1-Z3 maps', () => {
-  it('ships exactly the 10 canonical 30x14 maps and no legacy 24x16 maps', async () => {
+  it('ships the full-pack 30x14 maps for Z1-Z5 and no legacy 24x16 maps', async () => {
     const content = await loadRealContent();
-    expect(content.rooms.map((room) => room.id)).toEqual([...ALL_ROOMS]);
-    expect([...MAP_IDS].sort()).toEqual([...ALL_ROOMS].sort());
+    const snapshot = await loadSnapshotContent();
+    expect(snapshot.rooms.map((room) => room.id)).toEqual([...ALL_ROOMS]);
+    expect(content.rooms.map((room) => room.id)).toEqual([
+      ...PROTOTYPE_ROOMS,
+      'z4_corridor',
+      'z4_darkroom',
+      'z4_studio',
+      'z5_greenhouse',
+      'z5_pumproom',
+      'z5_gazebo',
+    ]);
+    expect([...MAP_IDS].sort()).toEqual(content.rooms.map((room) => room.id).sort());
     const files = readdirSync(path.join(publicRoot, 'maps'))
       .filter((file) => file.endsWith('.tmj'))
       .sort();
-    expect(files).toEqual(ALL_ROOMS.map((id) => `${id}.tmj`).sort());
+    expect(files).toEqual(content.rooms.map((room) => `${room.id}.tmj`).sort());
     for (const legacy of ['hall', 'corridor', 'gallery', 'study', 'atelier']) {
       expect(files).not.toContain(`${legacy}.tmj`);
     }
@@ -53,8 +63,8 @@ describe('prototype Z1-Z3 maps', () => {
     expect(validateContent(content, { fileExists: () => true })).toEqual([]);
   });
 
-  it('keeps the prototype snapshot maps identical to the shared public maps', () => {
-    for (const id of ALL_ROOMS) {
+  it('keeps Z1-Z3 snapshot maps identical to the shared public maps', () => {
+    for (const id of PROTOTYPE_ROOMS) {
       const snapshot = readFileSync(path.join(snapshotRoot, 'maps', `${id}.tmj`), 'utf8').replace(/\r\n/g, '\n');
       const shared = readFileSync(path.join(publicRoot, 'maps', `${id}.tmj`), 'utf8').replace(/\r\n/g, '\n');
       expect(snapshot, id).toBe(shared);
@@ -146,7 +156,7 @@ describe('prototype Z1-Z3 maps', () => {
   it('maps floor "wood"/"plaster"/"tile" to distinct ground tiles in the tmj layer', () => {
     const expectedBase: Record<string, number> = { wood: 0, plaster: 4, tile: 20 };
     const values = new Set<number>();
-    for (const id of ALL_ROOMS) {
+    for (const id of MAP_IDS) {
       const source = JSON.parse(readFileSync(path.join(srcDir, `${id}.json`), 'utf8')) as { floor: string };
       const base = expectedBase[source.floor];
       expect(base, `${id} floor ${source.floor}`).toBeDefined();
@@ -165,7 +175,7 @@ describe('prototype Z1-Z3 maps', () => {
     const sources = readdirSync(srcDir)
       .filter((file) => file.endsWith('.json'))
       .sort();
-    expect(sources).toEqual(ALL_ROOMS.map((id) => `${id}.json`).sort());
+    expect(sources).toEqual([...MAP_IDS].map((id) => `${id}.json`).sort());
     for (const file of sources) {
       const source = JSON.parse(readFileSync(path.join(srcDir, file), 'utf8')) as {
         id: string;
@@ -187,7 +197,7 @@ describe('prototype Z1-Z3 maps', () => {
         { cwd: repoRoot, encoding: 'utf8' },
       );
       expect(result.status, result.stderr).toBe(0);
-      for (const id of ALL_ROOMS) {
+      for (const id of MAP_IDS) {
         const generated = readFileSync(path.join(out, 'maps', `${id}.tmj`), 'utf8');
         const committed = readFileSync(path.join(publicRoot, 'maps', `${id}.tmj`), 'utf8');
         expect(generated, id).toBe(committed);

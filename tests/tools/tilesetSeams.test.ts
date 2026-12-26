@@ -101,7 +101,7 @@ describe('tileset seams metric (issue #57)', () => {
 
     const mapsDir = path.resolve('public', 'maps');
     const files = readdirSync(mapsDir).filter((file) => file.endsWith('.tmj'));
-    expect(files.length).toBe(10);
+    expect(files.length).toBe(15);
     for (const file of files) {
       const map = JSON.parse(readFileSync(path.join(mapsDir, file), 'utf8')) as {
         tilesets: Array<Record<string, unknown>>;

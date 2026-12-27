@@ -1,8 +1,10 @@
 import { BOOT_SPRITESHEETS } from '../bootConfig';
 import uiSpritesheets from '../uiSpritesheets.json';
+import { CASSETTE_02_ID, recordFlag } from '../core/cassetteConfig';
 import { cassetteHeardFlag, MAP_H, MAP_W, TILE, WORLD_SCALE } from '../core/constants';
 import type { ContentDB } from '../core/ContentLoader';
 import { t } from '../core/i18n';
+import { QTE_BEAM_ID, QTE_GLASS_ID } from '../core/qteConfig';
 import {
   MAP_LAYER_GROUND,
   MAP_LAYER_OBJECTS,
@@ -16,6 +18,7 @@ import {
   BATTLE_EFFECT_CHANCE_PERCENT_MIN,
   type Action,
   type Condition,
+  type EndingDef,
   type EventDef,
   type HeroDef,
   type I18nTree,
@@ -23,7 +26,15 @@ import {
   type MonsterDef,
 } from '../core/schemas';
 import { isTileBlocked } from '../core/roomRuntime';
-import { materializeTestSave, resolveEnding } from './EndingSystem';
+import {
+  ENDING_3_VARIANT_FINISHED,
+  ENDING_3_VARIANT_LEFT_WITH_TRUTH,
+  ENDING_3_VARIANT_UNFINISHED,
+  materializeTestSave,
+  resolveEnding,
+  resolveEndingText,
+} from './EndingSystem';
+import * as Full from './FullSpec';
 import { analyzeRooms, validatePrototypeBfs } from './PrototypeValidator';
 import * as Spec from './PrototypeSpec';
 import type { ContentMode } from './PrototypeSpec';
@@ -1186,12 +1197,1010 @@ function conditionsHaveFlag(conditions: Condition[] | undefined, flag: string, n
   return (conditions ?? []).some((condition) => conditionHasFlag(condition, flag, negated));
 }
 
+function conditionHasHeroDead(condition: Condition): boolean {
+  if ('heroDead' in condition) return true;
+  if ('anyOf' in condition) return condition.anyOf.some(conditionHasHeroDead);
+  if ('allOf' in condition) return condition.allOf.some(conditionHasHeroDead);
+  if ('not' in condition) return conditionHasHeroDead(condition.not);
+  return false;
+}
+
+function conditionsHaveHeroDead(conditions: Condition[] | undefined): boolean {
+  return (conditions ?? []).some(conditionHasHeroDead);
+}
+
+function conditionHasCassetteHeard(condition: Condition, cassetteId: string): boolean {
+  if ('cassetteHeard' in condition && condition.cassetteHeard === cassetteId) return true;
+  if ('anyOf' in condition) return condition.anyOf.some((entry) => conditionHasCassetteHeard(entry, cassetteId));
+  if ('allOf' in condition) return condition.allOf.some((entry) => conditionHasCassetteHeard(entry, cassetteId));
+  if ('not' in condition) return conditionHasCassetteHeard(condition.not, cassetteId);
+  return false;
+}
+
+function collectConditionItems(condition: Condition, out: Set<string>): void {
+  if ('hasItem' in condition) out.add(condition.hasItem.item);
+  else if ('groupHasItem' in condition) out.add(condition.groupHasItem);
+  else if ('anyOf' in condition) for (const entry of condition.anyOf) collectConditionItems(entry, out);
+  else if ('allOf' in condition) for (const entry of condition.allOf) collectConditionItems(entry, out);
+  else if ('not' in condition) collectConditionItems(condition.not, out);
+}
+
+function collectConditionTruthAtLeast(condition: Condition, out: Set<number>): void {
+  if ('truthAtLeast' in condition) out.add(condition.truthAtLeast);
+  else if ('anyOf' in condition) for (const entry of condition.anyOf) collectConditionTruthAtLeast(entry, out);
+  else if ('allOf' in condition) for (const entry of condition.allOf) collectConditionTruthAtLeast(entry, out);
+  else if ('not' in condition) collectConditionTruthAtLeast(condition.not, out);
+}
+
+function eventItemRefs(event: EventDef): Set<string> {
+  const refs = new Set<string>();
+  for (const condition of eventConditions(event)) collectConditionItems(condition, refs);
+  eventActions(event, (action) => {
+    if ('giveItem' in action) refs.add(action.giveItem.item);
+    if ('removeItem' in action) refs.add(action.removeItem.item);
+    if ('pickupFloor' in action && action.pickupFloor.item) refs.add(action.pickupFloor.item);
+  });
+  return refs;
+}
+
+function eventHasHeroAliveConditions(event: EventDef): boolean {
+  if (conditionsHaveHeroAlive(event.if)) return true;
+  for (const branch of event.elseIf ?? []) if (conditionsHaveHeroAlive(branch.if)) return true;
+  let found = false;
+  eventActions(event, (action) => {
+    if ('if' in action && conditionsHaveHeroAlive(action.if.if)) found = true;
+  });
+  return found;
+}
+
+function eventHasHeroDeadConditions(event: EventDef): boolean {
+  if (conditionsHaveHeroDead(event.if)) return true;
+  for (const branch of event.elseIf ?? []) if (conditionsHaveHeroDead(branch.if)) return true;
+  let found = false;
+  eventActions(event, (action) => {
+    if ('if' in action && conditionsHaveHeroDead(action.if.if)) found = true;
+  });
+  return found;
+}
+
+function eventHasHeroSpecificConditions(event: EventDef): boolean {
+  return eventHasHeroAliveConditions(event) || eventHasHeroDeadConditions(event);
+}
+
+function eventContainsQte(event: EventDef, qteId: string): boolean {
+  let found = false;
+  eventActions(event, (action) => {
+    if ('qte' in action && action.qte.id === qteId) found = true;
+  });
+  return found;
+}
+
+function eventClosure(content: ContentDB, startIds: readonly string[]): Set<string> {
+  const result = new Set<string>();
+  const queue = [...startIds];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (result.has(id)) continue;
+    result.add(id);
+    const event = content.events.find((entry) => entry.id === id);
+    if (!event) continue;
+    eventActions(event, (action) => {
+      if ('runEvent' in action) queue.push(action.runEvent.event);
+    });
+  }
+  return result;
+}
+
+function roomEventClosure(content: ContentDB, roomId: string): Set<string> {
+  const room = content.rooms.find((entry) => entry.id === roomId);
+  if (!room) return new Set();
+  const starts: string[] = [];
+  if (room.onEnter) starts.push(room.onEnter);
+  for (const interactable of room.interactables) starts.push(interactable.event);
+  return eventClosure(content, starts);
+}
+
+function eventChainReachesBattle(
+  content: ContentDB,
+  startIds: readonly string[],
+  encounterId: string,
+): boolean {
+  for (const id of eventClosure(content, startIds)) {
+    const event = content.events.find((entry) => entry.id === id);
+    if (!event) continue;
+    let found = false;
+    eventActions(event, (action) => {
+      if ('startBattle' in action && action.startBattle.encounter === encounterId) found = true;
+    });
+    if (found) return true;
+  }
+  return false;
+}
+
+function eventChainHasTeleport(content: ContentDB, startIds: readonly string[], roomId: string): boolean {
+  for (const id of eventClosure(content, startIds)) {
+    const event = content.events.find((entry) => entry.id === id);
+    if (!event) continue;
+    let found = false;
+    eventActions(event, (action) => {
+      if ('teleport' in action && action.teleport.room === roomId) found = true;
+    });
+    if (found) return true;
+  }
+  return false;
+}
+
+function eventSettingFlagEvents(content: ContentDB, flag: string): EventDef[] {
+  return content.events.filter((event) =>
+    eventHasAction(content, event.id, (action) => 'setFlag' in action && action.setFlag === flag),
+  );
+}
+
+function conditionsMentionAnyItem(conditions: Condition[], items: readonly string[]): boolean {
+  const refs = new Set<string>();
+  for (const condition of conditions) collectConditionItems(condition, refs);
+  return items.some((item) => refs.has(item));
+}
+
+function actionsSetFlagWithoutItems(
+  content: ContentDB,
+  actions: Action[] | undefined,
+  flag: string,
+  forbidden: readonly string[],
+  visited: Set<string>,
+): boolean {
+  if (!actions) return false;
+  for (const action of actions) {
+    if ('setFlag' in action && action.setFlag === flag) return true;
+    if ('runEvent' in action) {
+      const target = action.runEvent.event;
+      if (!visited.has(target) && eventSetsFlagWithoutItems(content, target, flag, forbidden, visited)) {
+        return true;
+      }
+    }
+    if ('if' in action) {
+      const blocked = conditionsMentionAnyItem(action.if.if, forbidden);
+      if (!blocked && actionsSetFlagWithoutItems(content, action.if.then, flag, forbidden, visited)) {
+        return true;
+      }
+      if (actionsSetFlagWithoutItems(content, action.if.else, flag, forbidden, visited)) return true;
+    }
+    if ('qte' in action) {
+      if (actionsSetFlagWithoutItems(content, action.qte.onPass, flag, forbidden, visited)) return true;
+      if (actionsSetFlagWithoutItems(content, action.qte.onFail, flag, forbidden, visited)) return true;
+    }
+  }
+  return false;
+}
+
+function eventSetsFlagWithoutItems(
+  content: ContentDB,
+  eventId: string,
+  flag: string,
+  forbidden: readonly string[],
+  visited: Set<string> = new Set(),
+): boolean {
+  if (visited.has(eventId)) return false;
+  visited.add(eventId);
+  const event = content.events.find((entry) => entry.id === eventId);
+  if (!event) return false;
+  if (!conditionsMentionAnyItem(event.if ?? [], forbidden)) {
+    if (actionsSetFlagWithoutItems(content, event.then, flag, forbidden, visited)) return true;
+  }
+  for (const branch of event.elseIf ?? []) {
+    if (!conditionsMentionAnyItem(branch.if, forbidden)) {
+      if (actionsSetFlagWithoutItems(content, branch.then, flag, forbidden, visited)) return true;
+    }
+  }
+  return actionsSetFlagWithoutItems(content, event.else, flag, forbidden, visited);
+}
+
+interface FlagBranch {
+  flag: string;
+  conditions: Condition[];
+}
+
+function collectFlagBranches(
+  actions: Action[] | undefined,
+  conditions: Condition[],
+  out: FlagBranch[],
+): void {
+  for (const action of actions ?? []) {
+    if ('setFlag' in action) out.push({ flag: action.setFlag, conditions });
+    if ('if' in action) {
+      collectFlagBranches(action.if.then, [...conditions, ...action.if.if], out);
+      collectFlagBranches(action.if.else, conditions, out);
+    }
+    if ('qte' in action) {
+      collectFlagBranches(action.qte.onPass, conditions, out);
+      collectFlagBranches(action.qte.onFail, conditions, out);
+    }
+  }
+}
+
+function eventFlagBranches(event: EventDef): FlagBranch[] {
+  const out: FlagBranch[] = [];
+  collectFlagBranches(event.then, event.if ?? [], out);
+  for (const branch of event.elseIf ?? []) collectFlagBranches(branch.then, branch.if ?? [], out);
+  collectFlagBranches(event.else, [], out);
+  return out;
+}
+
+function flagsSetWithBagItems(event: EventDef, requiredItems: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const branch of eventFlagBranches(event)) {
+    if (conditionsHaveHeroAlive(branch.conditions) || conditionsHaveHeroDead(branch.conditions)) continue;
+    const scopes = new Set<string>();
+    for (const condition of branch.conditions) {
+      if ('hasItem' in condition && condition.hasItem.scope === 'bag') scopes.add(condition.hasItem.item);
+    }
+    if (requiredItems.every((item) => scopes.has(item))) out.push(branch.flag);
+  }
+  return out;
+}
+
+function sameWhen(actual: EndingDef['when'], expected: EndingDef['when']): boolean {
+  const keys = new Set([...Object.keys(actual), ...Object.keys(expected)]);
+  for (const key of keys) {
+    const left = (actual as Record<string, unknown>)[key];
+    const right = (expected as Record<string, unknown>)[key];
+    if (left !== right) return false;
+  }
+  return true;
+}
+
+function collectFullFlags(content: ContentDB): Set<string> {
+  const flags = collectSetFlags(content);
+  for (const note of content.notes) {
+    if (note.kind !== 'cassette') continue;
+    flags.add(note.flagOnHeard ?? cassetteHeardFlag(note.id));
+  }
+  return flags;
+}
+
+function fullRoomZone(roomId: string): Full.FullZone | undefined {
+  return (Full.FULL_ROOM_ZONES as Readonly<Record<string, Full.FullZone>>)[roomId];
+}
+
+function collectPositiveFlags(condition: Condition, out: Set<string>): void {
+  if ('flag' in condition) out.add(condition.flag);
+  else if ('anyOf' in condition) for (const entry of condition.anyOf) collectPositiveFlags(entry, out);
+  else if ('allOf' in condition) for (const entry of condition.allOf) collectPositiveFlags(entry, out);
+}
+
+function conditionHasTruthAtLeast(condition: Condition, value: number): boolean {
+  if ('truthAtLeast' in condition) return condition.truthAtLeast >= value;
+  if ('anyOf' in condition) return condition.anyOf.some((entry) => conditionHasTruthAtLeast(entry, value));
+  if ('allOf' in condition) return condition.allOf.some((entry) => conditionHasTruthAtLeast(entry, value));
+  return false;
+}
+
+function conditionHasFinalChoice(condition: Condition): boolean {
+  if ('finalChoice' in condition) return true;
+  if ('anyOf' in condition) return condition.anyOf.some(conditionHasFinalChoice);
+  if ('allOf' in condition) return condition.allOf.some(conditionHasFinalChoice);
+  if ('not' in condition) return conditionHasFinalChoice(condition.not);
+  return false;
+}
+
+/** Top-level gate: positive `flag` on the branch, or a `flagNot` guard before the rest of the event. */
+function eventGatesOnFlag(event: EventDef, flag: string): boolean {
+  const top = event.if ?? [];
+  if (top.some((condition) => conditionHasFlag(condition, flag, false))) return true;
+  if (top.some((condition) => conditionHasFlag(condition, flag, true))) {
+    return (event.elseIf?.length ?? 0) > 0 || (event.else?.length ?? 0) > 0;
+  }
+  return (event.elseIf ?? []).some((branch) =>
+    branch.if.some((condition) => conditionHasFlag(condition, flag, false)),
+  );
+}
+
+function validateFull(content: ContentDB, opts: ValidateOptions, errors: string[]): void {
+  const fail = (message: string) => errors.push(`full: ${message}`);
+  const checkExactSet = (
+    label: string,
+    actual: readonly string[],
+    expected: readonly string[],
+    allowedExtra: readonly string[] = [],
+  ) => {
+    const allowed = new Set<string>([...expected, ...allowedExtra]);
+    for (const id of expected) if (!actual.includes(id)) fail(`missing ${label} ${id}`);
+    for (const id of actual) if (!allowed.has(id)) fail(`unexpected ${label} ${id}`);
+  };
+
+  // --- Manifest, start and groups (Z1–Z3 canon preserved; docs/FULL-DESIGN.md §2.2) ---
+  if (content.manifest.mode !== Spec.FULL_MODE) fail(`manifest.mode must be "${Spec.FULL_MODE}"`);
+  if (content.manifest.startRoom !== Full.START_ROOM) fail(`startRoom must be ${Full.START_ROOM}`);
+  if (content.manifest.plan !== Full.PLAN_FILE) fail(`manifest.plan must be ${Full.PLAN_FILE}`);
+  if (content.manifest.groups.length !== Full.START_GROUPS.length) {
+    fail(`expected ${Full.START_GROUPS.length} groups`);
+  }
+  for (const expected of Full.START_GROUPS) {
+    const actual = content.manifest.groups.find((group) => group.id === expected.id);
+    if (!actual) {
+      fail(`missing group ${expected.id}`);
+      continue;
+    }
+    if (!sameList(actual.members, expected.members)) {
+      fail(`group ${expected.id} members must be [${expected.members.join(',')}]`);
+    }
+    if (actual.spawn !== expected.spawn) fail(`group ${expected.id} spawn must be ${expected.spawn}`);
+  }
+
+  // --- Exact canonical entity sets (PLAN-NEXT §3.3; FULL-DESIGN §2–§7) ---
+  const qtes = collectQtes(content);
+  checkExactSet('hero', content.heroes.map((hero) => hero.id), Full.HERO_IDS);
+  checkExactSet('item', content.items.map((item) => item.id), Full.FULL_ITEMS);
+  checkExactSet('monster', content.monsters.map((monster) => monster.id), Full.FULL_MONSTER_IDS);
+  checkExactSet('encounter', content.encounters.map((entry) => entry.id), Full.FULL_ENCOUNTERS);
+  checkExactSet('room', content.rooms.map((room) => room.id), Full.FULL_ROOMS);
+  checkExactSet('note', content.notes.map((note) => note.id), Full.DOC_IDS);
+  checkExactSet('ending', content.endings.map((ending) => ending.id), Full.ENDING_IDS);
+  checkExactSet('qte', [...qtes.keys()], Object.keys(Full.FULL_QTE));
+  checkExactSet('cassette', content.notes.filter((note) => note.kind === 'cassette').map((note) => note.id), Full.CASSETTE_IDS);
+
+  // --- Rooms: zones, save points and the 22-room plan without fog ---
+  for (const room of content.rooms) {
+    const zone = fullRoomZone(room.id);
+    if (zone && room.zone !== zone) fail(`room ${room.id} zone must be ${zone}`);
+  }
+  for (const roomId of Full.FULL_SAVE_ROOMS) {
+    const room = content.rooms.find((entry) => entry.id === roomId);
+    if (!room) continue;
+    if (room.savePoint !== true) fail(`room ${roomId} must be a save point`);
+    const events = roomEventClosure(content, roomId);
+    const hasSave = [...events].some((eventId) =>
+      eventHasAction(content, eventId, (action) => 'openSave' in action),
+    );
+    if (!hasSave) fail(`room ${roomId} must have an openSave event`);
+  }
+  const plan = content.plan;
+  if (!plan) {
+    fail('missing plan');
+  } else {
+    checkExactSet('plan room', plan.rooms.map((room) => room.id), Full.FULL_PLAN_ROOM_IDS);
+    if (plan.fog.length > 0) fail('plan fog must be empty');
+    const byId = new Map(plan.rooms.map((room) => [room.id, room]));
+    const reached = new Set<string>([Full.START_ROOM]);
+    const queue = [Full.START_ROOM];
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      for (const link of byId.get(id)?.links ?? []) {
+        if (reached.has(link) || !byId.has(link)) continue;
+        reached.add(link);
+        queue.push(link);
+      }
+    }
+    for (const id of Full.FULL_PLAN_ROOM_IDS) {
+      if (!reached.has(id)) fail(`plan is disconnected from ${Full.START_ROOM}: ${id}`);
+    }
+  }
+
+  // --- Documents: kinds, truth flags and the truth_count contract (FULL-DESIGN §3) ---
+  const truthDocs = new Set<string>(Full.TRUTH_DOCS);
+  const nonTruthDocs = new Set<string>(Full.NON_TRUTH_DOCS);
+  for (const note of content.notes) {
+    const expectedKind = Full.DOC_KINDS[note.id];
+    if (expectedKind && note.kind !== expectedKind) fail(`note ${note.id} kind must be ${expectedKind}`);
+    const isTruth = truthDocs.has(note.id);
+    if (isTruth && note.truth !== 1) fail(`note ${note.id} must have truth:1`);
+    if (nonTruthDocs.has(note.id) && note.truth === 1) fail(`note ${note.id} must not have truth:1`);
+    if (note.kind === 'cassette') {
+      const heard = note.flagOnHeard ?? cassetteHeardFlag(note.id);
+      if (heard !== cassetteHeardFlag(note.id)) {
+        fail(`cassette ${note.id} flagOnHeard must be ${cassetteHeardFlag(note.id)}`);
+      }
+    }
+  }
+  if (Full.MAX_TRUTH_COUNT < Full.TRUTH_THRESHOLD) {
+    fail(`truth_count threshold ${Full.TRUTH_THRESHOLD} is unreachable (max ${Full.MAX_TRUTH_COUNT})`);
+  }
+  const truthAtLeastValues = new Set<number>();
+  for (const event of content.events) {
+    for (const condition of eventConditions(event)) collectConditionTruthAtLeast(condition, truthAtLeastValues);
+  }
+  if (!truthAtLeastValues.has(Full.TRUTH_THRESHOLD)) {
+    fail(`no condition uses truthAtLeast ${Full.TRUTH_THRESHOLD}`);
+  }
+  for (const value of truthAtLeastValues) {
+    if (value > Full.MAX_TRUTH_COUNT) {
+      fail(`truthAtLeast ${value} exceeds max truth_count ${Full.MAX_TRUTH_COUNT}`);
+    }
+  }
+
+  const truthCounterEvents = new Map<string, Set<string>>();
+  for (const event of content.events) {
+    eventActions(event, (action) => {
+      if (!('incCounter' in action) || action.incCounter.name !== Full.TRUTH_COUNTER) return;
+      const onceFlag = action.incCounter.onceFlag;
+      const docId = onceFlag ? Full.TRUTH_DOCS.find((id) => recordFlag(id) === onceFlag) : undefined;
+      if (!onceFlag || !docId) {
+        fail(`event ${event.id} ${Full.TRUTH_COUNTER} increment must be one-shot with record_<truth document>`);
+        return;
+      }
+      if (action.incCounter.by !== 1) {
+        fail(`event ${event.id} ${Full.TRUTH_COUNTER} increment by ${action.incCounter.by} must be 1`);
+      }
+      const list = truthCounterEvents.get(onceFlag) ?? new Set<string>();
+      list.add(event.id);
+      truthCounterEvents.set(onceFlag, list);
+    });
+  }
+  for (const docId of Full.TRUTH_DOCS) {
+    if (docId === Full.CASSETTE_IDS[0]) continue;
+    const flag = recordFlag(docId);
+    const setters = eventSettingFlagEvents(content, flag);
+    if (setters.length === 0) {
+      fail(`no event sets ${flag}`);
+    } else if (!setters.some((event) => truthCounterEvents.get(flag)?.has(event.id))) {
+      fail(`event ${setters[0]!.id} with ${flag} must incCounter ${Full.TRUTH_COUNTER}`);
+    }
+  }
+  for (const docId of Full.NON_TRUTH_DOCS) {
+    const flag = recordFlag(docId);
+    if (eventSettingFlagEvents(content, flag).length > 0) {
+      fail(`non-truth document ${docId} must not set ${flag}`);
+    }
+  }
+
+  // --- Endings, final choice and test saves (FULL-DESIGN §4) ---
+  const canonicalOrder = Full.ENDING_RULES.map((rule) => rule.id);
+  if (!sameList(content.endings.map((ending) => ending.id), canonicalOrder)) {
+    fail(`endings must follow canonical order ${canonicalOrder.join(', ')}`);
+  }
+  for (const rule of Full.ENDING_RULES) {
+    const ending = content.endings.find((entry) => entry.id === rule.id);
+    if (ending && !sameWhen(ending.when, rule.when)) {
+      fail(`ending ${rule.id} when must be ${JSON.stringify(rule.when)}`);
+    }
+  }
+  const ending3Variants = new Set<number>();
+  for (const spec of content.testSaves) {
+    if (spec.truthCount !== undefined && (spec.truthCount < 0 || spec.truthCount > Full.MAX_TRUTH_COUNT)) {
+      fail(`test save ${spec.id} truthCount ${spec.truthCount}`);
+    }
+    if (spec.endingId === Full.ENDING_IDS[0] && spec.alive.length !== 0) {
+      fail(`test save ${spec.id}: ${Full.ENDING_IDS[0]} must have alive: []`);
+    }
+    if (spec.endingId === Full.ENDING_3) {
+      try {
+        const state = materializeTestSave(content, spec);
+        const text = resolveEndingText(state, content.endings);
+        if (text.endingId === Full.ENDING_3 && text.variant !== null) ending3Variants.add(text.variant);
+      } catch {
+        // A broken test save is already reported by validateGeneric.
+      }
+    }
+  }
+  for (const ending of content.endings) {
+    if (!content.testSaves.some((spec) => spec.endingId === ending.id)) fail(`no test save for ${ending.id}`);
+  }
+  for (const variant of [
+    ENDING_3_VARIANT_FINISHED,
+    ENDING_3_VARIANT_LEFT_WITH_TRUTH,
+    ENDING_3_VARIANT_UNFINISHED,
+  ]) {
+    if (!ending3Variants.has(variant)) fail(`ending_3 test saves must cover text variant ${variant}`);
+  }
+  // --- Final choice: both actions and the truth/boss gates on the choice flow (FULL-DESIGN §4.1) ---
+  const setterEvents = content.events.filter((event) =>
+    eventHasAction(content, event.id, (action) => 'setFinalChoice' in action),
+  );
+  const finalChoices = new Set<string>();
+  for (const event of setterEvents) {
+    eventActions(event, (action) => {
+      if ('setFinalChoice' in action) finalChoices.add(action.setFinalChoice.choice);
+    });
+  }
+  for (const choice of Full.FINAL_CHOICES) {
+    if (!finalChoices.has(choice)) fail(`missing setFinalChoice action for ${choice}`);
+  }
+  // The setter actions sit behind a "choice ready" flag; the final-choice event is the setter
+  // events plus every event they run, and it must own both gates.
+  const choiceReadyFlags = new Set<string>();
+  for (const event of setterEvents) {
+    for (const condition of eventConditions(event)) collectPositiveFlags(condition, choiceReadyFlags);
+  }
+  const finalChoiceFlow = eventClosure(content, setterEvents.map((event) => event.id));
+  const isChoiceEvent = (event: EventDef): boolean =>
+    eventHasAction(content, event.id, (action) => 'setFinalChoice' in action || 'ending' in action) ||
+    eventFlagBranches(event).some((branch) => choiceReadyFlags.has(branch.flag)) ||
+    eventConditions(event).some((condition) => conditionHasFinalChoice(condition));
+  const choiceGateEvents = content.events.filter(
+    (event) => finalChoiceFlow.has(event.id) && isChoiceEvent(event),
+  );
+  const thresholdGate = choiceGateEvents.some(
+    (event) =>
+      (eventHasAction(content, event.id, (action) => 'setFinalChoice' in action) &&
+        eventConditions(event).some((condition) => conditionHasTruthAtLeast(condition, Full.TRUTH_THRESHOLD))) ||
+      eventFlagBranches(event).some(
+        (branch) =>
+          choiceReadyFlags.has(branch.flag) &&
+          branch.conditions.some((condition) => conditionHasTruthAtLeast(condition, Full.TRUTH_THRESHOLD)),
+      ),
+  );
+  if (!thresholdGate) fail(`final choice must be gated by truthAtLeast ${Full.TRUTH_THRESHOLD}`);
+  const severskyGate = choiceGateEvents.some((event) => eventGatesOnFlag(event, Full.SEVERSKY_DEAD_FLAG));
+  if (!severskyGate) fail(`final choice must be gated by ${Full.SEVERSKY_DEAD_FLAG}`);
+
+  // --- Items: categories, keys and battle effects (FULL-DESIGN §7) ---
+  for (const item of content.items) {
+    const category = Full.FULL_ITEM_CATEGORIES[item.id];
+    if (category && item.category !== category) fail(`item ${item.id} category must be ${category}`);
+  }
+  for (const keyItem of Full.CONSUMABLE_KEY_ITEMS) {
+    const item = itemById(content, keyItem);
+    if (item && item.consumeOnUse !== true) fail(`item ${keyItem} must have consumeOnUse:true`);
+  }
+  const dictaphoneSpare = itemById(content, Full.DICTAPHONE_SPARE_ID);
+  if (dictaphoneSpare) {
+    const effect = dictaphoneSpare.battleEffect;
+    if (!effect || effect.type !== 'dictaphone') {
+      fail(`item ${Full.DICTAPHONE_SPARE_ID} battleEffect must be dictaphone`);
+    } else {
+      if (effect.prayerBonus !== Full.DICTAPHONE_SPARE_PRAYER) {
+        fail(`item ${Full.DICTAPHONE_SPARE_ID} prayerBonus must be ${Full.DICTAPHONE_SPARE_PRAYER}`);
+      }
+      if (effect.studioOnly !== Full.STUDIO_ROOM) {
+        fail(`item ${Full.DICTAPHONE_SPARE_ID} studioOnly must be ${Full.STUDIO_ROOM}`);
+      }
+    }
+  }
+  const flashSpare = itemById(content, Full.FLASH_CAMERA_SPARE_ID);
+  if (flashSpare) {
+    const effect = flashSpare.battleEffect;
+    if (!effect || effect.type !== 'flash') {
+      fail(`item ${Full.FLASH_CAMERA_SPARE_ID} battleEffect must be flash`);
+    } else if (effect.chancePercent !== Full.FLASH_SPARE_CHANCE_PERCENT) {
+      fail(`item ${Full.FLASH_CAMERA_SPARE_ID} chancePercent must be ${Full.FLASH_SPARE_CHANCE_PERCENT}`);
+    }
+  }
+
+  // --- Enemies and bosses (FULL-DESIGN §6) ---
+  const fullFlags = collectFullFlags(content);
+  for (const monster of content.monsters) {
+    const stats = Full.FULL_MONSTER_STATS[monster.id];
+    if (stats) {
+      for (const key of ['hp', 'atk', 'def', 'spd'] as const) {
+        if (monster[key] !== stats[key]) fail(`monster ${monster.id} ${key} must be ${stats[key]}`);
+      }
+    }
+    const traits = Full.FULL_MONSTER_TRAITS[monster.id];
+    if (traits) {
+      if (traits.kitWeak !== undefined && monster.kitWeak !== traits.kitWeak) {
+        fail(`monster ${monster.id} kitWeak must be ${traits.kitWeak}`);
+      }
+      if (traits.prayImmune !== undefined && monster.prayImmune !== traits.prayImmune) {
+        fail(`monster ${monster.id} prayImmune must be ${traits.prayImmune}`);
+      }
+      if (traits.noFlee !== undefined && monster.noFlee !== traits.noFlee) {
+        fail(`monster ${monster.id} noFlee must be ${traits.noFlee}`);
+      }
+      if (traits.fog !== undefined && monster.fog !== traits.fog) {
+        fail(`monster ${monster.id} fog must be ${traits.fog}`);
+      }
+    }
+    if ((Full.FULL_BOSSES as readonly string[]).includes(monster.id)) {
+      if (monster.boss !== true) fail(`monster ${monster.id} must have boss:true`);
+      if (monster.noFlee !== true) fail(`monster ${monster.id} must have noFlee:true`);
+      const pattern = Full.BOSS_PATTERNS[monster.id];
+      if (pattern && monster.pattern !== pattern) fail(`monster ${monster.id} pattern must be ${pattern}`);
+      const deadFlag = Full.bossDeadFlag(monster.id);
+      if (!fullFlags.has(deadFlag)) fail(`monster ${monster.id} must set ${deadFlag}`);
+    }
+  }
+  for (const [bossId, reward] of Object.entries(Full.BOSS_REWARDS)) {
+    const kills = eventSettingFlagEvents(content, Full.bossDeadFlag(bossId));
+    if (kills.length === 0) {
+      fail(`no event sets ${Full.bossDeadFlag(bossId)}`);
+    } else if (
+      !kills.some((event) =>
+        eventHasAction(content, event.id, (action) => 'giveItem' in action && action.giveItem.item === reward),
+      )
+    ) {
+      fail(`boss ${bossId} victory must award ${reward}`);
+    }
+  }
+
+  // --- boss_seversky: phases, fog, summon and both vulnerability branches (FULL-DESIGN §6.2, §8) ---
+  const seversky = monsterById(content, Full.SEVERSKY_ID);
+  if (seversky) {
+    if (seversky.fog !== true) fail('monster boss_seversky must have fog:true');
+    if (
+      !seversky.summon ||
+      seversky.summon.monsterId !== Full.SEVERSKY_SUMMON_ID ||
+      seversky.summon.count !== 'aliveMinusOne'
+    ) {
+      fail(`monster boss_seversky summon must be ${Full.SEVERSKY_SUMMON_ID} aliveMinusOne`);
+    }
+    const vulnerableAfter = seversky.vulnerableAfter ?? [];
+    if (!vulnerableAfter.some((condition) => conditionHasFlag(condition, Full.READ_FRESCO_07, false))) {
+      fail(`monster boss_seversky vulnerability must include flag ${Full.READ_FRESCO_07}`);
+    }
+    if (!vulnerableAfter.some((condition) => conditionHasCassetteHeard(condition, Full.CASSETTE_IDS[0]!))) {
+      fail(`monster boss_seversky vulnerability must include cassetteHeard ${Full.CASSETTE_IDS[0]}`);
+    }
+  }
+  const frescoBranchEvents = content.events.filter(
+    (event) =>
+      eventHasAction(content, event.id, (action) => 'setFlag' in action && action.setFlag === Full.READ_FRESCO_07) &&
+      eventHasAction(
+        content,
+        event.id,
+        (action) =>
+          ('addNote' in action && action.addNote === Full.FRESCO_07) ||
+          ('openFresco' in action && action.openFresco.id === Full.FRESCO_07),
+      ),
+  );
+  const frescoReachable = frescoBranchEvents.some((event) => {
+    const refs = eventItemRefs(event);
+    const usesFlash = refs.has(Full.FLASH_CAMERA_ID) || refs.has(Full.FLASH_CAMERA_SPARE_ID);
+    return usesFlash && !eventHasHeroSpecificConditions(event);
+  });
+  if (!frescoReachable) {
+    fail(`boss_seversky ${Full.FRESCO_07} branch must be reachable without a specific hero (flash_camera or flash_camera_spare)`);
+  }
+  const studioEvents = [...roomEventClosure(content, Full.STUDIO_ROOM)]
+    .map((id) => content.events.find((event) => event.id === id))
+    .filter((event): event is EventDef => event !== undefined);
+  const givesCassette = studioEvents.some(
+    (event) =>
+      eventHasAction(content, event.id, (action) => 'giveItem' in action && action.giveItem.item === Full.CASSETTE_IDS[0]) &&
+      !eventHasHeroSpecificConditions(event),
+  );
+  if (!givesCassette) fail(`room ${Full.STUDIO_ROOM} must let any hero pick up ${Full.CASSETTE_IDS[0]}`);
+  const playsCassette = studioEvents.some(
+    (event) =>
+      eventHasAction(content, event.id, (action) => 'playCassette' in action && action.playCassette === Full.CASSETTE_IDS[0]) &&
+      !eventHasHeroSpecificConditions(event),
+  );
+  if (!playsCassette) {
+    fail(`room ${Full.STUDIO_ROOM} must let any hero play ${Full.CASSETTE_IDS[0]} (dictaphone_spare is always available)`);
+  }
+  const givesRecorder = studioEvents.some(
+    (event) =>
+      eventHasAction(
+        content,
+        event.id,
+        (action) => 'giveItem' in action && action.giveItem.item === Full.DICTAPHONE_SPARE_ID,
+      ) && !eventHasHeroSpecificConditions(event),
+  );
+  if (!givesRecorder) fail(`room ${Full.STUDIO_ROOM} must provide ${Full.DICTAPHONE_SPARE_ID} to any hero`);
+
+  // --- Encounters: bosses, mandatory noFlee fights and Z8 with no random encounters ---
+  for (const [encounterId, monsterId] of Object.entries(Full.BOSS_ENCOUNTERS)) {
+    const encounter = content.encounters.find((entry) => entry.id === encounterId);
+    if (!encounter) continue;
+    if (encounter.kind !== 'boss') fail(`encounter ${encounterId} must have kind boss`);
+    if (encounter.noFlee !== true) fail(`encounter ${encounterId} must have noFlee:true`);
+    const enemies = encounter.enemies;
+    if (enemies.length !== 1 || enemies[0]?.monsterId !== monsterId || enemies[0]?.count !== 1) {
+      fail(`encounter ${encounterId} must contain ${monsterId} x1`);
+    }
+  }
+  for (const encounterId of Full.MANDATORY_ENCOUNTERS) {
+    const encounter = content.encounters.find((entry) => entry.id === encounterId);
+    if (encounter && encounter.noFlee !== true) fail(`encounter ${encounterId} must have noFlee:true`);
+  }
+  const tutorialEncounter = content.encounters.find((entry) => entry.id === Full.TUTORIAL_ENCOUNTER_ID);
+  if (tutorialEncounter) {
+    if (tutorialEncounter.kind !== 'scripted' || tutorialEncounter.tutorial !== true) {
+      fail(`encounter ${Full.TUTORIAL_ENCOUNTER_ID} must be a tutorial scripted encounter`);
+    }
+  }
+  const scarecrowEncounter = content.encounters.find((entry) => entry.id === Full.SCARECROW_ENCOUNTER_ID);
+  if (
+    scarecrowEncounter &&
+    !scarecrowEncounter.enemies.some((enemy) => enemy.monsterId === Full.GARDEN_SCARECROW_MONSTER)
+  ) {
+    fail(`encounter ${Full.SCARECROW_ENCOUNTER_ID} must contain ${Full.GARDEN_SCARECROW_MONSTER}`);
+  }
+  for (const encounter of content.encounters) {
+    if (encounter.kind !== 'random') continue;
+    for (const roomId of encounter.rooms) {
+      if (fullRoomZone(roomId) === 'Z8') fail(`random encounter ${encounter.id} must not list Z8 room ${roomId}`);
+    }
+  }
+  for (const room of content.rooms) {
+    if (fullRoomZone(room.id) === 'Z8' && (room.encounter?.chancePercent ?? 0) > 0) {
+      fail(`room ${room.id} must have no random encounters in Z8`);
+    }
+  }
+
+  // --- QTE: parameters, zones and the mandatory fight after qte_glass (FULL-DESIGN §6.3, §8) ---
+  for (const [qteId, expected] of Object.entries(Full.FULL_QTE)) {
+    const list = qtes.get(qteId) ?? [];
+    if (list.length === 0) {
+      fail(`missing qte ${qteId}`);
+      continue;
+    }
+    for (const qte of list) {
+      if (qte.windowMs !== expected.windowMs) fail(`${qteId} windowMs must be ${expected.windowMs}`);
+      for (const key of expected.keys) {
+        if (!qte.keys.includes(key)) fail(`${qteId} keys must include ${key}`);
+      }
+      let hasFailDamage = false;
+      walkActions(qte.onFail, (action) => {
+        if (
+          'damage' in action &&
+          action.damage.target === 'leader' &&
+          action.damage.amount === expected.failDamage
+        ) {
+          hasFailDamage = true;
+        }
+      });
+      if (!hasFailDamage) fail(`${qteId} onFail must damage leader by ${expected.failDamage}`);
+    }
+  }
+  if (!eventReachesQte(content, [...roomEventClosure(content, Full.QTE_GLASS_ROOM)], QTE_GLASS_ID)) {
+    fail(`${Full.QTE_GLASS_ROOM} must trigger ${QTE_GLASS_ID}`);
+  }
+  if (!eventReachesQte(content, [...roomEventClosure(content, Full.QTE_BEAM_ROOM)], QTE_BEAM_ID)) {
+    fail(`${Full.QTE_BEAM_ROOM} must trigger ${QTE_BEAM_ID}`);
+  }
+  const qteGlassEvents = content.events.filter((event) => eventContainsQte(event, QTE_GLASS_ID));
+  for (const qteEvent of qteGlassEvents) {
+    const callers = content.events
+      .filter((event) =>
+        eventHasAction(content, event.id, (action) => 'runEvent' in action && action.runEvent.event === qteEvent.id),
+      )
+      .map((event) => event.id);
+    if (callers.length === 0) {
+      if (!eventChainReachesBattle(content, [qteEvent.id], Full.SCARECROW_ENCOUNTER_ID)) {
+        fail(`${QTE_GLASS_ID} must trigger the mandatory ${Full.SCARECROW_ENCOUNTER_ID} battle`);
+      }
+      continue;
+    }
+    for (const callerId of callers) {
+      if (!eventChainReachesBattle(content, [callerId], Full.SCARECROW_ENCOUNTER_ID)) {
+        fail(`event ${callerId} running ${QTE_GLASS_ID} must trigger the mandatory ${Full.SCARECROW_ENCOUNTER_ID} battle`);
+      }
+    }
+  }
+
+  // --- Z5/Z7 doors without lockpicks (FULL-DESIGN §8, §8.1) ---
+  const gardenOpeners = eventSettingFlagEvents(content, Full.LOCK_FLAGS.garden);
+  if (gardenOpeners.length === 0) {
+    fail(`no event opens ${Full.LOCK_FLAGS.garden}`);
+  } else {
+    for (const event of gardenOpeners) {
+      if ((Full.LOCKPICKS_ITEMS as readonly string[]).some((item) => eventItemRefs(event).has(item))) {
+        fail(`event ${event.id} must not open ${Full.LOCK_FLAGS.garden} with lockpicks`);
+      }
+    }
+    if (
+      !gardenOpeners.some(
+        (event) => !eventHasHeroSpecificConditions(event) && eventItemRefs(event).size === 0,
+      )
+    ) {
+      fail(`z5 door (${Full.LOCK_FLAGS.garden}) needs a solo path without items (greenhouse glass)`);
+    }
+    if (
+      !gardenOpeners.some(
+        (event) =>
+          eventItemRefs(event).has(Full.CROWBAR_ITEM) && eventHasHeroAliveConditions(event),
+      )
+    ) {
+      fail(`z5 crowbar path (${Full.CROWBAR_ITEM}) must require two living heroes`);
+    }
+  }
+  const cellarOpeners = eventSettingFlagEvents(content, Full.LOCK_FLAGS.cellar);
+  if (cellarOpeners.length === 0) {
+    fail(`no event opens ${Full.LOCK_FLAGS.cellar}`);
+  } else {
+    for (const event of cellarOpeners) {
+      if ((Full.LOCKPICKS_ITEMS as readonly string[]).some((item) => eventItemRefs(event).has(item))) {
+        fail(`event ${event.id} must not open ${Full.LOCK_FLAGS.cellar} with lockpicks`);
+      }
+    }
+    const codePath = cellarOpeners.some((event) =>
+      eventConditions(event).some((condition) => conditionHasCassetteHeard(condition, CASSETTE_02_ID)),
+    );
+    if (!codePath) fail(`${Full.LOCK_FLAGS.cellar} must open from ${CASSETTE_02_ID} (cassetteHeard)`);
+  }
+
+  // --- Z7 coal chute and Z8 ceiling collapses never block the retreat (FULL-DESIGN §8) ---
+  const coalEvents = content.events.filter((event) =>
+    eventHasAction(
+      content,
+      event.id,
+      (action) => 'startBattle' in action && action.startBattle.encounter === Full.COAL_CHUTE.encounter,
+    ),
+  );
+  if (coalEvents.length === 0) {
+    fail(`missing coal chute battle ${Full.COAL_CHUTE.encounter}`);
+  }
+  for (const event of coalEvents) {
+    if ((Full.LOCKPICKS_ITEMS as readonly string[]).some((item) => eventItemRefs(event).has(item))) {
+      fail(`event ${event.id} must not depend on lockpicks (coal chute)`);
+    }
+    if (eventHasHeroSpecificConditions(event)) {
+      fail(`event ${event.id} must be available to any living hero (coal chute)`);
+    }
+  }
+  if (
+    cellarOpeners.length > 0 &&
+    !cellarOpeners.some((event) => eventChainReachesBattle(content, [event.id], Full.COAL_CHUTE.encounter))
+  ) {
+    fail(`${Full.COAL_CHUTE.entryRoom} hatch must keep the coal chute fallback (${Full.COAL_CHUTE.encounter})`);
+  }
+  if (
+    coalEvents.length > 0 &&
+    !coalEvents.some((event) => eventChainHasTeleport(content, [event.id], Full.COAL_CHUTE.room))
+  ) {
+    fail(`coal chute must return to ${Full.COAL_CHUTE.room}`);
+  }
+  for (const roomId of Full.COLLAPSE_ROOMS) {
+    const room = content.rooms.find((entry) => entry.id === roomId);
+    if (!room) continue;
+    if (!room.exits.some((exit) => exit.requires === undefined)) {
+      fail(`room ${roomId} must keep an exit without requirements (ceiling collapse never seals the retreat)`);
+    }
+  }
+
+  // --- Door/key contract (FULL-DESIGN §8.1) ---
+  const requireExitFlag = (roomId: string, to: string, flag: string, label: string) => {
+    const room = content.rooms.find((entry) => entry.id === roomId);
+    const exit = room?.exits.find((entry) => entry.to === to);
+    if (!exit) fail(`${label}: room ${roomId} must have an exit to ${to}`);
+    else if (exit.requires?.flag !== flag) fail(`${label}: exit ${roomId}->${to} must require ${flag}`);
+  };
+  const requireFreeExit = (roomId: string, to: string, label: string) => {
+    const room = content.rooms.find((entry) => entry.id === roomId);
+    const exit = room?.exits.find((entry) => entry.to === to);
+    if (!exit) fail(`${label}: room ${roomId} must have an exit to ${to}`);
+    else if (exit.requires !== undefined) fail(`${label}: exit ${roomId}->${to} must not require a flag`);
+  };
+  for (const exit of Full.FULL_LOCKED_EXITS) requireExitFlag(exit.room, exit.to, exit.flag, exit.label);
+  for (const exit of Full.FULL_OPEN_RETREATS) requireFreeExit(exit.room, exit.to, exit.label);
+
+  const towerOpeners = eventSettingFlagEvents(content, Full.LOCK_FLAGS.tower);
+  if (towerOpeners.length === 0) {
+    fail(`no event opens ${Full.LOCK_FLAGS.tower}`);
+  } else if (
+    !towerOpeners.some(
+      (event) =>
+        eventItemRefs(event).has(Full.KEY_TOWER_ITEM) &&
+        eventHasAction(content, event.id, (action) => 'removeItem' in action && action.removeItem.item === Full.KEY_TOWER_ITEM),
+    )
+  ) {
+    fail(`${Full.LOCK_FLAGS.tower} must open with ${Full.KEY_TOWER_ITEM} and consume it`);
+  }
+  const hallOpeners = eventSettingFlagEvents(content, Full.LOCK_FLAGS.hall);
+  if (hallOpeners.length === 0) {
+    fail(`no event opens ${Full.LOCK_FLAGS.hall}`);
+  } else if (
+    !hallOpeners.some((event) => {
+      const refs = eventItemRefs(event);
+      const removes = new Set<string>();
+      eventActions(event, (action) => {
+        if ('removeItem' in action) removes.add(action.removeItem.item);
+      });
+      return (
+        refs.has(Full.KEY_HALL_1_ITEM) &&
+        refs.has(Full.KEY_HALL_2_ITEM) &&
+        removes.has(Full.KEY_HALL_1_ITEM) &&
+        removes.has(Full.KEY_HALL_2_ITEM)
+      );
+    })
+  ) {
+    fail(`${Full.LOCK_FLAGS.hall} must require ${Full.KEY_HALL_1_ITEM} and ${Full.KEY_HALL_2_ITEM} and consume both`);
+  }
+  const keyHall2Events = content.events.filter((event) =>
+    eventHasAction(content, event.id, (action) => 'giveItem' in action && action.giveItem.item === Full.KEY_HALL_2_ITEM),
+  );
+  if (keyHall2Events.length === 0) {
+    fail(`no event gives ${Full.KEY_HALL_2_ITEM}`);
+  } else if (!keyHall2Events.some((event) => !eventHasHeroSpecificConditions(event))) {
+    fail(`${Full.KEY_HALL_2_ITEM} must be obtainable without a specific hero`);
+  }
+
+  // --- Z6 repaint, Z5 pump rhythm and Z8 projector (FULL-DESIGN §5.1–5.3) ---
+  const repaintActions: Array<{ event: EventDef; repaint: { layer: string; state: string } }> = [];
+  for (const event of content.events) {
+    eventActions(event, (action) => {
+      if ('repaint' in action) repaintActions.push({ event, repaint: action.repaint });
+    });
+  }
+  for (const entry of repaintActions) {
+    if (entry.repaint.layer !== Full.REPAINT.layer) {
+      fail(`event ${entry.event.id} repaint layer must be ${Full.REPAINT.layer}`);
+    }
+    if (entry.repaint.state !== Full.REPAINT.shifted && entry.repaint.state !== Full.REPAINT.revealed) {
+      fail(`event ${entry.event.id} repaint state must be ${Full.REPAINT.shifted} or ${Full.REPAINT.revealed}`);
+    }
+  }
+  const repaintRoomEvents = roomEventClosure(content, Full.REPAINT.room);
+  if (
+    !repaintActions.some(
+      (entry) => entry.repaint.state === Full.REPAINT.shifted && repaintRoomEvents.has(entry.event.id),
+    )
+  ) {
+    fail(`room ${Full.REPAINT.room} must trigger ${Full.REPAINT.layer} ${Full.REPAINT.shifted}`);
+  }
+  const revealActions = repaintActions.filter((entry) => entry.repaint.state === Full.REPAINT.revealed);
+  if (revealActions.length === 0) {
+    fail(`missing ${Full.REPAINT.layer} ${Full.REPAINT.revealed} action`);
+  } else if (
+    !revealActions.some((entry) => {
+      const refs = eventItemRefs(entry.event);
+      return refs.has(Full.FLASH_CAMERA_ID) || refs.has(Full.FLASH_CAMERA_SPARE_ID);
+    })
+  ) {
+    fail(`repaint reveal must be triggered by ${Full.FLASH_CAMERA_ID} or ${Full.FLASH_CAMERA_SPARE_ID}`);
+  }
+  const repaintRoom = content.rooms.find((room) => room.id === Full.REPAINT.room);
+  if (repaintRoom && !repaintRoom.exits.some((exit) => exit.requires === undefined)) {
+    fail(`room ${Full.REPAINT.room} must keep an exit without requirements`);
+  }
+
+  const pumpEvents = [...roomEventClosure(content, Full.RHYTHM.room)];
+  if (pumpEvents.length === 0) {
+    fail(`room ${Full.RHYTHM.room} has no events`);
+  } else {
+    if (
+      !pumpEvents.some((eventId) =>
+        eventSetsFlagWithoutItems(content, eventId, Full.RHYTHM.solvedFlag, Full.RHYTHM.optionalPlayers),
+      )
+    ) {
+      fail(`room ${Full.RHYTHM.room} must allow solving the pump rhythm without dictaphone`);
+    }
+    const usesRecorder = pumpEvents.some((eventId) => {
+      const event = content.events.find((entry) => entry.id === eventId);
+      if (!event) return false;
+      const refs = eventItemRefs(event);
+      return (Full.RHYTHM.optionalPlayers as readonly string[]).some((item) => refs.has(item));
+    });
+    if (!usesRecorder) {
+      fail(`room ${Full.RHYTHM.room} pump must accept a dictaphone recording`);
+    }
+  }
+
+  const galleryEvents = roomEventClosure(content, Full.PROJECTOR.room);
+  const nicheFlags = new Set<string>();
+  for (const eventId of galleryEvents) {
+    const event = content.events.find((entry) => entry.id === eventId);
+    if (!event) continue;
+    for (const flag of flagsSetWithBagItems(event, Full.PROJECTOR.items)) nicheFlags.add(flag);
+  }
+  if (nicheFlags.size === 0) {
+    fail(`projector in ${Full.PROJECTOR.room} must require ${Full.PROJECTOR.items.join(' + ')} and set a niche flag`);
+  } else if (
+    ![...nicheFlags].some((flag) =>
+      content.events.some(
+        (event) =>
+          eventHasAction(
+            content,
+            event.id,
+            (action) =>
+              ('addNote' in action && action.addNote === Full.PROJECTOR.document) ||
+              ('openNote' in action && action.openNote === Full.PROJECTOR.document),
+          ) &&
+          eventConditions(event).some(
+            (condition) => conditionHasFlag(condition, flag, false) || conditionHasFlag(condition, flag, true),
+          ),
+      ),
+    )
+  ) {
+    fail(`projector niche flag must gate ${Full.PROJECTOR.document}`);
+  }
+
+  // --- Goal flags and assets (PLAN-NEXT §3.3; FULL-DESIGN §10.2) ---
+  for (const flag of Full.GOAL_FLAGS) {
+    if (!fullFlags.has(flag)) fail(`goal flag ${flag} is never set`);
+  }
+  for (const asset of Full.ASSETS) {
+    if (!opts.fileExists(asset)) fail(`missing asset ${asset}`);
+  }
+}
+
 export function validateContentDetailed(content: ContentDB, opts: ValidateOptions): ValidateResult {
   const errors: string[] = [];
   const mode: ContentMode = opts.mode ?? content.manifest.mode ?? Spec.PROTOTYPE_MODE;
   if (opts.spritesheetSizes) errors.push(...validateSpritesheets(opts.spritesheetSizes));
   validateGeneric(content, { ...opts, mode }, errors);
   if (mode === Spec.PROTOTYPE_MODE) validatePrototype(content, opts, errors);
+  else if (mode === Spec.FULL_MODE) validateFull(content, opts, errors);
   return { mode, errors };
 }
 

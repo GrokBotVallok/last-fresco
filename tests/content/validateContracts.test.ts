@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { validateContent } from '../../src/systems/ContentValidate';
 import { clonePrototype } from './prototypeFixture';
 
+/**
+ * Full mode runs validateGeneric + validateFull (F8). These contract tests use the
+ * prototype fixture to exercise generic v3 checks, so `full:` canonical errors are
+ * expected and filtered out here (they are covered by tests/content/full/validateFull.test.ts).
+ */
+function genericErrors(errors: string[]): string[] {
+  return errors.filter((error) => !error.startsWith('full:'));
+}
+
 describe('ContentValidate v2 contracts', () => {
   it('treats an event used only through runEvent as used', () => {
     const clone = clonePrototype();
@@ -113,7 +122,7 @@ describe('ContentValidate v2 contracts', () => {
         },
       },
     );
-    expect(validateContent(clone, { fileExists: () => true, mode: 'full' })).toEqual([]);
+    expect(genericErrors(validateContent(clone, { fileExists: () => true, mode: 'full' }))).toEqual([]);
 
     beam.then.push(
       {
@@ -134,7 +143,7 @@ describe('ContentValidate v2 contracts', () => {
     const cassette = clone.notes.find((entry) => entry.id === 'cassette_01');
     if (!cassette) throw new Error('cassette_01');
     cassette.flagOnHeard = 'other_flag';
-    const errors = validateContent(clone, { fileExists: () => true, mode: 'full' });
+    const errors = genericErrors(validateContent(clone, { fileExists: () => true, mode: 'full' }));
     expect(errors).toContain('event ev_z2_beam condition cassette missing_cassette');
     expect(errors).toContain('cassette missing_cassette');
     expect(errors).toContain('event ev_z2_beam condition cassette note_01');
@@ -190,7 +199,7 @@ describe('ContentValidate v2 contracts', () => {
         battleEffect: { type: 'flash', chancePercent: 50, targets: 'enemy' },
       },
     );
-    expect(validateContent(clone, { fileExists: () => true, mode: 'full' })).toEqual([]);
+    expect(genericErrors(validateContent(clone, { fileExists: () => true, mode: 'full' }))).toEqual([]);
 
     const seversky = clone.monsters.find((monster) => monster.id === 'boss_seversky');
     if (!seversky) throw new Error('boss_seversky');
@@ -206,7 +215,7 @@ describe('ContentValidate v2 contracts', () => {
     if (!flash?.battleEffect) throw new Error('flash_camera_spare');
     flash.battleEffect.chancePercent = 150;
 
-    const errors = validateContent(clone, { fileExists: () => true, mode: 'full' });
+    const errors = genericErrors(validateContent(clone, { fileExists: () => true, mode: 'full' }));
     expect(errors).toContain('monster boss_seversky summon missing_summon');
     expect(errors).toContain('monster boss_seversky condition cassette missing_cassette');
     expect(errors).toContain('monster boss_seversky condition item missing_item');

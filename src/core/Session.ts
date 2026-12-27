@@ -30,7 +30,7 @@ import { DIRS, DIR_VEC } from './dir';
 import { isCancel, isConfirmOrInteract } from '../ui/widgets';
 import { SCREEN_SCENES, showEnding, showPrototypeEnd, showTitle, type ScreenMode } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
-import { tickTimers } from '../systems/TimerSystem';
+import { applyExpiredCollapses, syncCollapseTimers, tickTimers } from '../systems/TimerSystem';
 import { TIMER_SESSION_TICK_MS, timersPausedInMode } from './timersConfig';
 import { expandEncounter, virtualSteps } from '../systems/EncounterSystem';
 import {
@@ -214,7 +214,9 @@ export class Session {
     this.timer = setInterval(() => {
       if (this.ended || this.mode === 'title') return;
       const ticked = tickTimers(this.state, TIMER_SESSION_TICK_MS, { paused: timersPausedInMode(this.mode) });
-      this.state = { ...ticked.state, playTimeSec: ticked.state.playTimeSec + 1 };
+      const collapsed = applyExpiredCollapses(ticked.state, ticked.expired);
+      this.state = { ...collapsed, playTimeSec: collapsed.playTimeSec + 1 };
+      if (!this.ended && this.state.groups.length === 0) this.goEnding();
     }, TIMER_SESSION_TICK_MS);
   }
 
@@ -238,7 +240,7 @@ export class Session {
   assume(state: GameState): void {
     this.clearSayTimer();
     this.saySkippable = true;
-    this.state = state;
+    this.state = syncCollapseTimers(state);
     this.booted = false;
     this.ended = false;
     this.mode = 'explore';
@@ -791,7 +793,7 @@ export class Session {
       this.toast(this.text('menu.empty'));
       return false;
     }
-    this.state = next;
+    this.state = syncCollapseTimers(next);
     this.booted = false;
     this.ended = false;
     this.mode = 'explore';
@@ -1370,7 +1372,7 @@ export class Session {
     const beforeTruth = this.state.counters.truth_count ?? 0;
     const beforeSealed = this.state.flags.front_door_sealed === true;
     const beforeDeaths = new Set((this.state.deaths ?? []).map(deathKey));
-    this.state = next;
+    this.state = syncCollapseTimers(next);
     const newDeaths = (next.deaths ?? []).filter((record) => !beforeDeaths.has(deathKey(record)));
     const died = next.heroes.some((hero) => before.has(hero.id) && !hero.alive);
     const gainedTruth = (next.counters.truth_count ?? 0) > beforeTruth;

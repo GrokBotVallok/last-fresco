@@ -197,5 +197,13 @@
     "icon": 8,
     "category": "story",
     "consumeOnUse": true
+  },
+  {
+    "id": "key_hall_2",
+    "nameKey": "item.key_hall_2.name",
+    "descKey": "item.key_hall_2.desc",
+    "icon": 8,
+    "category": "story",
+    "consumeOnUse": true
   }
 ]

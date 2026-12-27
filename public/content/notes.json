@@ -124,5 +124,23 @@
     "bodyKey": "note.fresco_06.body",
     "image": "art/frescoes/fresco_02.webp",
     "truth": 0
+  },
+  {
+    "id": "fresco_07",
+    "kind": "fresco",
+    "titleKey": "note.fresco_07.title",
+    "bodyKey": "note.fresco_07.body_unrevealed",
+    "revealedKey": "note.fresco_07.revealed",
+    "image": "art/frescoes/fresco_02.webp",
+    "revealedImage": "art/frescoes/fresco_02_revealed.webp",
+    "truth": 1
+  },
+  {
+    "id": "note_08",
+    "kind": "note",
+    "titleKey": "note.note_08.title",
+    "bodyKey": "note.note_08.body",
+    "image": "art/notes/note_02.webp",
+    "truth": 1
   }
 ]

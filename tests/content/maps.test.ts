@@ -26,7 +26,7 @@ async function loadSnapshotContent() {
 }
 
 describe('prototype Z1-Z3 maps', () => {
-  it('ships the full-pack 30x14 maps for Z1-Z7 and no legacy 24x16 maps', async () => {
+  it('ships the full-pack 30x14 maps for Z1-Z8 and no legacy 24x16 maps', async () => {
     const content = await loadRealContent();
     const snapshot = await loadSnapshotContent();
     expect(snapshot.rooms.map((room) => room.id)).toEqual([...ALL_ROOMS]);
@@ -43,6 +43,8 @@ describe('prototype Z1-Z3 maps', () => {
       'z6_top',
       'z7_entry',
       'z7_vault',
+      'z8_gallery',
+      'z8_hall',
     ]);
     expect([...MAP_IDS].sort()).toEqual(content.rooms.map((room) => room.id).sort());
     const files = readdirSync(path.join(publicRoot, 'maps'))

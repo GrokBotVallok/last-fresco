@@ -21,6 +21,7 @@
   ],
   "objects": [
     { "name": "from_entry", "type": "spawn", "x": 1, "y": 6 },
+    { "name": "from_gallery", "type": "spawn", "x": 2, "y": 6 },
     { "name": "door_entry", "type": "exit", "x": 0, "y": 6 },
     { "name": "fresco_06", "type": "interact", "x": 11, "y": 2 },
     { "name": "vault_grate", "type": "interact", "x": 5, "y": 8 },

@@ -726,6 +726,14 @@
         "object": "door_entry",
         "to": "z7_entry",
         "spawn": "from_vault"
+      },
+      {
+        "object": "secret_stairs",
+        "to": "z8_gallery",
+        "spawn": "from_vault",
+        "requires": {
+          "flag": "boss_keeper_dead"
+        }
       }
     ],
     "interactables": [
@@ -756,6 +764,83 @@
       {
         "object": "secret_stairs",
         "event": "ev_secret_stairs"
+      }
+    ]
+  },
+  {
+    "id": "z8_gallery",
+    "zone": "Z8",
+    "nameKey": "room.z8_gallery",
+    "map": "maps/z8_gallery.tmj",
+    "onEnter": "ev_z8_gallery_first",
+    "savePoint": true,
+    "exits": [
+      {
+        "object": "door_vault",
+        "to": "z7_vault",
+        "spawn": "from_gallery"
+      },
+      {
+        "object": "door_hall",
+        "to": "z8_hall",
+        "spawn": "from_gallery",
+        "requires": {
+          "flag": "lock_hall_open"
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "object": "plaster_key",
+        "event": "ev_key_hall_2"
+      },
+      {
+        "object": "projector",
+        "event": "ev_projector"
+      },
+      {
+        "object": "note_08",
+        "event": "ev_note_08"
+      },
+      {
+        "object": "save_z8",
+        "event": "ev_save_z8"
+      },
+      {
+        "object": "door_hall",
+        "event": "ev_lock_hall"
+      }
+    ]
+  },
+  {
+    "id": "z8_hall",
+    "zone": "Z8",
+    "nameKey": "room.z8_hall",
+    "map": "maps/z8_hall.tmj",
+    "onEnter": "ev_z8_hall_first",
+    "exits": [
+      {
+        "object": "door_gallery",
+        "to": "z8_gallery",
+        "spawn": "from_hall"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "fresco_07",
+        "event": "ev_fresco_07"
+      },
+      {
+        "object": "boss_spawn",
+        "event": "ev_boss_seversky_intro"
+      },
+      {
+        "object": "final_finish",
+        "event": "ev_final_finish"
+      },
+      {
+        "object": "final_leave",
+        "event": "ev_final_leave"
       }
     ]
   }

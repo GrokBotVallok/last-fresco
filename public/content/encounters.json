@@ -258,5 +258,19 @@
         "count": 1
       }
     ]
+  },
+  {
+    "id": "enc_boss_seversky",
+    "kind": "boss",
+    "rooms": [
+      "z8_hall"
+    ],
+    "noFlee": true,
+    "enemies": [
+      {
+        "monsterId": "boss_seversky",
+        "count": 1
+      }
+    ]
   }
 ]

@@ -527,13 +527,6 @@
     "nameKey": "room.z5_gazebo",
     "map": "maps/z5_gazebo.tmj",
     "onEnter": "ev_z5_gazebo_first",
-    "exits": [
-      {
-        "object": "door_pump",
-        "to": "z5_pumproom",
-        "spawn": "from_gazebo"
-      }
-    ],
     "interactables": [
       {
         "object": "note_05",
@@ -542,6 +535,227 @@
       {
         "object": "boss_spawn",
         "event": "ev_boss_damp_intro"
+      },
+      {
+        "object": "door_tower",
+        "event": "ev_lock_tower"
+      }
+    ],
+    "exits": [
+      {
+        "object": "door_pump",
+        "to": "z5_pumproom",
+        "spawn": "from_gazebo"
+      },
+      {
+        "object": "door_tower",
+        "to": "z6_stairs",
+        "spawn": "from_gazebo",
+        "requires": {
+          "flag": "lock_tower_open"
+        }
+      }
+    ]
+  },
+  {
+    "id": "z6_stairs",
+    "zone": "Z6",
+    "nameKey": "room.z6_stairs",
+    "map": "maps/z6_stairs.tmj",
+    "onEnter": "ev_z6_stairs_first",
+    "exits": [
+      {
+        "object": "door_gazebo",
+        "to": "z5_gazebo",
+        "spawn": "from_tower",
+        "requires": {
+          "flag": "lock_tower_open"
+        }
+      },
+      {
+        "object": "door_workshop",
+        "to": "z6_workshop",
+        "spawn": "from_stairs"
+      },
+      {
+        "object": "door_top",
+        "to": "z6_top",
+        "spawn": "from_stairs",
+        "requires": {
+          "flag": "z6_stairs_restored"
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "object": "note_06",
+        "event": "ev_note_06"
+      },
+      {
+        "object": "door_top",
+        "event": "ev_z6_stairs_up"
+      }
+    ]
+  },
+  {
+    "id": "z6_workshop",
+    "zone": "Z6",
+    "nameKey": "room.z6_workshop",
+    "map": "maps/z6_workshop.tmj",
+    "onEnter": "ev_z6_workshop_first",
+    "savePoint": true,
+    "encounter": {
+      "chancePercent": 12
+    },
+    "exits": [
+      {
+        "object": "door_stairs",
+        "to": "z6_stairs",
+        "spawn": "from_workshop"
+      },
+      {
+        "object": "door_top",
+        "to": "z6_top",
+        "spawn": "from_workshop"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "fresco_05",
+        "event": "ev_fresco_05"
+      },
+      {
+        "object": "plank_1",
+        "event": "ev_plank_1"
+      },
+      {
+        "object": "plank_2",
+        "event": "ev_plank_2"
+      },
+      {
+        "object": "plank_3",
+        "event": "ev_plank_3"
+      },
+      {
+        "object": "lens_chest",
+        "event": "ev_lens_chest"
+      },
+      {
+        "object": "cassette_shelf",
+        "event": "ev_cassette_02_shelf"
+      },
+      {
+        "object": "save_z6",
+        "event": "ev_save_z6"
+      }
+    ]
+  },
+  {
+    "id": "z6_top",
+    "zone": "Z6",
+    "nameKey": "room.z6_top",
+    "map": "maps/z6_top.tmj",
+    "onEnter": "ev_z6_top_first",
+    "encounter": {
+      "chancePercent": 12
+    },
+    "exits": [
+      {
+        "object": "door_stairs",
+        "to": "z6_stairs",
+        "spawn": "from_top"
+      },
+      {
+        "object": "door_workshop",
+        "to": "z6_workshop",
+        "spawn": "from_top"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "repaint_tower",
+        "event": "ev_repaint_tower"
+      },
+      {
+        "object": "flash_layer",
+        "event": "ev_repaint_flash"
+      },
+      {
+        "object": "beam",
+        "event": "ev_qte_beam"
+      }
+    ]
+  },
+  {
+    "id": "z7_entry",
+    "zone": "Z7",
+    "nameKey": "room.z7_entry",
+    "map": "maps/z7_entry.tmj",
+    "onEnter": "ev_z7_entry_first",
+    "savePoint": true,
+    "exits": [
+      {
+        "object": "door_kitchen",
+        "to": "z2_kitchen",
+        "spawn": "from_corridor"
+      },
+      {
+        "object": "door_vault",
+        "to": "z7_vault",
+        "spawn": "from_entry"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "save_z7",
+        "event": "ev_save_z7"
+      }
+    ]
+  },
+  {
+    "id": "z7_vault",
+    "zone": "Z7",
+    "nameKey": "room.z7_vault",
+    "map": "maps/z7_vault.tmj",
+    "onEnter": "ev_z7_vault_first",
+    "encounter": {
+      "chancePercent": 10
+    },
+    "exits": [
+      {
+        "object": "door_entry",
+        "to": "z7_entry",
+        "spawn": "from_vault"
+      }
+    ],
+    "interactables": [
+      {
+        "object": "vault_grate",
+        "event": "ev_z7_grate"
+      },
+      {
+        "object": "power_panel",
+        "event": "ev_z7_panel"
+      },
+      {
+        "object": "drain_lever",
+        "event": "ev_z7_drain"
+      },
+      {
+        "object": "note_07",
+        "event": "ev_note_07"
+      },
+      {
+        "object": "fresco_06",
+        "event": "ev_fresco_06"
+      },
+      {
+        "object": "boss_spawn",
+        "event": "ev_boss_keeper_intro"
+      },
+      {
+        "object": "secret_stairs",
+        "event": "ev_secret_stairs"
       }
     ]
   }

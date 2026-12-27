@@ -76,5 +76,27 @@
     "boss": true,
     "noFlee": true,
     "fog": true
+  },
+  {
+    "id": "knight_mannequin",
+    "nameKey": "monster.knight_mannequin.name",
+    "hp": 36,
+    "atk": 11,
+    "def": 8,
+    "spd": 2,
+    "pattern": "basic",
+    "prayImmune": true
+  },
+  {
+    "id": "boss_keeper",
+    "nameKey": "monster.boss_keeper.name",
+    "hp": 150,
+    "atk": 12,
+    "def": 5,
+    "spd": 4,
+    "pattern": "keeper",
+    "boss": true,
+    "kitWeak": true,
+    "noFlee": true
   }
 ]

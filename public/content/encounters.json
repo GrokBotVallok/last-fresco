@@ -167,5 +167,96 @@
         "count": 1
       }
     ]
+  },
+  {
+    "id": "enc_z6_crawler",
+    "kind": "random",
+    "rooms": [
+      "z6_workshop",
+      "z6_top"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "wall_crawler",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z6_doll",
+    "kind": "random",
+    "rooms": [
+      "z6_workshop",
+      "z6_top"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "rag_doll",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z7_shadow",
+    "kind": "random",
+    "rooms": [
+      "z7_vault"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "wet_shadow",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_z7_knight",
+    "kind": "random",
+    "rooms": [
+      "z7_vault"
+    ],
+    "noFlee": false,
+    "weight": 1,
+    "enemies": [
+      {
+        "monsterId": "knight_mannequin",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_coal_chute",
+    "kind": "scripted",
+    "rooms": [
+      "z2_kitchen",
+      "z7_entry"
+    ],
+    "noFlee": true,
+    "enemies": [
+      {
+        "monsterId": "wet_shadow",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "enc_boss_keeper",
+    "kind": "boss",
+    "rooms": [
+      "z7_vault"
+    ],
+    "noFlee": true,
+    "enemies": [
+      {
+        "monsterId": "boss_keeper",
+        "count": 1
+      }
+    ]
   }
 ]

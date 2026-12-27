@@ -73,7 +73,7 @@ function subsetsWithout(hero: string): string[][] {
   return expected;
 }
 
-describe('FullValidator вЂ” positive run on the full content (F8, #111)', () => {
+describe('FullValidator — positive run on the full content (F8, #111)', () => {
   it('proves all 31 living-hero subsets over the 22 rooms and 17 documents', () => {
     expect(validateFullBfs(base)).toEqual([]);
     for (let mask = 1; mask < 1 << Full.HERO_IDS.length; mask += 1) {
@@ -116,7 +116,7 @@ describe('FullValidator вЂ” positive run on the full content (F8, #111)', ()
   });
 });
 
-describe('FullValidator вЂ” unreachable rooms and goals', () => {
+describe('FullValidator — unreachable rooms and goals', () => {
   it('reports readable subset names and the unreachable room/goal targets', () => {
     const db = clone();
     // Without key_hall_1 the Z8 hall door can never open (exit + teleport both gated).
@@ -167,7 +167,7 @@ describe('FullValidator вЂ” unreachable rooms and goals', () => {
   });
 });
 
-describe('FullValidator вЂ” boss_seversky vulnerability branches', () => {
+describe('FullValidator — boss_seversky vulnerability branches', () => {
   it('requires the cassette_01 heard branch to be reachable', () => {
     const db = clone();
     removeActions(
@@ -204,7 +204,7 @@ describe('FullValidator вЂ” boss_seversky vulnerability branches', () => {
   });
 });
 
-describe('FullValidator вЂ” iteration limit', () => {
+describe('FullValidator — iteration limit', () => {
   it('stops at the budget instead of hanging and reports the limit', () => {
     const errors = validateFullBfs(base, { maxIterations: 1 });
     expect(errors.length).toBeGreaterThan(0);

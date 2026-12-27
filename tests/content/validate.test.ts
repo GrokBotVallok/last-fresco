@@ -141,9 +141,13 @@ describe('ContentValidate v2 — prototype mode', () => {
     }
   });
 
-  it('rejects a synthetic legacy-slice fixture in prototype mode (and accepts it in full mode)', () => {
+  it('rejects a synthetic legacy-slice fixture in prototype mode (generic rules accept it in full mode)', () => {
     const legacy = buildLegacyContent();
-    expect(validateContent(legacy, { ...opts, mode: 'full' })).toEqual([]);
+    // Full mode runs validateGeneric + validateFull: the legacy slice is generic-valid and
+    // rejected only by the full-version canonical checks (prefixed `full:`).
+    const fullErrors = validateContent(legacy, { ...opts, mode: 'full' });
+    expect(fullErrors.length).toBeGreaterThan(0);
+    expect(fullErrors.every((error) => error.startsWith('full:'))).toBe(true);
     const errors = validateContent(legacy, opts);
     expect(errors.some((error) => error.includes('prototype: missing hero mark'))).toBe(true);
     expect(errors.some((error) => error.includes('prototype: unexpected hero lev'))).toBe(true);
@@ -323,7 +327,11 @@ describe('ContentValidate v2 — prototype mode', () => {
     if (!encounter) throw new Error('enc_butler');
     encounter.noFlee = false;
     const errors = validateContent(db, { ...opts, mode: 'full' });
-    expect(errors).toEqual([]);
+    expect(errors.some((error) => error.startsWith('prototype:'))).toBe(false);
+    // Full-mode checks do run on a prototype-sized pack (it is not the full 22-room set);
+    // the broken enc_butler contract is now reported by validateFull (full: prefix), not in prototype mode.
+    expect(errors).toContain('full: encounter enc_butler must have noFlee:true');
+    expect(errors.some((error) => error.startsWith('full: missing room'))).toBe(true);
   });
 
   it('rejects a 24x16 map in prototype mode', () => {

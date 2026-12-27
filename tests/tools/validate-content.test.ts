@@ -109,9 +109,29 @@ describe('validate-content CLI skeleton', () => {
     await expect(runCli(['--root', root, '--prototype'])).resolves.toBe(0);
   });
 
-  it('accepts the synthetic root in full mode through the CLI flag', async () => {
+  it('rejects a prototype root in full mode through the CLI flag (full canon needs the full pack)', async () => {
     const root = tempRoot();
-    await expect(runCli(['--root', root, '--mode', 'full'])).resolves.toBe(0);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(runCli(['--root', root, '--mode', 'full'])).resolves.toBe(1);
+    const output = error.mock.calls.flat().join(' ');
+    expect(output).toContain('full: missing room');
+  });
+
+  it('validates the real full pack in full mode through the CLI and prints the summary (F8)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await expect(runCli(['--mode', 'full'])).resolves.toBe(0);
+    const output = log.mock.calls.flat().join(' ');
+    expect(output).toContain('content ok: 22 rooms');
+    expect(output).toContain('17 notes');
+    expect(output).toContain('(mode full)');
+  });
+
+  it('validates the real full pack through validateAt in full mode', async () => {
+    const result = await validateAt('public', 'full');
+    expect(result.mode).toBe('full');
+    expect(result.errors).toEqual([]);
+    expect(result.content.rooms).toHaveLength(22);
+    expect(result.content.notes).toHaveLength(17);
   });
 
   it('validates the prototype snapshot root with a root-level manifest and shared public assets (#89)', async () => {

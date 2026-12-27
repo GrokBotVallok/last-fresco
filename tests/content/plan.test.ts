@@ -134,7 +134,12 @@ describe('ContentValidate plan rules (#35)', () => {
     delete omitted.manifest.plan;
     delete omitted.manifest.files.plan;
     const omittedErrors = validateContent(omitted, { ...opts, mode: 'full' });
-    expect(omittedErrors.some((error) => error.includes('plan'))).toBe(false);
+    // Full mode runs validateFull as well; only generic errors are relevant to the
+    // link contract here (the full pack requires its 22-room plan).
+    expect(omittedErrors.filter((error) => !error.startsWith('full:')).some((error) => error.includes('plan'))).toBe(
+      false,
+    );
+    expect(omittedErrors.some((error) => error.startsWith('full:') && error.includes('plan'))).toBe(true);
 
     // A loaded plan must be declared in the manifest (reverse link contract).
     const unlinked = clonePrototype();

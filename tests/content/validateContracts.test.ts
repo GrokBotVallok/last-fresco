@@ -8,7 +8,7 @@ import { clonePrototype } from './prototypeFixture';
  * expected and filtered out here (they are covered by tests/content/full/validateFull.test.ts).
  */
 function genericErrors(errors: string[]): string[] {
-  return errors.filter((error) => !error.startsWith('full:'));
+  return errors.filter((error) => !error.startsWith('full:') && !error.startsWith('full BFS:'));
 }
 
 describe('ContentValidate v2 contracts', () => {

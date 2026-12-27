@@ -43,6 +43,7 @@ import {
 import { RHYTHM_PUMP_SOLVED_FLAG } from '../core/rhythmConfig';
 import { COLLAPSE_ROOM_IDS } from '../core/timersConfig';
 import {
+  CASSETTE_01_HEARD_FLAG,
   FLASH_CAMERA_ITEM_ID,
   FLASH_CAMERA_SPARE_CHANCE_PERCENT,
   FLASH_CAMERA_SPARE_ITEM_ID,
@@ -51,6 +52,7 @@ import {
   SEVERSKY_SUMMON_MONSTER_ID,
   SEVERSKY_VULNERABLE_AFTER,
 } from '../battle/fullBattleConfig';
+import type { Condition } from '../core/schemas';
 import {
   CANONICAL_ENDING_RULES,
   ENDING_1_ID,
@@ -325,6 +327,16 @@ export const SEVERSKY_SUMMON_ID = SEVERSKY_SUMMON_MONSTER_ID;
 export const VULNERABLE_AFTER = SEVERSKY_VULNERABLE_AFTER;
 export const FRESCO_07 = FRESCO_07_ID;
 export const READ_FRESCO_07 = READ_FRESCO_07_FLAG;
+export const CASSETTE_01_HEARD = CASSETTE_01_HEARD_FLAG;
+
+/**
+ * Both alternative vulnerability branches of `boss_seversky` that the full BFS
+ * must prove reachable (`fresco_07` read OR `cassette_01_heard`; docs/FULL-DESIGN.md §6.2, §8).
+ */
+export const SEVERSKY_VULNERABILITY_BRANCHES: readonly { label: string; condition: Condition }[] = [
+  { label: READ_FRESCO_07_FLAG, condition: { flag: READ_FRESCO_07_FLAG } },
+  { label: CASSETTE_01_HEARD_FLAG, condition: { cassetteHeard: CASSETTE_01_ID } },
+];
 
 // --- Encounters (docs/FULL-DESIGN.md §6.4; content F4–F6) ---
 
@@ -550,6 +562,11 @@ export const FULL_EXTRA_ASSETS = [
 
 /** Full-version asset list: shared prototype baseline + Z4–Z8 art/audio. */
 export const ASSETS: readonly string[] = [...Prototype.ASSETS, ...FULL_EXTRA_ASSETS];
+
+/** Flag set when a hero dies (`hero_<id>_dead`; PartySystem, docs/FULL-DESIGN.md §8.1). */
+export function heroDeadFlag(heroId: string): string {
+  return `hero_${heroId}_dead`;
+}
 
 /** Prototype hero/group/start canon preserved by the full version (`01` §0). */
 export const HERO_IDS = Prototype.HERO_IDS;

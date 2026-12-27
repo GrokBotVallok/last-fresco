@@ -147,7 +147,7 @@ describe('ContentValidate v2 — prototype mode', () => {
     // rejected only by the full-version canonical checks (prefixed `full:`).
     const fullErrors = validateContent(legacy, { ...opts, mode: 'full' });
     expect(fullErrors.length).toBeGreaterThan(0);
-    expect(fullErrors.every((error) => error.startsWith('full:'))).toBe(true);
+    expect(fullErrors.every((error) => error.startsWith('full:') || error.startsWith('full BFS:'))).toBe(true);
     const errors = validateContent(legacy, opts);
     expect(errors.some((error) => error.includes('prototype: missing hero mark'))).toBe(true);
     expect(errors.some((error) => error.includes('prototype: unexpected hero lev'))).toBe(true);

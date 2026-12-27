@@ -35,6 +35,7 @@ import {
   resolveEndingText,
 } from './EndingSystem';
 import * as Full from './FullSpec';
+import { validateFullBfs } from './FullValidator';
 import { analyzeRooms, validatePrototypeBfs } from './PrototypeValidator';
 import * as Spec from './PrototypeSpec';
 import type { ContentMode } from './PrototypeSpec';
@@ -2192,6 +2193,9 @@ function validateFull(content: ContentDB, opts: ValidateOptions, errors: string[
   for (const asset of Full.ASSETS) {
     if (!opts.fileExists(asset)) fail(`missing asset ${asset}`);
   }
+
+  // --- BFS/fixed point over all 31 living-hero subsets on the 22 rooms (F8, #111) ---
+  errors.push(...validateFullBfs(content));
 }
 
 export function validateContentDetailed(content: ContentDB, opts: ValidateOptions): ValidateResult {

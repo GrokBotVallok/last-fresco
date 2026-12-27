@@ -1,11 +1,15 @@
-import { ROOM_ZONES } from '../systems/PrototypeSpec';
 import { DEFAULT_SETTINGS, effectiveGain, type AudioChannel, type SettingsData } from './settings';
 
-/** Canonical Z1–Z3 audio set (PLAN §3.5 / PrototypeSpec.ASSETS). */
+/** Canonical audio set: prototype Z1–Z3 plus full-version Z4–Z8 (PLAN-NEXT §4). */
 export const AUDIO_NAMES = [
   'amb_z1',
   'amb_z2',
   'amb_z3',
+  'amb_z4',
+  'amb_z5',
+  'amb_z6',
+  'amb_z7',
+  'amb_z8',
   'sfx_camera',
   'sfx_ui_move',
   'sfx_ui_confirm',
@@ -14,6 +18,11 @@ export const AUDIO_NAMES = [
   'sfx_heal',
   'sfx_truth',
   'sfx_death',
+  'sfx_glass',
+  'sfx_beam',
+  'sfx_fog',
+  'sfx_summon',
+  'sfx_cassette',
   'ui',
   'battle',
   'explore',
@@ -23,17 +32,25 @@ export type AudioClip = (typeof AUDIO_NAMES)[number];
 /** Kept as an alias so scenes/tests written for the old module keep compiling. */
 export type Clip = AudioClip;
 
-/** Zone ambience clip per prototype zone (PLAN §3.5). */
+/** Zone ambience clip per mansion zone (PLAN §3.5, PLAN-NEXT §4). */
 export const AMBIENCE_BY_ZONE: Readonly<Record<string, AudioClip>> = {
   Z1: 'amb_z1',
   Z2: 'amb_z2',
   Z3: 'amb_z3',
-  Z4: 'amb_z3',
+  Z4: 'amb_z4',
+  Z5: 'amb_z5',
+  Z6: 'amb_z6',
+  Z7: 'amb_z7',
+  Z8: 'amb_z8',
 };
+
+/** Room ids are `zN_*`; the zone prefix selects the matching ambience loop. */
+const ROOM_ZONE_PREFIX = /^(z[1-8])_/i;
 
 /** Ambient loop for a room id; unknown rooms fall back to the Z1 porch ambience. */
 export function ambienceForRoom(roomId: string | undefined): AudioClip {
-  const zone = roomId ? ROOM_ZONES[roomId] : undefined;
+  const match = roomId ? ROOM_ZONE_PREFIX.exec(roomId) : undefined;
+  const zone = match?.[1]?.toUpperCase();
   return (zone ? AMBIENCE_BY_ZONE[zone] : undefined) ?? 'amb_z1';
 }
 

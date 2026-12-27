@@ -29,6 +29,11 @@ export const HERO_FRAME_H = heroes.targetBaseFrameH * WORLD_SCALE;
  */
 export const ICON_FRAME_W = icons.targetBaseFrameW * WORLD_SCALE;
 export const ICON_FRAME_H = icons.targetBaseFrameH * WORLD_SCALE;
+/** Painted icon slots in `icons.webp`: prototype 0..12 plus cassette (13) and tower lens (14). */
+export const ICON_SLOT_COUNT = 15;
+/** First unused cell of the 4×4 icon grid after slot 14. */
+export const ICON_GRID_COLUMNS = icons.targetColumns;
+export const ICON_GRID_ROWS = icons.targetRows;
 
 /** Portrait source frame 192×192 (план-х16.md, «Экран, ×4», #61: 192×192). */
 export const PORTRAIT_FRAME_SIZE = portraits.targetBaseFrameW * SCREEN_SCALE;
@@ -64,12 +69,32 @@ export const BOOT_IMAGES: ReadonlyArray<readonly [key: string, url: string]> = [
   ['mold_rat', 'art/sprites/mold_rat.webp'],
   ['rag_doll', 'art/sprites/rag_doll.webp'],
   ['boss_butler', 'art/sprites/boss_butler.webp'],
+  ['wall_crawler', 'art/sprites/wall_crawler.webp'],
+  ['garden_scarecrow', 'art/sprites/garden_scarecrow.webp'],
+  ['boss_damp', 'art/sprites/boss_damp.webp'],
+  ['knight_mannequin', 'art/sprites/knight_mannequin.webp'],
+  ['boss_keeper', 'art/sprites/boss_keeper.webp'],
+  ['boss_seversky', 'art/sprites/boss_seversky.webp'],
   ['note_01', 'art/notes/note_01.webp'],
   ['note_02', 'art/notes/note_02.webp'],
   ['note_03', 'art/notes/note_03.webp'],
+  ['note_04', 'art/notes/note_04.webp'],
+  ['note_05', 'art/notes/note_05.webp'],
+  ['note_06', 'art/notes/note_06.webp'],
+  ['note_07', 'art/notes/note_07.webp'],
+  ['note_08', 'art/notes/note_08.webp'],
+  ['cassette_01', 'art/notes/cassette_01.webp'],
+  ['cassette_02', 'art/notes/cassette_02.webp'],
   ['fresco_01', 'art/frescoes/fresco_01.webp'],
   ['fresco_02', 'art/frescoes/fresco_02.webp'],
   ['fresco_02_revealed', 'art/frescoes/fresco_02_revealed.webp'],
+  ['fresco_03', 'art/frescoes/fresco_03.webp'],
+  ['fresco_04', 'art/frescoes/fresco_04.webp'],
+  ['fresco_04_revealed', 'art/frescoes/fresco_04_revealed.webp'],
+  ['fresco_05', 'art/frescoes/fresco_05.webp'],
+  ['fresco_06', 'art/frescoes/fresco_06.webp'],
+  ['fresco_07', 'art/frescoes/fresco_07.webp'],
+  ['fresco_07_revealed', 'art/frescoes/fresco_07_revealed.webp'],
   ['marker_inspect', 'art/world/marker_inspect.webp'],
   ['marker_door', 'art/world/marker_door.webp'],
   ['marker_item', 'art/world/marker_item.webp'],

@@ -168,7 +168,9 @@ export const DOC_I18N = {
   captionSuffix: '.caption',
 } as const;
 
-/** Revealed fresco texture overrides (fresco_02 uses the flash-revealed art). */
+/** Revealed fresco texture overrides (flash-revealed art for fresco_02/04/07). */
 export const FRESCO_REVEALED_IMAGES: Readonly<Record<string, string>> = {
   fresco_02: 'fresco_02_revealed',
+  fresco_04: 'fresco_04_revealed',
+  fresco_07: 'fresco_07_revealed',
 };

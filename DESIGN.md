@@ -1,6 +1,6 @@
-# DESIGN.md — базовая дизайн-система «Последней фрески» (Z1–Z3)
+# DESIGN.md — базовая дизайн-система «Последней фрески»
 
-**Статус:** описывает **фактическое** состояние `main` @ `bc4b2f8` (все 17 сцен на ×4).
+**Статус:** описывает фактическое состояние полной версии (сцены ×4, включая `FinalChoiceScene` и `RhythmScene`) и сохраняет токены прототипа.
 **Источник истины в коде:** `src/ui/theme.ts` (цвета, шрифты), `src/core/constants.ts` (геометрия),
 `src/ui/*Layout.ts` (раскладки), `src/renderConfig.ts` (фильтрация), `src/ui/settings.ts`, `src/ui/tutorial.ts`.
 **Область:** дизайн-канон для прототипа. Канон 01–03 и арт-библии выше этого файла по приоритету.
@@ -91,7 +91,7 @@
 
 ## 2. Экраны и состояния
 
-### 2.1 Экраны (17 сцен + DOM-заглушки)
+### 2.1 Экраны (19 сцен + DOM-заглушки)
 
 | Сцена | `Session.mode` | Раскладка | Ключевое содержимое |
 |---|---|---|---|
@@ -101,17 +101,19 @@
 | `ExploreScene` | `explore` | `exploreLayout.ts` | мир ×16, камера за активной связкой (базовый зум 0.6, колесо мыши до ×2), имена героев |
 | `UIScene` | `dialog`/`longAction` | `hud.ts` | верхняя полоса, HUD (связка, HP, `Tab · B`), диалог с портретом 128×160 и «Далее», тосты, полоса `longAction`, подсказки |
 | `DocumentScene` | `doc` | `documentConfig.ts` | записка 640×800, фреска 1280×720, тост «Правда +1» |
-| `BattleScene` | `battle` | `battleLayout.ts` | порядок хода, команды/цели/предметы, лог, статусы, скрытие «Бегства» при `noFlee` |
-| `QTEScene` | `qte` | `qteLayout.ts` | 1500/1200 мс (+50% → 2250/1800), урон 6/10, одна попытка |
-| `MapScene` | `map` | `modalLayout.MAP_LAYOUT` | комнаты и маркеры связок, туман Z4+ из `content.plan` (`content/plan.json`, #35); сетка-заглушка — только fallback для синтетического контента без плана |
-| `JournalScene` | `journal` | `JOURNAL_LAYOUT` | вкладки, «Правда X / 3», превью, пустое состояние |
+| `BattleScene` | `battle` | `battleLayout.ts` | порядок хода, команды/цели/предметы, лог, статусы, туман/фазы/призыв, скрытие «Бегства» при `noFlee` |
+| `QTEScene` | `qte` | `qteLayout.ts` | прототип 1500/1200 мс; полная версия также `qte_glass` 1500/12 и `qte_beam` 1200/14 (+50% по настройке) |
+| `MapScene` | `map` | `modalLayout.MAP_LAYOUT` | 22 комнаты полной версии без тумана; снимок прототипа сохраняет туман Z4+ |
+| `JournalScene` | `journal` | `JOURNAL_LAYOUT` | вкладки «Записки», «Фрески», «Кассеты», «Правда X / 11», плеер кассет |
 | `GroupScene` | `groups` | `GROUP_LAYOUT` | карточки связок, ряды героев, потери, передача/разделение/слияние |
 | `InventoryScene` | `inventory` | `INVENTORY_LAYOUT` | вкладки «Герои»/«Мешок», 2 слота + уникальный, иконки 64×64, применение |
 | `SaveScene` | `save` | `SAVE_LAYOUT` | 3 слота, подтверждение перезаписи, статус/ошибки |
 | `PauseScene` | `pause` | `PAUSE_LAYOUT` | меню, справка по управлению, подтверждение выхода |
 | `SettingsScene` | `settings` | `SETTINGS_LAYOUT` | 16 строк: звук, скорость текста, доступность |
 | `PrototypeEndScene` | `prototypeEnd` | `prototypeEndLayout.ts` | статистика (время, правда, записки, живые), «В меню»/«Загрузить» |
-| `EndingScene` | `ending` | `endingLayout.ts` | `ending_0` (все погибли), загрузка сохранения |
+| `EndingScene` | `ending` | `endingLayout.ts` | `ending_0..ending_5` и три ветви `ending_3`, загрузка сохранения |
+| `FinalChoiceScene` | `finalChoice` | `finalChoiceLayout.ts` | «закончить фреску» / «уйти» после Северского при `truth_count >= 5` |
+| `RhythmScene` | `rhythm` | `rhythmLayout.ts` | ритм-загадка насоса Z5, ручной ввод и запись диктофона |
 | DOM | — | `styles.css` | тач-панель 156 px, портретная заглушка, `#error-overlay` |
 
 ### 2.2 Обязательные состояния
@@ -121,7 +123,7 @@
 | `default` | ✅ | все сцены: `panel()` + текст `INK`/`MUTED` |
 | `hover` | ❌ нет | курсор мыши не подсвечивает строки — только клик по `Zone` (`DrawList.zone`); допустимо, но не канон |
 | `focus` | ✅ | рамка `GOLD_LINE_FILL`, заливка `SELECTED_FILL`, маркер `› ` при `contrastFocus` |
-| `disabled` | ✅ частично | вкладка «кассеты» — `MUTED` без зоны; `disabledAlpha 0.5` (ряды групп); скрытая «Бегство»; отказы текстом («Нет свободного слота…», «Здоровье уже полное») |
+| `disabled` | ✅ частично | `disabledAlpha 0.5` (ряды групп); скрытая «Бегство»; отказы текстом («Нет свободного слота…», «Здоровье уже полное»); вкладка «Кассеты» в полной версии активна |
 | `loading` | ✅ | `BootScene` (бар + %), полоса `longAction`, таймер QTE |
 | `empty` | ✅ | журнал без записей, пустой мешок, нет потерь, туман карты |
 | `error` | ✅ | `#error-overlay` (`role="alert"`), экран ошибки `BootScene`, `QuotaExceededError` в сохранении, коды импорта `save.import.*` |

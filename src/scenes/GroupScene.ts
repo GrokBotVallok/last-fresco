@@ -25,6 +25,7 @@ import {
   type GroupCardView,
   type GroupModel,
 } from '../ui/views';
+import { HoverCursor, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 interface Row {
@@ -41,6 +42,7 @@ export class GroupScene extends Phaser.Scene {
   private cursor = 0;
   private selected = new Set<string>();
   private confirmMerge = false;
+  private hover = new HoverCursor();
 
   constructor() {
     super('Group');
@@ -50,6 +52,7 @@ export class GroupScene extends Phaser.Scene {
     this.cursor = 0;
     this.selected.clear();
     this.confirmMerge = false;
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
@@ -60,6 +63,7 @@ export class GroupScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw(session);
@@ -283,6 +287,14 @@ export class GroupScene extends Phaser.Scene {
         color: isFocused ? GOLD : row.enabled ? INK : MUTED,
         width: L.actions.textWidth,
       });
+      paintHoverChrome(
+        g,
+        L.actions.focusX,
+        y - L.actions.focusPadY,
+        L.actions.focusWidth,
+        L.actions.focusHeight,
+        this.hover.index === index,
+      );
       this.draw.zone(
         L.actions.focusX,
         y - L.actions.focusPadY,
@@ -292,6 +304,7 @@ export class GroupScene extends Phaser.Scene {
           this.cursor = index;
           this.onKey('Enter', session);
         },
+        this.hover.bind(index, () => this.redraw(session)),
       );
     });
 
@@ -408,10 +421,26 @@ export class GroupScene extends Phaser.Scene {
         color: MUTED,
         width: width - r.hpWidthTrim,
       });
-      this.draw.zone(x + r.zonePadX, rowY - r.zonePadY, width - r.zonePadX * 2, r.zoneHeight, () => {
-        this.cursor = rowIndex;
-        this.onKey('Enter', session);
-      });
+      const hoverGfx = this.draw.gfx();
+      paintHoverChrome(
+        hoverGfx,
+        x + r.zonePadX,
+        rowY - r.zonePadY,
+        width - r.zonePadX * 2,
+        r.zoneHeight,
+        this.hover.index === 50 + rowIndex,
+      );
+      this.draw.zone(
+        x + r.zonePadX,
+        rowY - r.zonePadY,
+        width - r.zonePadX * 2,
+        r.zoneHeight,
+        () => {
+          this.cursor = rowIndex;
+          this.onKey('Enter', session);
+        },
+        this.hover.bind(50 + rowIndex, () => this.redraw(session)),
+      );
     });
   }
 }

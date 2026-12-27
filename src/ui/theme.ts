@@ -42,6 +42,23 @@ export const HP_LOW_FILL = 0xd9433a;
 /** Gold progress-bar fill; derived from GOLD (#e2b14a). */
 export const GOLD_FILL = fill(GOLD);
 
+/**
+ * Hover row fill (#83, DESIGN.md §2.2): slightly lighter than `SELECTED_FILL`
+ * so mouse hover is distinct from keyboard focus, still on the same slate family.
+ */
+export const HOVER_FILL = 0x24303a;
+/** Hover fill opacity; rows stay readable over the panel. */
+export const HOVER_FILL_ALPHA = 0.72;
+/** Hover underline / marker colour, same gold as the focus border. */
+export const HOVER_LINE = GOLD_LINE_FILL;
+export const HOVER_LINE_ALPHA = 0.95;
+/** Hover underline thickness: 1 base px × SCREEN_SCALE 4 (DESIGN.md §1.3). */
+export const HOVER_LINE_WIDTH = 4;
+/** Horizontal inset of the hover underline inside the row zone (×4 of 2 base px). */
+export const HOVER_UNDERLINE_INSET = 8;
+/** Non-colour hover marker used with `contrastFocus` (DESIGN.md §3.1). */
+export const HOVER_MARKER = '· ';
+
 // Screen geometry lives in core/constants.ts so scenes, touch controls and
 // tests share one contract (1920x1080 canvas = 480x270 base × SCREEN_SCALE).
 export { HUD_H, HUD_Y, SCREEN_H, SCREEN_W };

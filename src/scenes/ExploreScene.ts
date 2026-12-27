@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
 import { HERO_FRAME_H, HERO_FRAME_W } from '../bootConfig';
 import { WORLD_TILE } from '../core/constants';
-import {
-  CAMERA_ZOOM_BASE,
-  CAMERA_ZOOM_LERP,
-  CAMERA_ZOOM_STEP,
-  HERO_SHEET_COLUMNS,
-} from '../core/constants';
+import { CAMERA_ZOOM_BASE, CAMERA_ZOOM_LERP, CAMERA_ZOOM_STEP } from '../core/constants';
 import { bloodDecalTextureKey, corpseTextureKey, DEATH_ANIMATION } from '../core/deathConfig';
 import { DIR_FRAME } from '../core/dir';
+import {
+  HERO_WALK_STOP_MS,
+  heroIdleFrame,
+  heroSheetFrame,
+  heroWalkBeatIndex,
+  heroWalkPoseAt,
+} from '../core/heroWalkConfig';
 import type { RoomRuntime } from '../core/roomRuntime';
 import type { DeathRecord } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
@@ -64,6 +66,16 @@ export class ExploreScene extends Phaser.Scene {
   private targetZoom = CAMERA_ZOOM_BASE;
   /** True while the `wheel` listener is attached to `this.input`. */
   private wheelBound = false;
+  /** Last observed active-group tile; used to detect a successful step (#82). */
+  private walkTile: { roomId: string; x: number; y: number } | null = null;
+  /** True while the 4-beat walk cycle is running. */
+  private walking = false;
+  /** `performance.now()` of the current walk cycle start. */
+  private walkStartedAt = 0;
+  /** `performance.now()` of the last detected step. */
+  private lastStepAt = 0;
+  /** Last drawn walk pose, so `update()` redraws only when the beat changes. */
+  private walkPose = 0;
   private onResume = (): void => {
     this.redrawActors();
   };
@@ -92,6 +104,7 @@ export class ExploreScene extends Phaser.Scene {
     this.targetZoom = CAMERA_ZOOM_BASE;
     this.unbindWheel();
     this.deathAnims.clear();
+    this.resetWalk();
     this.map?.destroy();
     this.map = null;
     this.events.off('resume', this.onResume);
@@ -116,6 +129,7 @@ export class ExploreScene extends Phaser.Scene {
       this.roomId = '';
       this.cameraStarted = false;
       this.deathAnims.clear();
+      this.resetWalk();
       this.draw.clear();
     };
     this.events.once('shutdown', shutdown);
@@ -188,8 +202,55 @@ export class ExploreScene extends Phaser.Scene {
     this.cameraStarted = true;
   }
 
+  private nowMs(): number {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  private resetWalk(): void {
+    this.walkTile = null;
+    this.walking = false;
+    this.walkStartedAt = 0;
+    this.lastStepAt = 0;
+    this.walkPose = 0;
+  }
+
+  /** Advances the idle → stepA → idle → stepB cycle and returns to idle after a stop. */
+  private tickWalk(): void {
+    const now = this.nowMs();
+    if (this.walking && now - this.lastStepAt >= HERO_WALK_STOP_MS) {
+      this.walking = false;
+      this.walkPose = 0;
+      this.redrawActors();
+      return;
+    }
+    if (!this.walking) return;
+    const pose = heroWalkPoseAt(heroWalkBeatIndex(now - this.walkStartedAt), true);
+    if (pose === this.walkPose) return;
+    this.walkPose = pose;
+    this.redrawActors();
+  }
+
+  private noteWalkStep(session: ReturnType<typeof sessionOf>): void {
+    const group = activeGroup(session.state);
+    if (!group) return;
+    const prev = this.walkTile;
+    this.walkTile = { roomId: group.roomId, x: group.x, y: group.y };
+    if (!prev || prev.roomId !== group.roomId) {
+      this.walking = false;
+      this.walkPose = 0;
+      return;
+    }
+    if (prev.x === group.x && prev.y === group.y) return;
+    const now = this.nowMs();
+    if (!this.walking) this.walkStartedAt = now;
+    this.walking = true;
+    this.lastStepAt = now;
+    this.walkPose = heroWalkPoseAt(heroWalkBeatIndex(now - this.walkStartedAt), true);
+  }
+
   /** Eases the applied zoom towards the wheel target and keeps the hero clear of the strips. */
   update(): void {
+    this.tickWalk();
     if (this.zoom === this.targetZoom) return;
     const camera = this.cameras?.main;
     if (!camera) return;
@@ -235,6 +296,7 @@ export class ExploreScene extends Phaser.Scene {
     this.draw.clear();
     this.updateCameraFocus(snapCamera);
     const session = sessionOf(this);
+    this.noteWalkStep(session);
     const runtime = session.content.runtime.find((room) => room.id === this.roomId);
     if (!runtime) return;
     this.drawMarks(runtime);
@@ -260,11 +322,12 @@ export class ExploreScene extends Phaser.Scene {
       living.forEach((id, index) => {
         const def = session.content.heroes.find((entry) => entry.id === id);
         const pos = heroPosition(group.x, group.y, index, active);
+        const pose = active && this.walking ? this.walkPose : 0;
         const sprite = this.draw.image(
           pos.x,
           pos.y,
           'heroes',
-          (def?.spriteRow ?? 0) * HERO_SHEET_COLUMNS + DIR_FRAME[group.dir],
+          heroSheetFrame(def?.spriteRow ?? 0, DIR_FRAME[group.dir], pose),
         );
         sprite.setOrigin(0.5, 1);
         sprite.setDepth(
@@ -341,7 +404,7 @@ export class ExploreScene extends Phaser.Scene {
       const anim = this.deathAnims.get(deathKey(death));
       if (anim) {
         const def = session.content.heroes.find((entry) => entry.id === death.heroId);
-        const spriteFrame = (def?.spriteRow ?? 0) * HERO_SHEET_COLUMNS + DIR_FRAME[death.dir];
+        const spriteFrame = heroIdleFrame(def?.spriteRow ?? 0, DIR_FRAME[death.dir]);
         const frame = deathAnimationFrames(death.heroId, spriteFrame)[anim.frame];
         if (!frame) continue;
         const sprite = this.draw.image(pos.x, pos.y, frame.texture, frame.frame);

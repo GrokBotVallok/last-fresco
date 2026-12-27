@@ -11,7 +11,7 @@
       "targetBaseFrameW": 16,
       "targetBaseFrameH": 24,
       "targetScale": "world",
-      "targetColumns": 4,
+      "targetColumns": 12,
       "targetRows": 5
     },
     "portraits": {

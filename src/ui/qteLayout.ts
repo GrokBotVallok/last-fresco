@@ -71,6 +71,11 @@ export const QTE_LAYOUT = {
   },
   /** Delay before resolving the QTE after success/failure (prototype 250 ms, #49). */
   completionDelayMs: 250,
+  /** Accessibility caption between instruction and timer (#84): base y 120, font 8 → ×4. */
+  caption: {
+    y: px(120),
+    size: px(8),
+  },
 } as const;
 
 /** Prototype QTE colors (not scaled): dimmed backdrop, normal and low-time bar (#49). */

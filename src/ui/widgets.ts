@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { hoverIndexAt, type HoverCursor, type HoverHit } from './hover';
 import { TOAST_LAYOUT } from './modalLayout';
 import { FONT, GOLD, INK, STRIP_FILL } from './theme';
 
@@ -52,6 +53,16 @@ export function label(
 /** Game objects created between clears, so a redraw does not leak text. */
 export class DrawList {
   private nodes: Phaser.GameObjects.GameObject[] = [];
+  private hoverHits: HoverHit[] = [];
+  private hoverCursor: HoverCursor | null = null;
+  private hoverRedraw: (() => void) | null = null;
+  private hoverWatching = false;
+  private onHoverMove = (pointer: Phaser.Input.Pointer): void => {
+    this.syncHover(pointer.x, pointer.y);
+  };
+  private onHoverOut = (): void => {
+    this.syncHover(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY);
+  };
 
   constructor(private scene: Phaser.Scene) {}
 
@@ -78,15 +89,74 @@ export class DrawList {
     return this.add(image);
   }
 
-  zone(x: number, y: number, w: number, h: number, onDown: () => void): Phaser.GameObjects.Zone {
+  zone(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    onDown: () => void,
+    hover?: {
+      index?: number;
+      cursor?: HoverCursor;
+      redraw?: () => void;
+      onOver?: () => void;
+      onOut?: () => void;
+    },
+  ): Phaser.GameObjects.Zone {
     const zone = this.scene.add.zone(x, y, w, h).setOrigin(0, 0).setInteractive();
     zone.on('pointerdown', () => onDown());
+    if (hover?.onOver) zone.on('pointerover', () => hover.onOver?.());
+    if (hover?.onOut) zone.on('pointerout', () => hover.onOut?.());
+    if (hover?.cursor && hover.redraw && hover.index !== undefined) {
+      this.hoverHits.push({ x, y, w, h, index: hover.index });
+      this.watchHover(hover.cursor, hover.redraw);
+    }
     return this.add(zone);
   }
 
   clear(): void {
     for (const node of this.nodes) node.destroy();
     this.nodes = [];
+    this.hoverHits = [];
+    this.unwatchHover();
+  }
+
+  /** Drop pointer listeners; call from scene shutdown so re-entry does not stack handlers. */
+  releaseHover(): void {
+    this.unwatchHover();
+    this.hoverHits = [];
+    this.hoverCursor = null;
+    this.hoverRedraw = null;
+  }
+
+  private watchHover(cursor: HoverCursor, redraw: () => void): void {
+    this.hoverCursor = cursor;
+    this.hoverRedraw = redraw;
+    if (this.hoverWatching) return;
+    const input = this.scene.input as Phaser.Input.InputPlugin | undefined;
+    if (!input || typeof input.on !== 'function') return;
+    input.on('pointermove', this.onHoverMove);
+    input.on('gameout', this.onHoverOut);
+    this.hoverWatching = true;
+  }
+
+  private unwatchHover(): void {
+    if (!this.hoverWatching) return;
+    const input = this.scene.input as Phaser.Input.InputPlugin | undefined;
+    if (input && typeof input.off === 'function') {
+      input.off('pointermove', this.onHoverMove);
+      input.off('gameout', this.onHoverOut);
+    }
+    this.hoverWatching = false;
+  }
+
+  private syncHover(x: number, y: number): void {
+    const cursor = this.hoverCursor;
+    const redraw = this.hoverRedraw;
+    if (!cursor || !redraw) return;
+    const next = hoverIndexAt(this.hoverHits, x, y);
+    if (!cursor.set(next)) return;
+    redraw();
   }
 }
 

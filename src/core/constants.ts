@@ -25,7 +25,10 @@ export function cassetteHeardFlag(cassetteId: string): string {
   return cassetteId.endsWith(CASSETTE_HEARD_SUFFIX) ? cassetteId : `${cassetteId}${CASSETTE_HEARD_SUFFIX}`;
 }
 
-/** Hero sprite sheet columns = 4 directions per hero row (#56). */
+/**
+ * Hero sprite sheet columns = 12 (#82): idle / step A / step B × 4 directions
+ * per hero row. Idle columns 0..3 keep the #56 standing frames.
+ */
 export const HERO_SHEET_COLUMNS = uiSpritesheets.sheets.heroes.targetColumns;
 
 /**

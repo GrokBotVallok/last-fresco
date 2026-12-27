@@ -13,6 +13,7 @@ import {
   STRIP_FILL_CSS,
 } from '../ui/theme';
 import { pauseMenuKeys, type PauseMenuKey } from '../ui/views';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 const CONTROL_KEYS = [
@@ -38,6 +39,7 @@ export class PauseScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private cursor = 0;
   private page: 'root' | 'controls' | 'confirm' = 'root';
+  private hover = new HoverCursor();
 
   constructor() {
     super('Pause');
@@ -46,6 +48,7 @@ export class PauseScene extends Phaser.Scene {
   create(): void {
     this.cursor = 0;
     this.page = 'root';
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
@@ -56,6 +59,7 @@ export class PauseScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw(session);
@@ -169,29 +173,57 @@ export class PauseScene extends Phaser.Scene {
       if (this.cursor >= rows.length) this.cursor = 0;
       rows.forEach((row, index) => {
         const y = L.root.startY + index * L.root.stepY;
-        this.draw.text(L.root.textX, y, session.text(row.labelKey), {
-          size: L.root.textSize,
-          color: index === this.cursor ? GOLD : row.disabled ? MUTED : INK,
-          width: L.root.textWidth,
-        });
-        this.draw.zone(L.root.zoneX, y, L.root.zoneWidth, L.root.zoneHeight, () => {
-          this.cursor = index;
-          this.onKey('Enter', session);
-        });
+        const hovered = this.hover.index === index;
+        paintHoverChrome(g, L.root.zoneX, y, L.root.zoneWidth, L.root.zoneHeight, hovered);
+        this.draw.text(
+          L.root.textX,
+          y,
+          `${hoverMarker(hovered, session.settings.contrastFocus)}${session.text(row.labelKey)}`,
+          {
+            size: L.root.textSize,
+            color: index === this.cursor ? GOLD : row.disabled ? MUTED : INK,
+            width: L.root.textWidth,
+          },
+        );
+        this.draw.zone(
+          L.root.zoneX,
+          y,
+          L.root.zoneWidth,
+          L.root.zoneHeight,
+          () => {
+            this.cursor = index;
+            this.onKey('Enter', session);
+          },
+          this.hover.bind(index, () => this.redraw(session)),
+        );
       });
     }
     if (this.page !== 'root') {
       const rows = this.rows(session);
       rows.forEach((row, index) => {
         const y = L.sub.startY + index * L.sub.stepY;
-        this.draw.text(L.sub.textX, y, session.text(row.labelKey), {
-          size: L.sub.textSize,
-          color: index === this.cursor ? GOLD : INK,
-        });
-        this.draw.zone(L.sub.zoneX, y, L.sub.zoneWidth, L.sub.zoneHeight, () => {
-          this.cursor = index;
-          this.onKey('Enter', session);
-        });
+        const hovered = this.hover.index === index;
+        paintHoverChrome(g, L.sub.zoneX, y, L.sub.zoneWidth, L.sub.zoneHeight, hovered);
+        this.draw.text(
+          L.sub.textX,
+          y,
+          `${hoverMarker(hovered, session.settings.contrastFocus)}${session.text(row.labelKey)}`,
+          {
+            size: L.sub.textSize,
+            color: index === this.cursor ? GOLD : INK,
+          },
+        );
+        this.draw.zone(
+          L.sub.zoneX,
+          y,
+          L.sub.zoneWidth,
+          L.sub.zoneHeight,
+          () => {
+            this.cursor = index;
+            this.onKey('Enter', session);
+          },
+          this.hover.bind(index, () => this.redraw(session)),
+        );
       });
     }
     const hint = this.draw.text(L.hint.x, L.hint.y, session.text('ui.close_hint'), {

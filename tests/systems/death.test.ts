@@ -153,10 +153,11 @@ describe('DeathSystem (#32)', () => {
   });
 
   it('keeps the hero sheet columns contract for death animation frames', () => {
-    expect(HERO_SHEET_COLUMNS).toBe(4);
+    expect(HERO_SHEET_COLUMNS).toBe(12);
     const rows = 5;
+    const dirs = 4;
     for (let row = 0; row < rows; row += 1) {
-      for (let dir = 0; dir < HERO_SHEET_COLUMNS; dir += 1) {
+      for (let dir = 0; dir < dirs; dir += 1) {
         const frames = deathAnimationFrames('gleb', row * HERO_SHEET_COLUMNS + dir);
         expect(frames[0]?.frame).toBe(row * HERO_SHEET_COLUMNS + dir);
       }

@@ -15,6 +15,7 @@ import {
 } from '../ui/theme';
 import { hintById } from '../ui/tutorial';
 import { journalCassettesEnabled, journalModel, type JournalDocView, type JournalModel } from '../ui/views';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 export class JournalScene extends Phaser.Scene {
@@ -22,6 +23,7 @@ export class JournalScene extends Phaser.Scene {
   private tab = 0;
   private cursor = 0;
   private playerId: string | null = null;
+  private hover = new HoverCursor();
 
   constructor() {
     super('Journal');
@@ -31,6 +33,7 @@ export class JournalScene extends Phaser.Scene {
     this.tab = 0;
     this.cursor = 0;
     this.playerId = null;
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
@@ -41,6 +44,7 @@ export class JournalScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw(session);
@@ -135,12 +139,20 @@ export class JournalScene extends Phaser.Scene {
         color: selected ? GOLD : index === L.stubTab && !this.cassetteTabOpen(session) ? MUTED : INK,
         width: L.tabs.width,
       });
-      this.draw.zone(x, L.tabs.zoneY, L.tabs.zoneWidth, L.tabs.zoneHeight, () => {
-        if (index === L.stubTab && !this.cassetteTabOpen(session)) return;
-        this.tab = index;
-        this.cursor = 0;
-        this.redraw(session);
-      });
+      paintHoverChrome(g, x, L.tabs.zoneY, L.tabs.zoneWidth, L.tabs.zoneHeight, this.hover.index === index);
+      this.draw.zone(
+        x,
+        L.tabs.zoneY,
+        L.tabs.zoneWidth,
+        L.tabs.zoneHeight,
+        () => {
+          if (index === L.stubTab && !this.cassetteTabOpen(session)) return;
+          this.tab = index;
+          this.cursor = 0;
+          this.redraw(session);
+        },
+        this.hover.bind(index, () => this.redraw(session)),
+      );
     });
     g.lineStyle(L.divider.width, LINE_FILL, L.divider.alpha);
     g.lineBetween(L.divider.x1, L.divider.y, L.divider.x2, L.divider.y);
@@ -176,15 +188,24 @@ export class JournalScene extends Phaser.Scene {
     list.forEach((doc, index) => {
       const y = L.list.startY + index * L.list.stepY;
       const selected = index === this.cursor;
-      this.draw.text(L.list.textX, y, doc.title, {
+      const hovered = this.hover.index === 100 + index;
+      paintHoverChrome(g, L.list.zoneX, y - L.list.zonePadY, L.list.zoneWidth, L.list.zoneHeight, hovered);
+      this.draw.text(L.list.textX, y, `${hoverMarker(hovered, session.settings.contrastFocus)}${doc.title}`, {
         size: L.list.size,
         color: selected ? GOLD : INK,
         width: L.list.width,
       });
-      this.draw.zone(L.list.zoneX, y - L.list.zonePadY, L.list.zoneWidth, L.list.zoneHeight, () => {
-        this.cursor = index;
-        session.openJournalDoc(doc.id);
-      });
+      this.draw.zone(
+        L.list.zoneX,
+        y - L.list.zonePadY,
+        L.list.zoneWidth,
+        L.list.zoneHeight,
+        () => {
+          this.cursor = index;
+          session.openJournalDoc(doc.id);
+        },
+        this.hover.bind(100 + index, () => this.redraw(session)),
+      );
     });
     const selected = list[this.cursor];
     if (selected) {

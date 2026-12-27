@@ -6,16 +6,19 @@ import { sessionOf } from '../ui/registry';
 import { rhythmHudModel } from '../ui/rhythmUi';
 import { GOLD, HINT_FILL, INK, MUTED, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { hintById } from '../ui/tutorial';
+import { HoverCursor, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, panel } from '../ui/widgets';
 
 export class RhythmScene extends Phaser.Scene {
   private draw = new DrawList(this);
+  private hover = new HoverCursor();
 
   constructor() {
     super('Rhythm');
   }
 
   create(): void {
+    this.hover.reset();
     this.cameras.main.setBackgroundColor('#0e1116');
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
@@ -26,6 +29,7 @@ export class RhythmScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       offRefresh();
       if (session.rhythmKey === handler) session.rhythmKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw(session);
@@ -103,12 +107,21 @@ export class RhythmScene extends Phaser.Scene {
         width: L.panel.width,
       })
       .setOrigin(0.5, 0);
+    paintHoverChrome(
+      g,
+      SCREEN_W / 2 - L.actions.zoneWidth / 2,
+      L.actions.tapY,
+      L.actions.zoneWidth,
+      L.actions.zoneHeight,
+      this.hover.index === 0,
+    );
     this.draw.zone(
       SCREEN_W / 2 - L.actions.zoneWidth / 2,
       L.actions.tapY,
       L.actions.zoneWidth,
       L.actions.zoneHeight,
       () => session.tapRhythm(),
+      this.hover.bind(0, () => this.redraw(session)),
     );
     if (hud.recordedAvailable) {
       this.draw
@@ -117,12 +130,21 @@ export class RhythmScene extends Phaser.Scene {
           color: GOLD,
         })
         .setOrigin(0.5, 0);
+      paintHoverChrome(
+        g,
+        SCREEN_W / 2 - L.actions.zoneWidth / 2,
+        L.actions.recordedY,
+        L.actions.zoneWidth,
+        L.actions.zoneHeight,
+        this.hover.index === 1,
+      );
       this.draw.zone(
         SCREEN_W / 2 - L.actions.zoneWidth / 2,
         L.actions.recordedY,
         L.actions.zoneWidth,
         L.actions.zoneHeight,
         () => session.playRecordedRhythm(),
+        this.hover.bind(1, () => this.redraw(session)),
       );
     }
     this.draw
@@ -131,12 +153,21 @@ export class RhythmScene extends Phaser.Scene {
         color: MUTED,
       })
       .setOrigin(0.5, 0);
+    paintHoverChrome(
+      g,
+      SCREEN_W / 2 - L.actions.zoneWidth / 2,
+      L.actions.cancelY,
+      L.actions.zoneWidth,
+      L.actions.zoneHeight,
+      this.hover.index === 2,
+    );
     this.draw.zone(
       SCREEN_W / 2 - L.actions.zoneWidth / 2,
       L.actions.cancelY,
       L.actions.zoneWidth,
       L.actions.zoneHeight,
       () => session.cancelRhythm(),
+      this.hover.bind(2, () => this.redraw(session)),
     );
     const hint = session.peekHint();
     if (hint && hintById(hint.id)?.modes.includes('rhythm')) session.ackHint(hint.id);

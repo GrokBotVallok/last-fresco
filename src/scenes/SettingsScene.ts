@@ -23,6 +23,7 @@ import {
   STRIP_FILL,
   STRIP_FILL_CSS,
 } from '../ui/theme';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { resetHints } from '../ui/tutorial';
 
@@ -70,8 +71,11 @@ export class SettingsScene extends Phaser.Scene {
     super('Settings');
   }
 
+  private hover = new HoverCursor();
+
   create(data?: SettingsSceneData): void {
     this.cursor = 0;
+    this.hover.reset();
     this.session = sessionMaybe(this);
     this.returnTo = data?.returnTo ?? (this.session ? 'Game' : 'Title');
     this.local = this.session ? this.session.settings : loadSettings();
@@ -81,6 +85,7 @@ export class SettingsScene extends Phaser.Scene {
     if (session) session.menuKey = handler;
     this.events.once('shutdown', () => {
       if (session && session.menuKey === handler) session.menuKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw();
@@ -262,8 +267,10 @@ export class SettingsScene extends Phaser.Scene {
       const y = L.rows.startY + index * L.rows.stepY;
       const selected = index === this.cursor;
       const label = this.rowValue(row, settings);
+      const hovered = this.hover.index === index;
+      paintHoverChrome(g, L.rows.zoneX, y - L.rows.zonePadY, L.rows.zoneWidth, L.rows.zoneHeight, hovered);
       const marker = selected && settings.contrastFocus ? '› ' : selected ? ' ' : '  ';
-      this.draw.text(L.rows.textX, y, `${marker}${label}`, {
+      this.draw.text(L.rows.textX, y, `${hoverMarker(hovered, settings.contrastFocus)}${marker}${label}`, {
         size: L.rows.textSize,
         color: selected ? GOLD : row.type === 'toggle' && row.key === 'screenShake' && settings.reduceAnimations ? MUTED : INK,
         width: L.rows.textWidth,
@@ -281,10 +288,17 @@ export class SettingsScene extends Phaser.Scene {
           L.rows.focusHeight,
         );
       }
-      this.draw.zone(L.rows.zoneX, y - L.rows.zonePadY, L.rows.zoneWidth, L.rows.zoneHeight, () => {
-        this.cursor = index;
-        this.onKey('Enter');
-      });
+      this.draw.zone(
+        L.rows.zoneX,
+        y - L.rows.zonePadY,
+        L.rows.zoneWidth,
+        L.rows.zoneHeight,
+        () => {
+          this.cursor = index;
+          this.onKey('Enter');
+        },
+        this.hover.bind(index, () => this.redraw()),
+      );
     });
     const hint = this.draw.text(L.hint.x, L.hint.y, this.text('ui.close_hint'), {
       size: L.hint.size,

@@ -19,6 +19,7 @@ import {
   ENEMY_DISPLAY_SIZE,
 } from '../ui/battleLayout';
 import { DANGER, GOLD, GOOD, INK, MUTED, SCREEN_H, SCREEN_W, TEAL } from '../ui/theme';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, bar, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
 const COMMANDS = ['ui.attack', 'ui.item', 'ui.pray', 'ui.flee'] as const;
@@ -53,6 +54,7 @@ export class BattleScene extends Phaser.Scene {
   private seenLiving = new Set<string>();
   /** Last hero who was choosing a command; keeps the thermal_lamp highlight during animations. */
   private activeHeroId = '';
+  private hover = new HoverCursor();
 
   constructor() {
     super('Battle');
@@ -77,6 +79,7 @@ export class BattleScene extends Phaser.Scene {
     this.fallenFrames.clear();
     this.seenLiving.clear();
     this.activeHeroId = '';
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(BATTLE_COLORS.backdropCss);
     const session = sessionOf(this);
     const config = session.battleConfig;
@@ -91,6 +94,7 @@ export class BattleScene extends Phaser.Scene {
       session.battleKey = null;
       this.fallenFrames.clear();
       this.seenLiving.clear();
+      this.hover.reset();
       this.draw.clear();
     });
     this.present();
@@ -632,23 +636,34 @@ export class BattleScene extends Phaser.Scene {
             ? session.text('ui.passive')
             : '';
         const y = menu.listStartY + offset * menu.listStepY;
-        this.draw.text(menu.listTextX, y, suffix ? `${label} · ${suffix}` : label, {
+        const hovered = this.hover.index === 100 + index;
+        paintHoverChrome(g, menu.listZoneX, y, menu.listZoneWidth, menu.listZoneHeight, hovered);
+        this.draw.text(menu.listTextX, y, `${hoverMarker(hovered, session.settings.contrastFocus)}${suffix ? `${label} · ${suffix}` : label}`, {
           size: BATTLE_FONTS.small,
           color: isSelected ? GOLD : effective ? TEAL : passive ? MUTED : INK,
           width: menu.listTextWidth,
         });
-        this.draw.zone(menu.listZoneX, y, menu.listZoneWidth, menu.listZoneHeight, () => {
-          if (this.phase === 'item') this.item = index;
-          else this.ally = index;
-          this.onKey('Enter');
-        });
+        this.draw.zone(
+          menu.listZoneX,
+          y,
+          menu.listZoneWidth,
+          menu.listZoneHeight,
+          () => {
+            if (this.phase === 'item') this.item = index;
+            else this.ally = index;
+            this.onKey('Enter');
+          },
+          this.hover.bind(100 + index, () => this.present()),
+        );
       });
       return;
     }
     this.commands().forEach((key, index) => {
       const y = menu.commandStartY + index * menu.commandStepY;
       const selected = this.phase === 'command' && index === this.cmd;
-      this.draw.text(menu.listTextX, y, session.text(key), {
+      const hovered = this.hover.index === index;
+      paintHoverChrome(g, menu.commandZoneX, y, menu.commandZoneWidth, menu.commandZoneHeight, hovered);
+      this.draw.text(menu.listTextX, y, `${hoverMarker(hovered, session.settings.contrastFocus)}${session.text(key)}`, {
         size: BATTLE_FONTS.command,
         color: selected ? GOLD : INK,
       });
@@ -656,11 +671,18 @@ export class BattleScene extends Phaser.Scene {
         g.lineStyle(menu.focusLine, BATTLE_COLORS.contrastFocus, BATTLE_ALPHA.contrastFocus);
         g.strokeRect(menu.focusX, y + menu.focusYOffset, menu.focusWidth, menu.focusHeight);
       }
-      this.draw.zone(menu.commandZoneX, y, menu.commandZoneWidth, menu.commandZoneHeight, () => {
-        this.phase = 'command';
-        this.cmd = index;
-        this.onKey('Enter');
-      });
+      this.draw.zone(
+        menu.commandZoneX,
+        y,
+        menu.commandZoneWidth,
+        menu.commandZoneHeight,
+        () => {
+          this.phase = 'command';
+          this.cmd = index;
+          this.onKey('Enter');
+        },
+        this.hover.bind(index, () => this.present()),
+      );
     });
   }
 

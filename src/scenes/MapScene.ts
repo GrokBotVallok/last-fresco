@@ -18,16 +18,19 @@ import {
   UNKNOWN_LINE_FILL,
 } from '../ui/theme';
 import { mapModel } from '../ui/views';
+import { HoverCursor, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, panel, toastOverlay } from '../ui/widgets';
 
 export class MapScene extends Phaser.Scene {
   private draw = new DrawList(this);
+  private hover = new HoverCursor();
 
   constructor() {
     super('Map');
   }
 
   create(): void {
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(BACKDROP);
     const session = sessionOf(this);
     const handler = (code: string) => {
@@ -43,6 +46,7 @@ export class MapScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw(session);
@@ -167,8 +171,14 @@ export class MapScene extends Phaser.Scene {
       color: GOLD,
     });
     close.setOrigin(1, 0);
-    this.draw.zone(L.closeZone.x, L.closeZone.y, L.closeZone.width, L.closeZone.height, () =>
-      session.closeScreen(),
+    paintHoverChrome(g, L.closeZone.x, L.closeZone.y, L.closeZone.width, L.closeZone.height, this.hover.index === 0);
+    this.draw.zone(
+      L.closeZone.x,
+      L.closeZone.y,
+      L.closeZone.width,
+      L.closeZone.height,
+      () => session.closeScreen(),
+      this.hover.bind(0, () => this.redraw(session)),
     );
     toastOverlay(this.draw, session.toastText, session.toastUntil);
   }

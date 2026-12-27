@@ -7,6 +7,7 @@ import { inputOf, sessionMaybe } from '../ui/registry';
 import { DANGER, GOLD, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { ENDING_LAYOUT } from '../ui/endingLayout';
 import { formatPlayTime } from '../ui/views';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { showTitle } from './flow';
 
@@ -19,6 +20,7 @@ export class EndingScene extends Phaser.Scene {
   private store: SaveStore = emptyStore();
   private note = '';
   private pending: { slot: 0 | 1 | 2 | 'auto'; label: string } | null = null;
+  private hover = new HoverCursor();
 
   constructor() {
     super('Ending');
@@ -29,9 +31,13 @@ export class EndingScene extends Phaser.Scene {
     this.cursor = 0;
     this.pending = null;
     this.note = '';
+    this.hover.reset();
     this.store = emptyStore();
     this.cameras.main.setBackgroundColor(SCREEN_BG);
-    this.events.once('shutdown', () => this.draw.clear());
+    this.events.once('shutdown', () => {
+      this.hover.reset();
+      this.draw.clear();
+    });
     this.redraw();
   }
 
@@ -238,31 +244,64 @@ export class EndingScene extends Phaser.Scene {
       rows.forEach((row, index) => {
         const x = buttons.firstX + index * buttons.stepX;
         const y = buttons.y;
-        const text = this.draw.text(x, y, row.label, {
+        const hovered = this.hover.index === index;
+        paintHoverChrome(
+          g,
+          x - buttons.zoneOffsetX,
+          y - buttons.zoneOffsetY,
+          buttons.zoneWidth,
+          buttons.zoneHeight,
+          hovered,
+        );
+        const contrast = session.settings.contrastFocus;
+        const text = this.draw.text(x, y, `${hoverMarker(hovered, contrast)}${row.label}`, {
           size: buttons.size,
           color: index === this.cursor ? GOLD : INK,
           align: 'center',
           width: buttons.width,
         });
         text.setOrigin(0.5, 0);
-        this.draw.zone(x - buttons.zoneOffsetX, y - buttons.zoneOffsetY, buttons.zoneWidth, buttons.zoneHeight, () => {
-          this.cursor = index;
-          this.onKey('Enter');
-        });
+        this.draw.zone(
+          x - buttons.zoneOffsetX,
+          y - buttons.zoneOffsetY,
+          buttons.zoneWidth,
+          buttons.zoneHeight,
+          () => {
+            this.cursor = index;
+            this.onKey('Enter');
+          },
+          this.hover.bind(index, () => this.redraw()),
+        );
       });
     } else {
       const rowLayout = layout.load.rows;
       rows.forEach((row, index) => {
         const y = rowLayout.firstY + index * rowLayout.stepY;
-        this.draw.text(rowLayout.x, y, row.label, {
+        const hovered = this.hover.index === index;
+        paintHoverChrome(
+          g,
+          rowLayout.zoneX,
+          y - rowLayout.zoneOffsetY,
+          rowLayout.zoneWidth,
+          rowLayout.zoneHeight,
+          hovered,
+        );
+        this.draw.text(rowLayout.x, y, `${hoverMarker(hovered, session.settings.contrastFocus)}${row.label}`, {
           size: rowLayout.size,
           color: index === this.cursor ? GOLD : INK,
           width: rowLayout.width,
         });
-        this.draw.zone(rowLayout.zoneX, y - rowLayout.zoneOffsetY, rowLayout.zoneWidth, rowLayout.zoneHeight, () => {
-          this.cursor = index;
-          this.onKey('Enter');
-        });
+        this.draw.zone(
+          rowLayout.zoneX,
+          y - rowLayout.zoneOffsetY,
+          rowLayout.zoneWidth,
+          rowLayout.zoneHeight,
+          () => {
+            this.cursor = index;
+            this.onKey('Enter');
+          },
+          this.hover.bind(index, () => this.redraw()),
+        );
       });
     }
     if (this.note) {

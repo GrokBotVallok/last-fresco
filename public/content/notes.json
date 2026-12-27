@@ -83,5 +83,46 @@
     "image": "art/frescoes/fresco_02.webp",
     "revealedImage": "art/frescoes/fresco_02_revealed.webp",
     "truth": 1
+  },
+  {
+    "id": "note_06",
+    "kind": "note",
+    "titleKey": "note.note_06.title",
+    "bodyKey": "note.note_06.body",
+    "image": "art/notes/note_01.webp",
+    "truth": 0
+  },
+  {
+    "id": "fresco_05",
+    "kind": "fresco",
+    "titleKey": "note.fresco_05.title",
+    "bodyKey": "note.fresco_05.body",
+    "image": "art/frescoes/fresco_02.webp",
+    "truth": 1
+  },
+  {
+    "id": "cassette_02",
+    "kind": "cassette",
+    "titleKey": "note.cassette_02.title",
+    "bodyKey": "note.cassette_02.body",
+    "image": "art/notes/note_01.webp",
+    "truth": 0,
+    "flagOnHeard": "cassette_02_heard"
+  },
+  {
+    "id": "note_07",
+    "kind": "note",
+    "titleKey": "note.note_07.title",
+    "bodyKey": "note.note_07.body",
+    "image": "art/notes/note_02.webp",
+    "truth": 1
+  },
+  {
+    "id": "fresco_06",
+    "kind": "fresco",
+    "titleKey": "note.fresco_06.title",
+    "bodyKey": "note.fresco_06.body",
+    "image": "art/frescoes/fresco_02.webp",
+    "truth": 0
   }
 ]

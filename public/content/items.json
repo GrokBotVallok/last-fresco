@@ -175,5 +175,27 @@
     "descKey": "item.cassette_01.desc",
     "icon": 13,
     "category": "story"
+  },
+  {
+    "id": "cassette_02",
+    "nameKey": "item.cassette_02.name",
+    "descKey": "item.cassette_02.desc",
+    "icon": 13,
+    "category": "story"
+  },
+  {
+    "id": "lens_tower",
+    "nameKey": "item.lens_tower.name",
+    "descKey": "item.lens_tower.desc",
+    "icon": 12,
+    "category": "story"
+  },
+  {
+    "id": "key_hall_1",
+    "nameKey": "item.key_hall_1.name",
+    "descKey": "item.key_hall_1.desc",
+    "icon": 8,
+    "category": "story",
+    "consumeOnUse": true
   }
 ]

@@ -31,8 +31,23 @@ describe('PlanSchema (#35)', () => {
     const plan = PlanSchema.parse(JSON.parse(readFileSync(shippedPlanPath, 'utf8')) as unknown);
     expect(plan.width).toBe(300);
     expect(plan.height).toBe(200);
-    expect(plan.rooms.map((room) => room.id)).toEqual([...PLAN_ROOM_IDS]);
-    expect(plan.fog.map((entry) => entry.id)).toEqual([...PLAN_FOG_IDS]);
+    expect(plan.rooms.map((room) => room.id)).toEqual([
+      ...PLAN_ROOM_IDS,
+      'z4_corridor',
+      'z4_darkroom',
+      'z4_studio',
+      'z5_greenhouse',
+      'z5_pumproom',
+      'z5_gazebo',
+      'z6_stairs',
+      'z6_workshop',
+      'z6_top',
+      'z7_entry',
+      'z7_vault',
+      'z8_gallery',
+      'z8_hall',
+    ]);
+    expect(plan.fog).toEqual([]);
     expect(plan.rooms.every((room) => room.links.length > 0)).toBe(true);
   });
 
@@ -48,7 +63,12 @@ describe('PlanSchema (#35)', () => {
     expect(PlanSchema.safeParse({ ...plan, rooms: [{ ...room, x: -1 }] }).success).toBe(false);
     expect(PlanSchema.safeParse({ ...plan, rooms: [{ ...room, extra: 1 }] }).success).toBe(false);
     expect(PlanSchema.safeParse({ ...plan, rooms: [{ ...room, links: [''] }] }).success).toBe(false);
-    expect(PlanSchema.safeParse({ ...plan, fog: [{ ...plan.fog[0], h: 1.5 }] }).success).toBe(false);
+    expect(
+      PlanSchema.safeParse({
+        ...plan,
+        fog: [{ id: 'east_wing', labelKey: 'map.east_wing', x: 0, y: 0, w: 10, h: 1.5 }],
+      }).success,
+    ).toBe(false);
   });
 });
 

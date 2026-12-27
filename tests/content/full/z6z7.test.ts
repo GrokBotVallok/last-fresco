@@ -96,7 +96,7 @@ describe('full content Z6-Z7 (#105, #106)', () => {
     expect(full.content.rooms.map((room) => room.id)).toEqual(
       expect.arrayContaining(['z6_stairs', 'z6_workshop', 'z6_top', 'z7_entry', 'z7_vault']),
     );
-    expect(full.content.rooms.some((room) => room.id === 'z8_gallery')).toBe(false);
+    expect(full.content.rooms.some((room) => room.id === 'z8_gallery')).toBe(true);
 
     const snapshot = await validateAt('content-src/prototype', 'prototype');
     expect(snapshot.errors).toEqual([]);
@@ -231,8 +231,8 @@ describe('full content Z6-Z7 (#105, #106)', () => {
     expect(boss).toMatchObject({ pattern: 'keeper', boss: true, kitWeak: true, noFlee: true });
     const stairs = await run(content, won, 'ev_secret_stairs');
     expect(stairs.flags.boss_keeper_dead).toBe(true);
-    expect(content.rooms.find((room) => room.id === 'z7_vault')?.exits.some((exit) => exit.to.startsWith('z8_'))).toBe(
-      false,
+    expect(content.rooms.find((room) => room.id === 'z7_vault')?.exits.some((exit) => exit.to === 'z8_gallery')).toBe(
+      true,
     );
   });
 });

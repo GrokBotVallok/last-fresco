@@ -60,7 +60,8 @@
       "h": 25,
       "links": [
         "z2_corridor",
-        "z2_pantry"
+        "z2_pantry",
+        "z7_entry"
       ]
     },
     {
@@ -107,18 +108,166 @@
       "w": 45,
       "h": 25,
       "links": [
-        "z3_dining"
+        "z3_dining",
+        "z4_corridor"
       ]
-    }
-  ],
-  "fog": [
+    },
     {
-      "id": "east_wing",
-      "labelKey": "map.east_wing",
+      "id": "z4_corridor",
+      "labelKey": "room.z4_corridor",
       "x": 250,
       "y": 140,
       "w": 45,
-      "h": 40
+      "h": 25,
+      "links": [
+        "z3_east_hall",
+        "z4_darkroom",
+        "z4_studio",
+        "z5_greenhouse"
+      ]
+    },
+    {
+      "id": "z4_darkroom",
+      "labelKey": "room.z4_darkroom",
+      "x": 200,
+      "y": 140,
+      "w": 45,
+      "h": 25,
+      "links": [
+        "z4_corridor"
+      ]
+    },
+    {
+      "id": "z4_studio",
+      "labelKey": "room.z4_studio",
+      "x": 200,
+      "y": 170,
+      "w": 45,
+      "h": 25,
+      "links": [
+        "z4_corridor"
+      ]
+    },
+    {
+      "id": "z5_greenhouse",
+      "labelKey": "room.z5_greenhouse",
+      "x": 145,
+      "y": 170,
+      "w": 50,
+      "h": 25,
+      "links": [
+        "z4_corridor",
+        "z5_pumproom"
+      ]
+    },
+    {
+      "id": "z5_pumproom",
+      "labelKey": "room.z5_pumproom",
+      "x": 90,
+      "y": 170,
+      "w": 50,
+      "h": 25,
+      "links": [
+        "z5_greenhouse",
+        "z5_gazebo"
+      ]
+    },
+    {
+      "id": "z5_gazebo",
+      "labelKey": "room.z5_gazebo",
+      "x": 35,
+      "y": 170,
+      "w": 50,
+      "h": 25,
+      "links": [
+        "z5_pumproom",
+        "z6_stairs"
+      ]
+    },
+    {
+      "id": "z6_stairs",
+      "labelKey": "room.z6_stairs",
+      "x": 5,
+      "y": 130,
+      "w": 40,
+      "h": 30,
+      "links": [
+        "z5_gazebo",
+        "z6_workshop",
+        "z6_top"
+      ]
+    },
+    {
+      "id": "z6_workshop",
+      "labelKey": "room.z6_workshop",
+      "x": 5,
+      "y": 90,
+      "w": 40,
+      "h": 30,
+      "links": [
+        "z6_stairs",
+        "z6_top"
+      ]
+    },
+    {
+      "id": "z6_top",
+      "labelKey": "room.z6_top",
+      "x": 5,
+      "y": 50,
+      "w": 40,
+      "h": 30,
+      "links": [
+        "z6_stairs",
+        "z6_workshop"
+      ]
+    },
+    {
+      "id": "z7_entry",
+      "labelKey": "room.z7_entry",
+      "x": 55,
+      "y": 50,
+      "w": 45,
+      "h": 25,
+      "links": [
+        "z2_kitchen",
+        "z7_vault"
+      ]
+    },
+    {
+      "id": "z7_vault",
+      "labelKey": "room.z7_vault",
+      "x": 55,
+      "y": 15,
+      "w": 45,
+      "h": 25,
+      "links": [
+        "z7_entry",
+        "z8_gallery"
+      ]
+    },
+    {
+      "id": "z8_gallery",
+      "labelKey": "room.z8_gallery",
+      "x": 110,
+      "y": 15,
+      "w": 50,
+      "h": 25,
+      "links": [
+        "z7_vault",
+        "z8_hall"
+      ]
+    },
+    {
+      "id": "z8_hall",
+      "labelKey": "room.z8_hall",
+      "x": 170,
+      "y": 15,
+      "w": 55,
+      "h": 25,
+      "links": [
+        "z8_gallery"
+      ]
     }
-  ]
+  ],
+  "fog": []
 }

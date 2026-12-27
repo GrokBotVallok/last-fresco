@@ -18,4 +18,5 @@ export const TRUTH_COUNT_THRESHOLD = 5;
  * docs/FULL-DESIGN.md §4.1, §8.1). The choice appears only after that victory.
  */
 export const BOSS_SEVERSKY_ID = 'boss_seversky';
-export const BOSS_SEVERSKY_DEAD_FLAG = `boss_${BOSS_SEVERSKY_ID}_dead`;
+/** Canonical `boss_<id>_dead` with id `boss_seversky` (FULL-DESIGN §4.1, §8.1). */
+export const BOSS_SEVERSKY_DEAD_FLAG = 'boss_seversky_dead';

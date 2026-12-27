@@ -94,9 +94,13 @@ describe('endings', () => {
     for (const spec of db.testSaves) {
       const state = materializeTestSave(db, spec);
       expect(resolveEnding(db.endings, state).id).toBe(spec.endingId);
-      expect(survivors(state)).toBe(0);
-      expect(state.groups).toEqual([]);
-      expect(state.activeGroupId).toBe('');
+      if (spec.endingId === 'ending_0') {
+        expect(survivors(state)).toBe(0);
+        expect(state.groups).toEqual([]);
+        expect(state.activeGroupId).toBe('');
+      } else {
+        expect(survivors(state)).toBe(spec.alive.length);
+      }
     }
   });
 

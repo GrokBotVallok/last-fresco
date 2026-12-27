@@ -98,5 +98,29 @@
     "boss": true,
     "kitWeak": true,
     "noFlee": true
+  },
+  {
+    "id": "boss_seversky",
+    "nameKey": "monster.boss_seversky.name",
+    "hp": 200,
+    "atk": 14,
+    "def": 4,
+    "spd": 5,
+    "pattern": "seversky",
+    "boss": true,
+    "noFlee": true,
+    "fog": true,
+    "summon": {
+      "monsterId": "wet_shadow",
+      "count": "aliveMinusOne"
+    },
+    "vulnerableAfter": [
+      {
+        "flag": "read_fresco_07"
+      },
+      {
+        "cassetteHeard": "cassette_01"
+      }
+    ]
   }
 ]

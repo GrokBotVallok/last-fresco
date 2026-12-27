@@ -4,5 +4,87 @@
     "endingId": "ending_0",
     "alive": [],
     "flags": []
+  },
+  {
+    "id": "ending_5",
+    "endingId": "ending_5",
+    "alive": [
+      "gleb",
+      "lera",
+      "timur",
+      "sonya",
+      "mark"
+    ],
+    "flags": [],
+    "truthCount": 5,
+    "finalChoice": "finish"
+  },
+  {
+    "id": "ending_4",
+    "endingId": "ending_4",
+    "alive": [
+      "gleb",
+      "lera",
+      "timur",
+      "sonya"
+    ],
+    "flags": [],
+    "truthCount": 5,
+    "finalChoice": "finish"
+  },
+  {
+    "id": "ending_3_finished",
+    "endingId": "ending_3",
+    "alive": [
+      "gleb",
+      "lera",
+      "timur"
+    ],
+    "flags": [],
+    "truthCount": 5,
+    "finalChoice": "finish"
+  },
+  {
+    "id": "ending_3_left",
+    "endingId": "ending_3",
+    "alive": [
+      "gleb",
+      "lera",
+      "timur",
+      "sonya",
+      "mark"
+    ],
+    "flags": [],
+    "truthCount": 5,
+    "finalChoice": "leave"
+  },
+  {
+    "id": "ending_3_unfinished",
+    "endingId": "ending_3",
+    "alive": [
+      "gleb",
+      "lera",
+      "timur",
+      "sonya"
+    ],
+    "flags": [],
+    "truthCount": 4
+  },
+  {
+    "id": "ending_2",
+    "endingId": "ending_2",
+    "alive": [
+      "gleb",
+      "lera"
+    ],
+    "flags": []
+  },
+  {
+    "id": "ending_1",
+    "endingId": "ending_1",
+    "alive": [
+      "gleb"
+    ],
+    "flags": []
   }
 ]

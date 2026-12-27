@@ -1337,13 +1337,23 @@
     "trigger": "interact",
     "if": [
       {
-        "hasItem": {
-          "item": "flash_camera",
-          "scope": "group"
-        }
+        "flagNot": "read_fresco_02"
       },
       {
-        "flagNot": "read_fresco_02"
+        "anyOf": [
+          {
+            "hasItem": {
+              "item": "flash_camera",
+              "scope": "group"
+            }
+          },
+          {
+            "hasItem": {
+              "item": "flash_camera_spare",
+              "scope": "any"
+            }
+          }
+        ]
       }
     ],
     "then": [

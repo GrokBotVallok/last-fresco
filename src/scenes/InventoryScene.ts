@@ -16,6 +16,7 @@ import {
 } from '../ui/theme';
 import { heroPortraitFrame, portraitScaredFromMode } from '../ui/portraits';
 import { inventoryModel, itemWhereLabel, type InventoryItemView } from '../ui/views';
+import { HoverCursor, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 interface Entry {
@@ -28,6 +29,7 @@ export class InventoryScene extends Phaser.Scene {
   private tab: 0 | 1 = 0;
   private cursor = 0;
   private targeting: { entry: Entry; targetIndex: number } | null = null;
+  private hover = new HoverCursor();
 
   constructor() {
     super('Inventory');
@@ -37,6 +39,7 @@ export class InventoryScene extends Phaser.Scene {
     this.tab = 0;
     this.cursor = 0;
     this.targeting = null;
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
@@ -47,6 +50,7 @@ export class InventoryScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw(session);
@@ -137,11 +141,19 @@ export class InventoryScene extends Phaser.Scene {
         color: index === this.tab ? GOLD : INK,
         width: L.tabs.width,
       });
-      this.draw.zone(x, L.tabs.zoneY, L.tabs.width, L.tabs.zoneHeight, () => {
-        this.tab = index === 0 ? 0 : 1;
-        this.cursor = 0;
-        this.redraw(session);
-      });
+      paintHoverChrome(g, x, L.tabs.zoneY, L.tabs.width, L.tabs.zoneHeight, this.hover.index === index);
+      this.draw.zone(
+        x,
+        L.tabs.zoneY,
+        L.tabs.width,
+        L.tabs.zoneHeight,
+        () => {
+          this.tab = index === 0 ? 0 : 1;
+          this.cursor = 0;
+          this.redraw(session);
+        },
+        this.hover.bind(index, () => this.redraw(session)),
+      );
     });
     g.lineStyle(L.divider.width, LINE_FILL, L.divider.alpha);
     g.lineBetween(L.divider.x1, L.divider.y, L.divider.x2, L.divider.y);
@@ -203,6 +215,14 @@ export class InventoryScene extends Phaser.Scene {
             width: card.rowLabelWidth,
           });
           if (row.item) {
+            paintHoverChrome(
+              g,
+              card.rowIconX - card.rowZonePadX,
+              rowY,
+              card.rowZoneWidth,
+              card.rowZoneHeight,
+              this.hover.index === 10 + index,
+            );
             this.draw.zone(
               card.rowIconX - card.rowZonePadX,
               rowY,
@@ -212,6 +232,7 @@ export class InventoryScene extends Phaser.Scene {
                 this.cursor = index;
                 this.onKey('Enter', session);
               },
+              this.hover.bind(10 + index, () => this.redraw(session)),
             );
           }
         });

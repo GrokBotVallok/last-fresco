@@ -15,5 +15,8 @@ describe('ui/theme prototype adaptation', () => {
     expect(new Set([theme.INK, theme.GOLD, theme.DANGER]).size).toBe(3);
     expect(theme.DISPLAY_FONT).toContain('Pixelify Sans');
     expect(theme.SERIF_FONT).toContain('PT Serif');
+    expect(theme.HOVER_FILL).not.toBe(theme.SELECTED_FILL);
+    expect(theme.HOVER_LINE).toBe(theme.GOLD_LINE_FILL);
+    expect(theme.HOVER_MARKER).toBe('· ');
   });
 });

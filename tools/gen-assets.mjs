@@ -119,6 +119,20 @@ function audioClips() {
       { freq: 196, gain: 0.2, every: 1, from: 0, to: 0.1 },
       { freq: 146.83, gain: 0.2, every: 1, from: 0.09, to: 0.18 },
     ]),
+    // QTE accessibility cues (#84): start, tick, success, fail.
+    sfx_qte_start: tone(0.12, [
+      { freq: 523.25, gain: 0.16, every: 1, from: 0, to: 0.06 },
+      { freq: 783.99, gain: 0.14, every: 1, from: 0.05, to: 0.12 },
+    ]),
+    sfx_qte_tick: tone(0.04, [{ freq: 880, gain: 0.1, every: 1, from: 0, to: 0.04 }]),
+    sfx_qte_success: tone(0.16, [
+      { freq: 659.25, gain: 0.16, every: 1, from: 0, to: 0.08 },
+      { freq: 987.77, gain: 0.18, every: 1, from: 0.06, to: 0.16 },
+    ]),
+    sfx_qte_fail: tone(0.2, [
+      { freq: 174.61, gain: 0.2, every: 1, from: 0, to: 0.1 },
+      { freq: 130.81, gain: 0.18, every: 1, from: 0.09, to: 0.2 },
+    ]),
     sfx_hit: burst(0.18, 140),
     sfx_heal: tone(0.45, [
       { freq: 523.25, gain: 0.2, every: 1, from: 0, to: 0.35 },

@@ -155,7 +155,6 @@ export function resolveEndingText(state: GameState, endings: EndingDef[] = []): 
 function testSaveSpawn(content: ContentDB): { roomId: string; x: number; y: number } {
   const preferred: Array<{ roomId: string; spawn: string }> = [
     { roomId: 'z3_east_hall', spawn: 'before_exit' },
-    { roomId: 'atelier', spawn: 'before_exit' },
   ];
   for (const entry of preferred) {
     const spawn = content.spawns[entry.roomId]?.[entry.spawn];

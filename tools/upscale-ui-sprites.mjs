@@ -1,8 +1,8 @@
 /**
  * Temporary x16/x4 UI spritesheet upscaler (issue #70, WebP output since #63).
  *
- * BootScene slices `heroes.webp` into 256x384 frames (4 direction columns x
- * 5 hero rows, 1024x1920), `portraits.webp` into 192x192 frames (5 heroes x
+ * BootScene slices `heroes.webp` into 256x384 frames (12 pose/direction columns x
+ * 5 hero rows, 3072x1920; #82), `portraits.webp` into 192x192 frames (5 heroes x
  * 3 expressions, 960x576, #61) and `icons.webp` into 256x256 frames (2D grid, #59). The committed prototype
  * art still uses the old 480x270 density (heroes 64x120, portraits 5 x 32x40,
  * icons 13 x 16x16), so Phaser would get zero frames (#53).
@@ -94,11 +94,18 @@ export async function upscaleSheet(input, sheet) {
   }
   const target = targetSize(sheet);
   const out = Buffer.alloc(target.width * target.height * 4);
-  // When columns line up (heroes 4x5, portraits 5x1 -> 5x3), the target grid
-  // keeps the column layout and repeats missing source rows (portraits #61:
-  // normal fills scared/hurt rows until painted art replaces them). Flat strips
-  // with a different column count (icons 13x1 -> 4x4) are repacked row-major.
-  const rowLayout = sheet.sourceColumns === sheet.targetColumns;
+  // When columns line up (portraits 5x1 -> 5x3), the target grid keeps the
+  // column layout and repeats missing source rows (portraits #61: normal fills
+  // scared/hurt rows until painted art replaces them). Heroes expand 4 idle
+  // direction columns into 12 pose columns by repeating idle into step A/B
+  // (#82 fallback). Flat strips with a different column count (icons 13x1 ->
+  // 4x4) are repacked row-major.
+  const heroPoseExpand =
+    sheet.name === 'heroes' &&
+    sheet.sourceRows === sheet.targetRows &&
+    sheet.targetColumns % sheet.sourceColumns === 0 &&
+    sheet.targetColumns !== sheet.sourceColumns;
+  const rowLayout = sheet.sourceColumns === sheet.targetColumns || heroPoseExpand;
   const sourceFrames = sheet.sourceColumns * sheet.sourceRows;
   const frames = rowLayout
     ? sheet.targetColumns * sheet.targetRows
@@ -106,7 +113,11 @@ export async function upscaleSheet(input, sheet) {
   for (let frame = 0; frame < frames; frame += 1) {
     const dstColumn = frame % sheet.targetColumns;
     const dstRow = Math.floor(frame / sheet.targetColumns);
-    const srcColumn = rowLayout ? dstColumn : frame % sheet.sourceColumns;
+    const srcColumn = heroPoseExpand
+      ? dstColumn % sheet.sourceColumns
+      : rowLayout
+        ? dstColumn
+        : frame % sheet.sourceColumns;
     const srcRow = rowLayout
       ? dstRow % sheet.sourceRows
       : Math.floor(frame / sheet.sourceColumns);

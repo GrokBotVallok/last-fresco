@@ -316,6 +316,7 @@ const ALLOWED_PLACEHOLDERS = new Set([
   'key',
   'total',
   'where',
+  'label',
 ]);
 
 const TEMPLATE_JUNK = [

@@ -6,6 +6,7 @@ import { inputOf, sessionMaybe } from '../ui/registry';
 import { GOLD, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { PROTOTYPE_END_LAYOUT } from '../ui/prototypeEndLayout';
 import { prototypeEndModel } from '../ui/views';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { showTitle } from './flow';
 
@@ -18,6 +19,8 @@ export class PrototypeEndScene extends Phaser.Scene {
   private store: SaveStore = emptyStore();
   private note = '';
   private pending: { slot: 0 | 1 | 2 | 'auto'; label: string } | null = null;
+  private hover = new HoverCursor();
+  private autosaveLine = '';
 
   constructor() {
     super('PrototypeEnd');
@@ -28,9 +31,14 @@ export class PrototypeEndScene extends Phaser.Scene {
     this.cursor = 0;
     this.pending = null;
     this.note = '';
+    this.hover.reset();
+    this.autosaveLine = '';
     this.cameras.main.setBackgroundColor(SCREEN_BG);
     this.store = emptyStore();
-    this.events.once('shutdown', () => this.draw.clear());
+    this.events.once('shutdown', () => {
+      this.hover.reset();
+      this.draw.clear();
+    });
     this.redraw();
   }
 
@@ -228,6 +236,18 @@ export class PrototypeEndScene extends Phaser.Scene {
           width: root.columns.rightWidth,
         });
       }
+      this.loadStore(session);
+      const auto = this.store.autosave;
+      this.autosaveLine = auto
+        ? session.text('prototype_end.autosave', { label: auto.label || auto.savedAt })
+        : '';
+      if (this.autosaveLine) {
+        this.draw.text(colX, y + root.left.notesStepY, this.autosaveLine, {
+          size: root.left.titlesSize,
+          color: MUTED,
+          width: root.left.titlesWidth,
+        });
+      }
     } else if (this.page === 'confirm' && this.pending) {
       this.draw.text(layout.confirm.text.x, layout.confirm.text.y, `${session.text('menu.confirm_load')}\n${this.pending.label}`, {
         size: layout.confirm.text.size,
@@ -249,31 +269,63 @@ export class PrototypeEndScene extends Phaser.Scene {
       rows.forEach((row, index) => {
         const x = rowLayout.firstX + index * rowLayout.stepX;
         const y = rowLayout.y;
-        const text = this.draw.text(x, y, row.label, {
+        const hovered = this.hover.index === index;
+        paintHoverChrome(
+          g,
+          x - rowLayout.zoneOffsetX,
+          y - rowLayout.zoneOffsetY,
+          rowLayout.zoneWidth,
+          rowLayout.zoneHeight,
+          hovered,
+        );
+        const text = this.draw.text(x, y, `${hoverMarker(hovered, session.settings.contrastFocus)}${row.label}`, {
           size: rowLayout.size,
           color: index === this.cursor ? GOLD : INK,
           align: 'center',
           width: rowLayout.width,
         });
         text.setOrigin(0.5, 0);
-        this.draw.zone(x - rowLayout.zoneOffsetX, y - rowLayout.zoneOffsetY, rowLayout.zoneWidth, rowLayout.zoneHeight, () => {
-          this.cursor = index;
-          this.onKey('Enter');
-        });
+        this.draw.zone(
+          x - rowLayout.zoneOffsetX,
+          y - rowLayout.zoneOffsetY,
+          rowLayout.zoneWidth,
+          rowLayout.zoneHeight,
+          () => {
+            this.cursor = index;
+            this.onKey('Enter');
+          },
+          this.hover.bind(index, () => this.redraw()),
+        );
       });
     } else {
       const rowLayout = layout.load.rows;
       rows.forEach((row, index) => {
         const y = rowLayout.firstY + index * rowLayout.stepY;
-        this.draw.text(rowLayout.x, y, row.label, {
+        const hovered = this.hover.index === index;
+        paintHoverChrome(
+          g,
+          rowLayout.zoneX,
+          y - rowLayout.zoneOffsetY,
+          rowLayout.zoneWidth,
+          rowLayout.zoneHeight,
+          hovered,
+        );
+        this.draw.text(rowLayout.x, y, `${hoverMarker(hovered, session.settings.contrastFocus)}${row.label}`, {
           size: rowLayout.size,
           color: index === this.cursor ? GOLD : row.enabled ? INK : MUTED,
           width: rowLayout.width,
         });
-        this.draw.zone(rowLayout.zoneX, y - rowLayout.zoneOffsetY, rowLayout.zoneWidth, rowLayout.zoneHeight, () => {
-          this.cursor = index;
-          this.onKey('Enter');
-        });
+        this.draw.zone(
+          rowLayout.zoneX,
+          y - rowLayout.zoneOffsetY,
+          rowLayout.zoneWidth,
+          rowLayout.zoneHeight,
+          () => {
+            this.cursor = index;
+            this.onKey('Enter');
+          },
+          this.hover.bind(index, () => this.redraw()),
+        );
       });
     }
     if (this.note) {

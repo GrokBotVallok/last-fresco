@@ -17,6 +17,7 @@ import {
   MUTED,
   STRIP_FILL,
 } from '../ui/theme';
+import { HoverCursor, paintHoverChrome } from '../ui/hover';
 import { DrawList, bar, panel } from '../ui/widgets';
 import { findInteract } from '../systems/MovementSystem';
 import { showEnding } from './flow';
@@ -47,6 +48,7 @@ export class UIScene extends Phaser.Scene {
   private lowHpVisible = true;
   private dialogDoneLine: Session['line'] = null;
   private bindings: { offRefresh: () => void; offEnding: () => void } | null = null;
+  private hover = new HoverCursor();
 
   constructor() {
     super('UI');
@@ -57,6 +59,7 @@ export class UIScene extends Phaser.Scene {
     this.lastDialogDraw = 0;
     this.lowHpVisible = true;
     this.dialogDoneLine = null;
+    this.hover.reset();
     this.bindings?.offRefresh();
     this.bindings?.offEnding();
     this.bindings = null;
@@ -71,6 +74,7 @@ export class UIScene extends Phaser.Scene {
       this.bindings?.offRefresh();
       this.bindings?.offEnding();
       this.bindings = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw();
@@ -244,12 +248,21 @@ export class UIScene extends Phaser.Scene {
         chip.setOrigin(1, 0);
         chip.setDepth(10);
         if (exploreHud) {
+          paintHoverChrome(
+            g,
+            chip.x - chip.width - chipLayout.zonePadX,
+            chip.y - chipLayout.zonePadY,
+            chip.width + chipLayout.zonePadX * 2,
+            chipLayout.zoneHeight,
+            this.hover.index === 0,
+          );
           this.draw.zone(
             chip.x - chip.width - chipLayout.zonePadX,
             chip.y - chipLayout.zonePadY,
             chip.width + chipLayout.zonePadX * 2,
             chipLayout.zoneHeight,
             () => session.handleKey('Tab'),
+            this.hover.bind(0, () => this.redraw()),
           );
         }
       }
@@ -308,8 +321,14 @@ export class UIScene extends Phaser.Scene {
       });
       invChip.setDepth(10);
       const invZone = invLayout.zone;
-      this.draw.zone(invZone.x, invZone.y, invZone.width, invZone.height, () =>
-        session.handleKey('KeyI'),
+      paintHoverChrome(g, invZone.x, invZone.y, invZone.width, invZone.height, this.hover.index === 1);
+      this.draw.zone(
+        invZone.x,
+        invZone.y,
+        invZone.width,
+        invZone.height,
+        () => session.handleKey('KeyI'),
+        this.hover.bind(1, () => this.redraw()),
       );
       const journalLayout = bottomLayout.journalChip;
       const journalChip = this.draw.text(journalLayout.x, journalLayout.y, `J ${session.text('ui.journal')}`, {
@@ -319,8 +338,14 @@ export class UIScene extends Phaser.Scene {
       });
       journalChip.setDepth(10);
       const journalZone = journalLayout.zone;
-      this.draw.zone(journalZone.x, journalZone.y, journalZone.width, journalZone.height, () =>
-        session.handleKey('KeyJ'),
+      paintHoverChrome(g, journalZone.x, journalZone.y, journalZone.width, journalZone.height, this.hover.index === 2);
+      this.draw.zone(
+        journalZone.x,
+        journalZone.y,
+        journalZone.width,
+        journalZone.height,
+        () => session.handleKey('KeyJ'),
+        this.hover.bind(2, () => this.redraw()),
       );
     }
   }

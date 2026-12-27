@@ -3,6 +3,8 @@ import { i18nOf, inputOf } from '../ui/registry';
 import { GOLD, GOLD_FILL, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { consumeWarning } from '../ui/settings';
 import { WARNING_LAYOUT } from '../ui/warningLayout';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
+import { loadSettings } from '../ui/settings';
 import { DrawList, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
 const ROWS = [
@@ -18,6 +20,7 @@ const ROWS = [
 export class WarningScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private cursor = 0;
+  private hover = new HoverCursor();
 
   constructor() {
     super('Warning');
@@ -25,10 +28,14 @@ export class WarningScene extends Phaser.Scene {
 
   create(data?: { fromSettings?: boolean }): void {
     this.cursor = 0;
+    this.hover.reset();
     // Mark this page launch as warned (used when the startup toggle is off).
     consumeWarning({ showWarning: true }, typeof sessionStorage !== 'undefined' ? sessionStorage : null);
     this.cameras.main.setBackgroundColor(SCREEN_BG);
-    this.events.once('shutdown', () => this.draw.clear());
+    this.events.once('shutdown', () => {
+      this.hover.reset();
+      this.draw.clear();
+    });
     void data;
     this.redraw();
   }
@@ -90,22 +97,36 @@ export class WarningScene extends Phaser.Scene {
     ROWS.forEach((row, index) => {
       const y = rows.firstY + index * rows.stepY;
       const selected = index === this.cursor;
-      const label = this.draw.text(SCREEN_W / 2, y, text(row.key), {
-        size: rows.size,
-        color: selected ? GOLD : MUTED,
-        align: 'center',
-      });
-      label.setOrigin(0.5, 0);
+      const hovered = this.hover.index === index;
       const zoneX = SCREEN_W / 2 - rows.zoneOffsetX;
       const zoneY = y - rows.zoneOffsetY;
+      paintHoverChrome(g, zoneX, zoneY, rows.zoneWidth, rows.zoneHeight, hovered);
+      const label = this.draw.text(
+        SCREEN_W / 2,
+        y,
+        `${hoverMarker(hovered, loadSettings().contrastFocus)}${text(row.key)}`,
+        {
+          size: rows.size,
+          color: selected ? GOLD : MUTED,
+          align: 'center',
+        },
+      );
+      label.setOrigin(0.5, 0);
       if (selected) {
         g.lineStyle(rows.lineWidth, GOLD_FILL, rows.lineAlpha);
         g.strokeRect(zoneX, zoneY, rows.zoneWidth, rows.zoneHeight);
       }
-      this.draw.zone(zoneX, zoneY, rows.zoneWidth, rows.zoneHeight, () => {
-        this.cursor = index;
-        this.onKey('Enter');
-      });
+      this.draw.zone(
+        zoneX,
+        zoneY,
+        rows.zoneWidth,
+        rows.zoneHeight,
+        () => {
+          this.cursor = index;
+          this.onKey('Enter');
+        },
+        this.hover.bind(index, () => this.redraw()),
+      );
     });
   }
 }

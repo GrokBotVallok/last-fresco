@@ -8,7 +8,9 @@ import { t } from '../core/i18n';
 import { saveContextFor } from '../systems/SaveSystem';
 import { downloadJsonFile, pickJsonFile } from '../ui/saveFiles';
 import { TitleController, type TitleRow } from '../ui/titleController';
+import { loadSettings } from '../ui/settings';
 import { TITLE_BACKDROP_ALPHA, TITLE_BACKDROP_VIEW, TITLE_LAYOUT, TITLE_PANEL, titleLayout } from '../ui/titleLayout';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 import { GOLD, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { debugFlag, querySeed } from './shot';
@@ -31,12 +33,14 @@ export class TitleScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private backdrop: Phaser.Tilemaps.Tilemap | null = null;
   private ctrl: TitleController | null = null;
+  private hover = new HoverCursor();
 
   constructor() {
     super('Title');
   }
 
   create(): void {
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(SCREEN_BG);
     this.ctrl = new TitleController({
       storage: localStorage,
@@ -56,6 +60,7 @@ export class TitleScene extends Phaser.Scene {
       },
     });
     const off = () => {
+      this.hover.reset();
       this.backdrop?.destroy();
       this.backdrop = null;
       this.draw.clear();
@@ -131,18 +136,29 @@ export class TitleScene extends Phaser.Scene {
 
   private drawRow(row: TitleRow, index: number, cursor: number, x: number, y: number, w: number, h: number, size: number): void {
     const rowLayout = TITLE_LAYOUT.row;
-    const text = this.draw.text(x + w / 2, y, row.label, {
+    const hovered = this.hover.index === index;
+    const g = this.draw.gfx();
+    paintHoverChrome(g, x, y + rowLayout.zoneOffsetY, w, h, hovered);
+    const contrast = loadSettings().contrastFocus;
+    const text = this.draw.text(x + w / 2, y, `${hoverMarker(hovered, contrast)}${row.label}`, {
       size,
       color: index === cursor ? GOLD : INK,
       align: 'center',
       width: w - rowLayout.widthGap,
     });
     text.setOrigin(0.5, 0);
-    this.draw.zone(x, y + rowLayout.zoneOffsetY, w, h, () => {
-      this.controller.cursor = index;
-      void row.run();
-      if (this.scene.isActive()) this.redraw();
-    });
+    this.draw.zone(
+      x,
+      y + rowLayout.zoneOffsetY,
+      w,
+      h,
+      () => {
+        this.controller.cursor = index;
+        void row.run();
+        if (this.scene.isActive()) this.redraw();
+      },
+      this.hover.bind(index, () => this.redraw()),
+    );
   }
 
   private redraw(): void {

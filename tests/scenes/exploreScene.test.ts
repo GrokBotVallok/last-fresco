@@ -407,7 +407,7 @@ describe('ExploreScene behaviour', () => {
         const pos = heroPosition(group.x, group.y, entry.index, entry.active);
         expect(sprite?.x).toBe(pos.x);
         expect(sprite?.y).toBe(pos.y);
-        expect(sprite?.frame).toBe((rowById.get(entry.id) ?? 0) * 4 + DIR_FRAME[group.dir]);
+        expect(sprite?.frame).toBe((rowById.get(entry.id) ?? 0) * HERO_SHEET_COLUMNS + DIR_FRAME[group.dir]);
         expect(sprite?.originX).toBe(0.5);
         expect(sprite?.originY).toBe(1);
         expect(sprite?.alpha).toBe(entry.active ? 1 : INACTIVE_GROUP_ALPHA);
@@ -418,7 +418,7 @@ describe('ExploreScene behaviour', () => {
             (entry.active ? EXPLORE_DEPTH.activeGroupBonus : 0),
         );
       });
-      expect(heroes.some((image) => image.frame === (rowById.get('lera') ?? 0) * 4 + DIR_FRAME.e)).toBe(false);
+      expect(heroes.some((image) => image.frame === (rowById.get('lera') ?? 0) * HERO_SHEET_COLUMNS + DIR_FRAME.e)).toBe(false);
 
       const names = host.liveTexts().filter((entry) => entry.originX === 0.5 && entry.originY === 1);
       expect(names).toHaveLength(2);

@@ -204,6 +204,27 @@ describe('endings', () => {
     expect(state.groups.length).toBeGreaterThan(0);
     const roomId = state.groups[0].roomId;
     expect(db.rooms.some((room) => room.id === roomId)).toBe(true);
+    expect(roomId).not.toBe('atelier');
+  });
+
+  it('spawns test saves in a real content room and never the legacy atelier id (#85)', async () => {
+    const db = await content();
+    const source = await import('node:fs').then((fs) =>
+      fs.readFileSync(new URL('../../src/systems/EndingSystem.ts', import.meta.url), 'utf8'),
+    );
+    expect(source).not.toContain("'atelier'");
+    const aliveIds = db.heroes.slice(0, 1).map((hero) => hero.id);
+    const state = materializeTestSave(db, {
+      id: 'atelier_probe',
+      endingId: 'ending_0',
+      alive: aliveIds,
+      flags: [],
+    });
+    const roomId = state.groups[0]?.roomId;
+    expect(roomId).toBeTruthy();
+    expect(roomId).not.toBe('atelier');
+    expect(db.rooms.some((room) => room.id === roomId)).toBe(true);
+    expect(db.spawns[roomId!]).toBeTruthy();
   });
 
   it('materializes truthCount and finalChoice from the test-save schema', async () => {

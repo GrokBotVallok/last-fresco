@@ -16,6 +16,7 @@ import {
   STRIP_FILL_CSS,
 } from '../ui/theme';
 import { formatPlayTime } from '../ui/views';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel, toastOverlay } from '../ui/widgets';
 
 export class SaveScene extends Phaser.Scene {
@@ -24,6 +25,7 @@ export class SaveScene extends Phaser.Scene {
   private confirmSlot: number | null = null;
   private store: SaveStore = emptyStore();
   private note = '';
+  private hover = new HoverCursor();
 
   constructor() {
     super('Save');
@@ -33,6 +35,7 @@ export class SaveScene extends Phaser.Scene {
     this.cursor = 0;
     this.confirmSlot = null;
     this.note = '';
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(STRIP_FILL_CSS);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
@@ -43,6 +46,7 @@ export class SaveScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       offRefresh();
       if (session.menuKey === handler) session.menuKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.reload(session);
@@ -127,8 +131,10 @@ export class SaveScene extends Phaser.Scene {
       const y = s.startY + index * s.stepY;
       const label = this.slotLabel(session, index);
       const selected = this.cursor === index;
+      const hovered = this.hover.index === index;
+      paintHoverChrome(g, s.panelX, y, s.panelWidth, s.panelHeight, hovered);
       panel(g, s.panelX, y, s.panelWidth, s.panelHeight, selected ? SELECTED_FILL : HINT_FILL, s.panelAlpha);
-      this.draw.text(s.labelX, y + s.labelOffsetY, label, {
+      this.draw.text(s.labelX, y + s.labelOffsetY, `${hoverMarker(hovered, session.settings.contrastFocus)}${label}`, {
         size: s.labelSize,
         color: selected ? GOLD : INK,
         width: s.labelWidth,
@@ -140,10 +146,17 @@ export class SaveScene extends Phaser.Scene {
           color: selected ? GOLD : MUTED,
         })
         .setOrigin(1, 0);
-      this.draw.zone(s.panelX, y, s.panelWidth, s.panelHeight, () => {
-        this.cursor = index;
-        this.onKey('Enter', session);
-      });
+      this.draw.zone(
+        s.panelX,
+        y,
+        s.panelWidth,
+        s.panelHeight,
+        () => {
+          this.cursor = index;
+          this.onKey('Enter', session);
+        },
+        this.hover.bind(index, () => this.redraw(session)),
+      );
       if (this.confirmSlot === index) {
         this.draw.text(s.labelX, y + s.overwriteOffsetY, session.text('save.overwrite'), {
           size: s.overwriteSize,
@@ -159,6 +172,14 @@ export class SaveScene extends Phaser.Scene {
         color: this.cursor === L.close.rowIndex ? GOLD : INK,
       })
       .setOrigin(0.5, 0);
+    paintHoverChrome(
+      g,
+      SCREEN_W / 2 - L.close.zoneOffsetX,
+      closeY,
+      L.close.zoneWidth,
+      L.close.zoneHeight,
+      this.hover.index === L.close.rowIndex,
+    );
     this.draw.zone(
       SCREEN_W / 2 - L.close.zoneOffsetX,
       closeY,
@@ -168,6 +189,7 @@ export class SaveScene extends Phaser.Scene {
         this.cursor = L.close.rowIndex;
         this.onKey('Enter', session);
       },
+      this.hover.bind(L.close.rowIndex, () => this.redraw(session)),
     );
     if (this.note) {
       this.draw.text(L.note.x, L.note.y, this.note, {

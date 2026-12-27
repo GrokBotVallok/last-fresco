@@ -5,11 +5,13 @@ import { sessionOf } from '../ui/registry';
 import { GOLD, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { finalChoiceViewModel } from '../ui/endingView';
 import { hintById } from '../ui/tutorial';
+import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
 
 export class FinalChoiceScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private cursor = 0;
+  private hover = new HoverCursor();
 
   constructor() {
     super('FinalChoice');
@@ -17,12 +19,14 @@ export class FinalChoiceScene extends Phaser.Scene {
 
   create(): void {
     this.cursor = 0;
+    this.hover.reset();
     this.cameras.main.setBackgroundColor(SCREEN_BG);
     const session = sessionOf(this);
     const handler = (code: string) => this.onKey(code, session);
     session.finalChoiceKey = handler;
     this.events.once('shutdown', () => {
       if (session.finalChoiceKey === handler) session.finalChoiceKey = null;
+      this.hover.reset();
       this.draw.clear();
     });
     this.redraw(session);
@@ -72,9 +76,18 @@ export class FinalChoiceScene extends Phaser.Scene {
     model.options.forEach((option, index) => {
       const y = L.options.firstY + index * L.options.stepY;
       const selected = index === this.cursor;
+      const hovered = this.hover.index === index;
+      paintHoverChrome(
+        g,
+        SCREEN_W / 2 - L.options.zoneWidth / 2,
+        y,
+        L.options.zoneWidth,
+        L.options.zoneHeight,
+        hovered,
+      );
       const prefix = selected && session.settings.contrastFocus ? '› ' : '';
       this.draw
-        .text(SCREEN_W / 2, y, `${prefix}${session.text(option.labelKey)}`, {
+        .text(SCREEN_W / 2, y, `${hoverMarker(hovered, session.settings.contrastFocus)}${prefix}${session.text(option.labelKey)}`, {
           size: L.options.size,
           color: selected ? GOLD : INK,
           align: 'center',
@@ -90,6 +103,7 @@ export class FinalChoiceScene extends Phaser.Scene {
           this.cursor = index;
           session.chooseFinalChoice(option.id);
         },
+        this.hover.bind(index, () => this.redraw(session)),
       );
     });
     const hint = session.peekHint();

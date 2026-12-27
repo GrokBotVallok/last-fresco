@@ -115,6 +115,22 @@ describe('FullSpec canonical lists (F0; PLAN-NEXT §3.3)', () => {
     expect(Full.SEVERSKY_DEAD_FLAG).toBe('boss_seversky_dead');
   });
 
+  it('declares the locked-exit and open-retreat tables', () => {
+    expect(Full.FULL_LOCKED_EXITS.map((exit) => `${exit.room}->${exit.to}`)).toEqual([
+      'z4_corridor->z5_greenhouse',
+      'z5_greenhouse->z4_corridor',
+      'z5_gazebo->z6_stairs',
+      'z6_stairs->z5_gazebo',
+      'z7_vault->z8_gallery',
+      'z8_gallery->z8_hall',
+    ]);
+    expect(Full.FULL_OPEN_RETREATS.map((exit) => `${exit.room}->${exit.to}`)).toEqual([
+      'z7_entry->z2_kitchen',
+      'z8_gallery->z7_vault',
+      'z8_hall->z8_gallery',
+    ]);
+  });
+
   it('lists the full asset pack on top of the prototype baseline', () => {
     for (const asset of [
       'art/sprites/boss_damp.webp',
@@ -236,6 +252,33 @@ describe('validateFull — endings, test saves and final choice', () => {
     expect(errors).toContain('full: missing setFinalChoice action for leave');
     expect(errors).toContain('full: final choice must be gated by truthAtLeast 5');
   });
+
+  it('binds the truth gate to the final-choice event, not to any other event', () => {
+    const db = clone();
+    const choice = eventOf(db, 'ev_final_choice');
+    choice.elseIf = (choice.elseIf ?? []).filter((branch) => !JSON.stringify(branch.if).includes('truthAtLeast'));
+    const note = eventOf(db, 'ev_note_01');
+    note.if = [...(note.if ?? []), { truthAtLeast: 5 }];
+    expect(fullErrors(db)).toContain('full: final choice must be gated by truthAtLeast 5');
+  });
+
+  it('binds the boss_seversky_dead gate to the final-choice event', () => {
+    const db = clone();
+    const choice = eventOf(db, 'ev_final_choice');
+    delete choice.if;
+    const note = eventOf(db, 'ev_note_01');
+    note.if = [...(note.if ?? []), { flag: 'boss_seversky_dead' }];
+    expect(fullErrors(db)).toContain('full: final choice must be gated by boss_seversky_dead');
+  });
+
+  it('accepts the truth gate nested inside anyOf/allOf', () => {
+    const db = clone();
+    const choice = eventOf(db, 'ev_final_choice');
+    const branch = choice.elseIf?.[2];
+    if (!branch) throw new Error('ev_final_choice branch');
+    branch.if = [{ allOf: [{ anyOf: [{ truthAtLeast: 5 }] }] }];
+    expect(fullErrors(db)).toEqual([]);
+  });
 });
 
 describe('validateFull — boss_seversky vulnerability branches', () => {
@@ -320,6 +363,12 @@ describe('validateFull — doors without lockpicks and boss rewards', () => {
     const db = clone();
     eventOf(db, 'ev_coal_chute').if = [{ hasItem: { item: 'lockpicks', scope: 'any' } }];
     expect(fullErrors(db)).toContain('full: event ev_coal_chute must not depend on lockpicks (coal chute)');
+  });
+
+  it('rejects a coal chute that does not return to z7_entry', () => {
+    const db = clone();
+    removeActions(db, 'ev_coal_chute', (action) => 'teleport' in action);
+    expect(fullErrors(db)).toContain('full: coal chute must return to z7_entry');
   });
 
   it('rejects sealing the Z8 collapse retreat behind a flag', () => {

@@ -1462,6 +1462,39 @@ function fullRoomZone(roomId: string): Full.FullZone | undefined {
   return (Full.FULL_ROOM_ZONES as Readonly<Record<string, Full.FullZone>>)[roomId];
 }
 
+function collectPositiveFlags(condition: Condition, out: Set<string>): void {
+  if ('flag' in condition) out.add(condition.flag);
+  else if ('anyOf' in condition) for (const entry of condition.anyOf) collectPositiveFlags(entry, out);
+  else if ('allOf' in condition) for (const entry of condition.allOf) collectPositiveFlags(entry, out);
+}
+
+function conditionHasTruthAtLeast(condition: Condition, value: number): boolean {
+  if ('truthAtLeast' in condition) return condition.truthAtLeast >= value;
+  if ('anyOf' in condition) return condition.anyOf.some((entry) => conditionHasTruthAtLeast(entry, value));
+  if ('allOf' in condition) return condition.allOf.some((entry) => conditionHasTruthAtLeast(entry, value));
+  return false;
+}
+
+function conditionHasFinalChoice(condition: Condition): boolean {
+  if ('finalChoice' in condition) return true;
+  if ('anyOf' in condition) return condition.anyOf.some(conditionHasFinalChoice);
+  if ('allOf' in condition) return condition.allOf.some(conditionHasFinalChoice);
+  if ('not' in condition) return conditionHasFinalChoice(condition.not);
+  return false;
+}
+
+/** Top-level gate: positive `flag` on the branch, or a `flagNot` guard before the rest of the event. */
+function eventGatesOnFlag(event: EventDef, flag: string): boolean {
+  const top = event.if ?? [];
+  if (top.some((condition) => conditionHasFlag(condition, flag, false))) return true;
+  if (top.some((condition) => conditionHasFlag(condition, flag, true))) {
+    return (event.elseIf?.length ?? 0) > 0 || (event.else?.length ?? 0) > 0;
+  }
+  return (event.elseIf ?? []).some((branch) =>
+    branch.if.some((condition) => conditionHasFlag(condition, flag, false)),
+  );
+}
+
 function validateFull(content: ContentDB, opts: ValidateOptions, errors: string[]): void {
   const fail = (message: string) => errors.push(`full: ${message}`);
   const checkExactSet = (
@@ -1649,38 +1682,45 @@ function validateFull(content: ContentDB, opts: ValidateOptions, errors: string[
   ]) {
     if (!ending3Variants.has(variant)) fail(`ending_3 test saves must cover text variant ${variant}`);
   }
+  // --- Final choice: both actions and the truth/boss gates on the choice flow (FULL-DESIGN §4.1) ---
+  const setterEvents = content.events.filter((event) =>
+    eventHasAction(content, event.id, (action) => 'setFinalChoice' in action),
+  );
   const finalChoices = new Set<string>();
-  let hasThresholdGate = false;
-  for (const event of content.events) {
+  for (const event of setterEvents) {
     eventActions(event, (action) => {
       if ('setFinalChoice' in action) finalChoices.add(action.setFinalChoice.choice);
-      if ('if' in action) {
-        for (const condition of action.if.if) {
-          if ('truthAtLeast' in condition && condition.truthAtLeast === Full.TRUTH_THRESHOLD) {
-            hasThresholdGate = true;
-          }
-        }
-      }
     });
-  }
-  for (const event of content.events) {
-    for (const condition of eventConditions(event)) {
-      if ('truthAtLeast' in condition && condition.truthAtLeast === Full.TRUTH_THRESHOLD) {
-        hasThresholdGate = true;
-      }
-    }
   }
   for (const choice of Full.FINAL_CHOICES) {
     if (!finalChoices.has(choice)) fail(`missing setFinalChoice action for ${choice}`);
   }
-  if (!hasThresholdGate) fail(`final choice must be gated by truthAtLeast ${Full.TRUTH_THRESHOLD}`);
-  const severskyGate = content.events.some((event) =>
-    eventConditions(event).some(
-      (condition) =>
-        conditionHasFlag(condition, Full.SEVERSKY_DEAD_FLAG, false) ||
-        conditionHasFlag(condition, Full.SEVERSKY_DEAD_FLAG, true),
-    ),
+  // The setter actions sit behind a "choice ready" flag; the final-choice event is the setter
+  // events plus every event they run, and it must own both gates.
+  const choiceReadyFlags = new Set<string>();
+  for (const event of setterEvents) {
+    for (const condition of eventConditions(event)) collectPositiveFlags(condition, choiceReadyFlags);
+  }
+  const finalChoiceFlow = eventClosure(content, setterEvents.map((event) => event.id));
+  const isChoiceEvent = (event: EventDef): boolean =>
+    eventHasAction(content, event.id, (action) => 'setFinalChoice' in action || 'ending' in action) ||
+    eventFlagBranches(event).some((branch) => choiceReadyFlags.has(branch.flag)) ||
+    eventConditions(event).some((condition) => conditionHasFinalChoice(condition));
+  const choiceGateEvents = content.events.filter(
+    (event) => finalChoiceFlow.has(event.id) && isChoiceEvent(event),
   );
+  const thresholdGate = choiceGateEvents.some(
+    (event) =>
+      (eventHasAction(content, event.id, (action) => 'setFinalChoice' in action) &&
+        eventConditions(event).some((condition) => conditionHasTruthAtLeast(condition, Full.TRUTH_THRESHOLD))) ||
+      eventFlagBranches(event).some(
+        (branch) =>
+          choiceReadyFlags.has(branch.flag) &&
+          branch.conditions.some((condition) => conditionHasTruthAtLeast(condition, Full.TRUTH_THRESHOLD)),
+      ),
+  );
+  if (!thresholdGate) fail(`final choice must be gated by truthAtLeast ${Full.TRUTH_THRESHOLD}`);
+  const severskyGate = choiceGateEvents.some((event) => eventGatesOnFlag(event, Full.SEVERSKY_DEAD_FLAG));
   if (!severskyGate) fail(`final choice must be gated by ${Full.SEVERSKY_DEAD_FLAG}`);
 
   // --- Items: categories, keys and battle effects (FULL-DESIGN §7) ---
@@ -1763,7 +1803,7 @@ function validateFull(content: ContentDB, opts: ValidateOptions, errors: string[
   }
 
   // --- boss_seversky: phases, fog, summon and both vulnerability branches (FULL-DESIGN §6.2, §8) ---
-  const seversky = monsterById(content, 'boss_seversky');
+  const seversky = monsterById(content, Full.SEVERSKY_ID);
   if (seversky) {
     if (seversky.fog !== true) fail('monster boss_seversky must have fog:true');
     if (
@@ -1985,8 +2025,8 @@ function validateFull(content: ContentDB, opts: ValidateOptions, errors: string[
     fail(`${Full.COAL_CHUTE.entryRoom} hatch must keep the coal chute fallback (${Full.COAL_CHUTE.encounter})`);
   }
   if (
-    cellarOpeners.length > 0 &&
-    !cellarOpeners.some((event) => eventChainHasTeleport(content, [event.id], Full.COAL_CHUTE.room))
+    coalEvents.length > 0 &&
+    !coalEvents.some((event) => eventChainHasTeleport(content, [event.id], Full.COAL_CHUTE.room))
   ) {
     fail(`coal chute must return to ${Full.COAL_CHUTE.room}`);
   }
@@ -2011,15 +2051,8 @@ function validateFull(content: ContentDB, opts: ValidateOptions, errors: string[
     if (!exit) fail(`${label}: room ${roomId} must have an exit to ${to}`);
     else if (exit.requires !== undefined) fail(`${label}: exit ${roomId}->${to} must not require a flag`);
   };
-  requireExitFlag('z4_corridor', 'z5_greenhouse', Full.LOCK_FLAGS.garden, 'z5 door');
-  requireExitFlag('z5_greenhouse', 'z4_corridor', Full.LOCK_FLAGS.garden, 'z5 door');
-  requireExitFlag('z5_gazebo', 'z6_stairs', Full.LOCK_FLAGS.tower, 'z6 door');
-  requireExitFlag('z6_stairs', 'z5_gazebo', Full.LOCK_FLAGS.tower, 'z6 door');
-  requireExitFlag('z7_vault', 'z8_gallery', Full.bossDeadFlag('boss_keeper'), 'z8 secret stairs');
-  requireExitFlag('z8_gallery', 'z8_hall', Full.LOCK_FLAGS.hall, 'z8 hall door');
-  requireFreeExit('z7_entry', 'z2_kitchen', 'coal chute retreat');
-  requireFreeExit('z8_gallery', 'z7_vault', 'z8 retreat');
-  requireFreeExit('z8_hall', 'z8_gallery', 'z8 collapse retreat');
+  for (const exit of Full.FULL_LOCKED_EXITS) requireExitFlag(exit.room, exit.to, exit.flag, exit.label);
+  for (const exit of Full.FULL_OPEN_RETREATS) requireFreeExit(exit.room, exit.to, exit.label);
 
   const towerOpeners = eventSettingFlagEvents(content, Full.LOCK_FLAGS.tower);
   if (towerOpeners.length === 0) {

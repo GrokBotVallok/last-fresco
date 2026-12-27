@@ -18,7 +18,13 @@ import {
   CASSETTE_02_ID,
   CASSETTE_IDS as CANONICAL_CASSETTE_IDS,
 } from '../core/cassetteConfig';
-import { FINAL_CHOICE_VALUES, TRUTH_COUNT_COUNTER, TRUTH_COUNT_THRESHOLD } from '../core/finalConfig';
+import {
+  BOSS_SEVERSKY_DEAD_FLAG,
+  BOSS_SEVERSKY_ID,
+  FINAL_CHOICE_VALUES,
+  TRUTH_COUNT_COUNTER,
+  TRUTH_COUNT_THRESHOLD,
+} from '../core/finalConfig';
 import {
   QTE_BEAM_FAIL_DAMAGE,
   QTE_BEAM_ID,
@@ -255,7 +261,14 @@ export const FULL_MONSTERS = [
 ] as const;
 
 /** Four bosses. */
-export const FULL_BOSSES = ['boss_butler', 'boss_damp', 'boss_keeper', 'boss_seversky'] as const;
+/** Boss ids (canon; `boss_seversky` reuses `core/finalConfig`). */
+export const BOSS_BUTLER_ID = 'boss_butler';
+export const BOSS_DAMP_ID = 'boss_damp';
+export const BOSS_KEEPER_ID = 'boss_keeper';
+export const SEVERSKY_ID = BOSS_SEVERSKY_ID;
+
+/** Four bosses. */
+export const FULL_BOSSES = [BOSS_BUTLER_ID, BOSS_DAMP_ID, BOSS_KEEPER_ID, SEVERSKY_ID] as const;
 
 /** All 10 monsters of the full version. */
 export const FULL_MONSTER_IDS = [...FULL_MONSTERS, ...FULL_BOSSES] as const;
@@ -399,7 +412,7 @@ export const ENDING_3 = ENDING_3_ID;
 export const FINAL_CHOICES = FINAL_CHOICE_VALUES;
 
 /** Flag set when the final boss dies; the final choice is gated by it (docs/FULL-DESIGN.md §4.1). */
-export const SEVERSKY_DEAD_FLAG = bossDeadFlag('boss_seversky');
+export const SEVERSKY_DEAD_FLAG = BOSS_SEVERSKY_DEAD_FLAG;
 
 // --- Mechanics of the full version (docs/FULL-DESIGN.md §5) ---
 
@@ -445,6 +458,23 @@ export const LOCK_FLAGS = {
 
 /** Alternative Z5 path: `crowbar` needs two living heroes; glass is solo-safe. */
 export const CROWBAR_ITEM = 'crowbar';
+
+/** Exit flag contract of the full version (docs/FULL-DESIGN.md §8.1). */
+export const FULL_LOCKED_EXITS = [
+  { room: 'z4_corridor', to: 'z5_greenhouse', flag: LOCK_FLAGS.garden, label: 'z5 door' },
+  { room: 'z5_greenhouse', to: 'z4_corridor', flag: LOCK_FLAGS.garden, label: 'z5 door' },
+  { room: 'z5_gazebo', to: 'z6_stairs', flag: LOCK_FLAGS.tower, label: 'z6 door' },
+  { room: 'z6_stairs', to: 'z5_gazebo', flag: LOCK_FLAGS.tower, label: 'z6 door' },
+  { room: 'z7_vault', to: 'z8_gallery', flag: bossDeadFlag(BOSS_KEEPER_ID), label: 'z8 secret stairs' },
+  { room: 'z8_gallery', to: 'z8_hall', flag: LOCK_FLAGS.hall, label: 'z8 hall door' },
+] as const;
+
+/** Retreats that never close: ceiling collapses and the coal chute always let you return (§8). */
+export const FULL_OPEN_RETREATS = [
+  { room: COAL_CHUTE.room, to: COAL_CHUTE.entryRoom, label: 'coal chute retreat' },
+  { room: 'z8_gallery', to: 'z7_vault', label: 'z8 retreat' },
+  { room: 'z8_hall', to: 'z8_gallery', label: 'z8 collapse retreat' },
+] as const;
 
 // --- Full-version goals (PLAN-NEXT §3.3; docs/FULL-DESIGN.md §8) ---
 

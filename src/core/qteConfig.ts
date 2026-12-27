@@ -22,7 +22,7 @@ export const QTE_BEAM_FAIL_DAMAGE = 14;
 export const QTE_FAIL_TARGET_LEADER = 'leader';
 
 /**
- * Expected full-version QTE table for tests and the future `FullSpec.QTE_EXPECTED`.
+ * Expected full-version QTE table for tests and `FullSpec.FULL_QTE`.
  * Settings «Увеличенное окно QTE» still apply +50% in `Session` (2250 / 1800 ms).
  */
 export const FULL_QTE_EXPECTED = {

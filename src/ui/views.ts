@@ -1,7 +1,9 @@
 import type { ContentDB } from '../core/ContentLoader';
+import { cassetteHeardFlag } from '../core/constants';
 import { t } from '../core/i18n';
 import type { GameState, I18nTree, NoteKind } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
+import { FULL_MODE, type ContentMode } from '../systems/PrototypeSpec';
 
 /** Formats play time as mm:ss, or h:mm:ss once the hour is reached. */
 export function formatPlayTime(seconds: number): string {
@@ -31,6 +33,13 @@ export interface JournalDocView {
   imageKey: string;
   truth: boolean;
   bodyKey: string;
+  /** Cassette playback state; unused for notes and frescoes. */
+  heard?: boolean;
+}
+
+/** Full content enables the cassette tab; the prototype snapshot keeps the stub. */
+export function journalCassettesEnabled(mode: ContentMode | string | undefined): boolean {
+  return mode === FULL_MODE;
 }
 
 export interface JournalModel {
@@ -47,11 +56,19 @@ export function journalModel(
   i18n: I18nTree,
 ): JournalModel {
   const found = new Set(state.notesFound);
+  const bag = new Set(state.storyBag);
   const toView = (id: string): JournalDocView | null => {
     const def = content.notes.find((entry) => entry.id === id);
-    if (!def || !found.has(def.id)) return null;
+    if (!def) return null;
+    const cassetteFound = def.kind === 'cassette' && (bag.has(def.id) || found.has(def.id));
+    if (def.kind === 'cassette') {
+      if (!cassetteFound) return null;
+    } else if (!found.has(def.id)) {
+      return null;
+    }
     const imageKey =
       def.id === 'fresco_02' && state.flags.read_fresco_02 === true ? 'fresco_02_revealed' : def.id;
+    const heardFlag = def.flagOnHeard ?? cassetteHeardFlag(def.id);
     return {
       id: def.id,
       kind: def.kind,
@@ -59,6 +76,7 @@ export function journalModel(
       imageKey,
       truth: def.truth === 1,
       bodyKey: def.kind === 'fresco' && state.flags.read_fresco_02 === true && def.revealedKey ? def.revealedKey : def.bodyKey,
+      heard: def.kind === 'cassette' ? state.flags[heardFlag] === true : undefined,
     };
   };
   const all = content.notes
@@ -67,7 +85,7 @@ export function journalModel(
   return {
     notes: all.filter((entry) => entry.kind === 'note'),
     frescoes: all.filter((entry) => entry.kind === 'fresco'),
-    cassettes: [],
+    cassettes: all.filter((entry) => entry.kind === 'cassette'),
     truth: state.counters.truth_count ?? 0,
     totalFound: all.length,
   };

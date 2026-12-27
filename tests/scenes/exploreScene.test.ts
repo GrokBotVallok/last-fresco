@@ -306,6 +306,7 @@ function attachExplore(session: Session, options: { tilemap?: boolean } = {}) {
           record.depth = depth;
           return node;
         },
+        setScrollFactor: () => node,
         setAlpha: () => node,
         destroy: () => {
           record.destroyed = true;

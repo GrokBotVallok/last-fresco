@@ -49,6 +49,8 @@ export const TIMER_PAUSED_MODES = [
   'menu',
   'ending',
   'prototypeEnd',
+  'finalChoice',
+  'rhythm',
 ] as const;
 
 export function timersPausedInMode(mode: string): boolean {

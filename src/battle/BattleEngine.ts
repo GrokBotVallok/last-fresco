@@ -196,6 +196,16 @@ export class BattleEngine {
     return this.enemies.filter((enemy) => enemy.alive);
   }
 
+  /** All enemy combatants, including summoned shadows and the fallen. */
+  enemyList(): Combatant[] {
+    return [...this.enemies];
+  }
+
+  /** True when this combatant was spawned by a boss summon this fight. */
+  isSummoned(id: string): boolean {
+    return this.summonedIds.has(id);
+  }
+
   /** Effective DEF of a combatant for the current round. */
   effectiveDef(target: Combatant | string): number {
     const combatant = typeof target === 'string' ? this.combatant(target) : target;

@@ -33,6 +33,10 @@ export const BATTLE_COLORS = {
   over: 0x1c232b,
   target: 0xd9b36a,
   contrastFocus: 0xe2b14a,
+  /** Fog wash over the enemy row while `fog` is active (FULL-DESIGN §6.2). */
+  fogWash: 0x3f5e73,
+  /** Layers-block status uses danger plus the text label, never colour alone. */
+  layersBlock: 0xe07060,
   enemyHp: 0xd9433a,
   heroHp: 0x9aa394,
   heroHpDead: 0x5a4038,
@@ -53,6 +57,8 @@ export const BATTLE_ALPHA = {
   targetLine: 1,
   contrastFocus: 0.9,
   deadEnemy: 0.25,
+  fogWash: 0.42,
+  fogWashReduced: 0.18,
 } as const;
 
 /**
@@ -104,6 +110,14 @@ export const BATTLE_LAYOUT = {
     textY: px(25),
     statusGap: px(10),
     statusWidth: px(240),
+    hudY: px(25),
+  },
+  /** Fog / phase / layers strip under the target plate. */
+  fullHud: {
+    x: px(8),
+    y: px(40),
+    size: px(8),
+    width: SCREEN_W - px(16),
   },
   /** Enemy row: base ground y 122, 256/320 sprites, 320 step, HP bar 44×4 at y 138 → ×4. */
   enemy: {

@@ -28,6 +28,8 @@ export const ENDING_LAYOUT = {
       size: px(8),
       width: CONTENT_W,
       mutedIndex: 4,
+      /** Full mode drops the prototype "/ 3" line, so the died row moves up by one. */
+      mutedIndexFull: 3,
     },
     buttons: {
       firstX: px(140),

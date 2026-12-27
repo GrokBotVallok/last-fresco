@@ -53,6 +53,9 @@ export const MAP_LAYOUT = {
     fillAlpha: 0.9,
     labelOffsetY: px(5),
     labelSize: px(8),
+    /** Smaller labels when the full 22-room plan is drawn into the same map area. */
+    labelSizeDense: px(6),
+    denseRoomCount: 12,
     labelMinWidth: px(40),
     labelPadX: px(4),
     unknownSize: px(10),
@@ -85,8 +88,9 @@ export const MAP_LAYOUT = {
 
 /** Journal screen: tabs, list and document preview (base 480×270 values ×4). */
 export const JOURNAL_LAYOUT = {
-  /** Index of the cassettes tab, which is still a non-selectable stub. */
+  /** Index of the cassettes tab. Prototype content keeps it as a stub; full content activates it. */
   stubTab: 2,
+  cassetteTab: 2,
   backdropAlpha: 0.85,
   panel: {
     x: px(10),
@@ -145,6 +149,19 @@ export const JOURNAL_LAYOUT = {
     frescoTitleOffsetY: px(72),
     frescoTitleWidth: SCREEN_W - px(260),
     frescoTruthOffsetY: px(96),
+    /** Cassette cover preview uses the note 64×80 box. */
+    cassetteImageWidth: px(64),
+    cassetteImageHeight: px(80),
+    cassetteTitleOffsetY: px(8),
+    cassetteBodyOffsetY: px(36),
+    cassetteBodyWidth: SCREEN_W - px(252) - px(86),
+    listenRight: px(24),
+    listenY: px(206),
+    listenSize: px(10),
+    listenZoneX: SCREEN_W - px(140),
+    listenZoneY: px(202),
+    listenZoneWidth: px(122),
+    listenZoneHeight: px(20),
     /** "Open" label is right-aligned 24 px from the screen edge. */
     openRight: px(24),
     openY: px(206),

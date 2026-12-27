@@ -18,7 +18,18 @@ export const HINT_FLAG_PREFIX = 'ui_tut_';
 /** 03 §1.2 п.5: a not-yet-done hint repeats no more often than once per 20 s. */
 export const HINT_REPEAT_MS = 20_000;
 
-export type HintId = (typeof HINT_IDS)[number];
+/** Full-version hint ids (F9 #117). Kept out of PrototypeSpec so the snapshot stays frozen. */
+export const FULL_HINT_IDS = [
+  'ui_tut_cassettes',
+  'ui_tut_fog',
+  'ui_tut_layers',
+  'ui_tut_repaint',
+  'ui_tut_rhythm',
+  'ui_tut_final_choice',
+  'ui_tut_map_full',
+] as const;
+
+export type HintId = (typeof HINT_IDS)[number] | (typeof FULL_HINT_IDS)[number];
 
 export interface HintContext {
   state: GameState;
@@ -460,7 +471,72 @@ export const HINT_CATALOG: readonly HintDef[] = [
   },
 ];
 
-const BY_ID = new Map<string, HintDef>(HINT_CATALOG.map((def) => [def.id, def]));
+const FULL_HINT_CATALOG: readonly HintDef[] = [
+  {
+    id: 'ui_tut_cassettes',
+    textKey: 'hint.ui_tut_cassettes',
+    modes: ['journal', 'explore'],
+    oneShot: true,
+    show: (ctx) =>
+      ctx.state.storyBag.includes('cassette_01') ||
+      ctx.state.storyBag.includes('cassette_02') ||
+      ctx.state.notesFound.includes('cassette_01') ||
+      ctx.state.notesFound.includes('cassette_02'),
+  },
+  {
+    id: 'ui_tut_fog',
+    textKey: 'hint.ui_tut_fog',
+    modes: BATTLE,
+    oneShot: true,
+    show: (ctx) => ctx.event === 'battle_fog',
+    triggerEvent: 'battle_fog',
+  },
+  {
+    id: 'ui_tut_layers',
+    textKey: 'hint.ui_tut_layers',
+    modes: BATTLE,
+    oneShot: true,
+    triggerEvent: 'battle_layers',
+    show: (ctx) => ctx.event === 'battle_layers',
+  },
+  {
+    id: 'ui_tut_repaint',
+    textKey: 'hint.ui_tut_repaint',
+    modes: EXPLORE,
+    oneShot: true,
+    show: (ctx) => roomOf(ctx) === 'z6_top',
+  },
+  {
+    id: 'ui_tut_rhythm',
+    textKey: 'hint.ui_tut_rhythm',
+    modes: ['explore', 'rhythm'],
+    oneShot: true,
+    show: (ctx) => roomOf(ctx) === 'z5_pumproom' && !flag(ctx, 'z5_pump_solved'),
+    obsolete: (ctx) => flag(ctx, 'z5_pump_solved'),
+  },
+  {
+    id: 'ui_tut_final_choice',
+    textKey: 'hint.ui_tut_final_choice',
+    modes: ['finalChoice', 'explore', 'ending'],
+    critical: true,
+    oneShot: true,
+    show: (ctx) =>
+      flag(ctx, 'boss_seversky_dead') &&
+      (ctx.state.counters.truth_count ?? 0) >= 5 &&
+      ctx.state.finalChoice === null,
+    obsolete: (ctx) => ctx.state.finalChoice !== null,
+  },
+  {
+    id: 'ui_tut_map_full',
+    textKey: 'hint.ui_tut_map_full',
+    modes: ['map'],
+    oneShot: true,
+    show: (ctx) => ctx.content.rooms.length >= 22,
+  },
+];
+
+const ALL_HINTS: readonly HintDef[] = [...HINT_CATALOG, ...FULL_HINT_CATALOG];
+const BY_ID = new Map<string, HintDef>(ALL_HINTS.map((def) => [def.id, def]));
 
 export function hintById(id: string): HintDef | undefined {
   return BY_ID.get(id);
@@ -500,7 +576,7 @@ export function markHintSeen(id: string, storage?: StorageLike | null): void {
 }
 
 export function seenHintIds(storage?: StorageLike | null): string[] {
-  return HINT_CATALOG.filter((def) => isHintSeen(def.id, storage)).map((def) => def.id);
+  return ALL_HINTS.filter((def) => isHintSeen(def.id, storage)).map((def) => def.id);
 }
 
 /** Clears every `ui_tut_*` flag (new game / "show hints again"); keeps other keys. */
@@ -517,6 +593,7 @@ export function resetHints(storage?: StorageLike | null): void {
       }
     }
     for (const id of HINT_IDS) if (!toRemove.includes(id)) toRemove.push(id);
+    for (const id of FULL_HINT_IDS) if (!toRemove.includes(id)) toRemove.push(id);
     for (const key of toRemove) store.removeItem(key);
   } catch {
     /* ignore storage failures */
@@ -534,7 +611,7 @@ export interface HintPick {
 export function syncObsoleteHints(ctx: HintContext): void {
   const store = storageOr(ctx.storage);
   if (!store) return;
-  for (const def of HINT_CATALOG) {
+  for (const def of ALL_HINTS) {
     if (!def.obsolete) continue;
     if (isHintSeen(def.id, store)) continue;
     let obsolete = false;
@@ -562,7 +639,7 @@ export function pickHint(ctx: HintContext): HintPick | null {
   };
   const passes = ctx.event !== undefined ? [true, false] : [false];
   for (const eventPass of passes) {
-    for (const def of HINT_CATALOG) {
+    for (const def of ALL_HINTS) {
       const matchesEvent = eventMatches(def);
       if (eventPass && !matchesEvent) continue;
       if (!eventPass && matchesEvent) continue;

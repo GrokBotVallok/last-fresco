@@ -115,7 +115,7 @@ export class MapScene extends Phaser.Scene {
         r.y + r.h / 2 - L.room.labelOffsetY,
         room.label,
         {
-          size: L.room.labelSize,
+          size: model.rooms.length > L.room.denseRoomCount ? L.room.labelSizeDense : L.room.labelSize,
           color: room.current ? GOLD : INK,
           align: 'center',
           width: Math.max(L.room.labelMinWidth, r.w - L.room.labelPadX),

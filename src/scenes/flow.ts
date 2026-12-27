@@ -18,6 +18,8 @@ export const SCENE_KEYS = {
   pause: 'Pause',
   settings: 'Settings',
   prototypeEnd: 'PrototypeEnd',
+  finalChoice: 'FinalChoice',
+  rhythm: 'Rhythm',
 } as const;
 
 export type ScreenMode =
@@ -64,10 +66,17 @@ const PLAY = [
   SCENE_KEYS.pause,
   SCENE_KEYS.settings,
   SCENE_KEYS.prototypeEnd,
+  SCENE_KEYS.finalChoice,
+  SCENE_KEYS.rhythm,
 ] as const;
 
 function stopIf(game: GameLike, key: string): void {
   if (game.scene.isActive(key) || game.scene.isPaused(key)) game.scene.stop(key);
+}
+
+export function showFinalChoice(game: GameLike): void {
+  if (!game.scene.isActive(SCENE_KEYS.finalChoice)) game.scene.start(SCENE_KEYS.finalChoice);
+  game.scene.bringToTop(SCENE_KEYS.finalChoice);
 }
 
 export function showEnding(game: GameLike): void {

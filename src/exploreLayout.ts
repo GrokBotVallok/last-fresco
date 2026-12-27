@@ -86,6 +86,15 @@ export const EXPLORE_DEPTH = {
   activeGroupBonus: 3,
   heroName: 400,
   overlay: 900,
+  /** Repaint wash sits above tiles and below name labels. */
+  repaint: 350,
+} as const;
+
+/** Screen-space banner for the Z6 repaint layer label (×4). */
+export const REPAINT_BANNER = {
+  x: SCREEN_W / 2,
+  y: TOP_BAR_H + SCREEN_SCALE * 8,
+  size: 8 * SCREEN_SCALE,
 } as const;
 
 /** Screen-space flash/fade overlay stretched across the 1920×1080 canvas. */

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BattleEngine } from '../battle/BattleEngine';
 import type { BattleItem, Command, EngineStatus } from '../battle/types';
 import { revealedWeaknesses, type WeaknessKind } from '../battle/weakness';
+import { battleHudModel } from '../ui/battleHud';
 import { DEATH_ANIMATION } from '../core/deathConfig';
 import { audioOf, sessionOf } from '../ui/registry';
 import { heroPortraitFrame } from '../ui/portraits';
@@ -222,10 +223,9 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private livingEnemyIndexes(): number[] {
-    const config = sessionOf(this).battleConfig;
-    if (!config) return [0];
-    return config.enemies
-      .map((enemy, index) => (this.engine.combatant(enemy.id).alive ? index : -1))
+    return this.engine
+      .enemyList()
+      .map((enemy, index) => (enemy.alive ? index : -1))
       .filter((index) => index >= 0);
   }
 
@@ -254,6 +254,9 @@ export class BattleScene extends Phaser.Scene {
       this.signaledBossRound2 = true;
       session.signalHint('boss_round2');
     }
+    const hudNow = battleHudModel(this.engine, { roomId: config?.roomId });
+    if (hudNow.fogActive) session.signalHint('battle_fog');
+    if (hudNow.layersBlocked) session.signalHint('battle_layers');
     if (isBoss && !this.signaledBossSeams) {
       const seamsOpen = config?.enemies.some((enemy) => {
         const combatant = this.engine.combatant(enemy.id);
@@ -382,9 +385,13 @@ export class BattleScene extends Phaser.Scene {
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
 
     // Turn order strip (heroes before enemies on equal SPD).
+    const hud = battleHudModel(this.engine, {
+      roomId: config.roomId,
+      actorId: status.kind === 'input' ? status.heroId : this.activeHeroId,
+    });
     const order = [
       ...config.heroes.map((hero) => ({ id: hero.id, hero: true, spd: this.engine.combatant(hero.id).spd })),
-      ...config.enemies.map((enemy) => ({ id: enemy.id, hero: false, spd: this.engine.combatant(enemy.id).spd })),
+      ...hud.enemies.map((enemy) => ({ id: enemy.id, hero: false, spd: this.engine.combatant(enemy.id).spd })),
     ].sort((a, b) => (b.spd - a.spd) || (Number(b.hero) - Number(a.hero)));
     const strip = L.turnStrip;
     panel(g, strip.x, strip.y, strip.width, strip.height, BATTLE_COLORS.strip, BATTLE_ALPHA.strip);
@@ -403,8 +410,29 @@ export class BattleScene extends Phaser.Scene {
     // Target plate.
     const plate = L.targetPlate;
     const enemyIndex = this.targetEnemyIndex();
-    const enemy = config.enemies[enemyIndex];
+    const enemy = hud.enemies[enemyIndex];
     panel(g, plate.x, plate.y, plate.width, plate.height, BATTLE_COLORS.plate, BATTLE_ALPHA.plate);
+    if (hud.fogActive) {
+      const fogAlpha = session.settings.reduceFlashes ? BATTLE_ALPHA.fogWashReduced : BATTLE_ALPHA.fogWash;
+      g.fillStyle(BATTLE_COLORS.fogWash, fogAlpha);
+      g.fillRect(0, plate.y, SCREEN_W, L.enemy.groundY - plate.y);
+    }
+    const hudBits = [
+      hud.fogLabelKey ? session.text(hud.fogLabelKey) : '',
+      hud.phaseLabelKey && hud.phase !== null ? session.text(hud.phaseLabelKey, { n: hud.phase }) : '',
+      hud.layersLabelKey ? session.text(hud.layersLabelKey) : '',
+      hud.flashSpareHintKey && hud.flashSpareChancePercent !== null
+        ? session.text(hud.flashSpareHintKey, { n: hud.flashSpareChancePercent })
+        : '',
+      hud.dictaphoneStudioHintKey ? session.text(hud.dictaphoneStudioHintKey) : '',
+    ].filter((entry) => entry.length > 0);
+    if (hudBits.length > 0) {
+      this.draw.text(L.fullHud.x, L.fullHud.y, hudBits.join(' · '), {
+        size: L.fullHud.size,
+        color: hud.layersBlocked ? DANGER : GOLD,
+        width: L.fullHud.width,
+      });
+    }
     if (enemy) {
       const live = this.engine.combatant(enemy.id);
       const label = this.draw.text(plate.textX, plate.textY, `${this.nameOf(enemy.id)}  ${live.hp}/${live.maxHp}`, {
@@ -429,9 +457,9 @@ export class BattleScene extends Phaser.Scene {
 
     // Enemies.
     const enemyLayout = L.enemy;
-    config.enemies.forEach((entry, index) => {
+    hud.enemies.forEach((entry, index) => {
       const live = this.engine.combatant(entry.id);
-      const x = enemyLayout.centerX + (index - (config.enemies.length - 1) / 2) * enemyLayout.spacing;
+      const x = enemyLayout.centerX + (index - (hud.enemies.length - 1) / 2) * enemyLayout.spacing;
       const size = live.boss ? BOSS_DISPLAY_SIZE : ENEMY_DISPLAY_SIZE;
       if (this.phase === 'target' && index === this.target) {
         g.lineStyle(enemyLayout.targetFrameLine, BATTLE_COLORS.target, BATTLE_ALPHA.targetLine);
@@ -449,8 +477,11 @@ export class BattleScene extends Phaser.Scene {
         sprite.setDisplaySize(size, size);
         if (!live.alive) sprite.setAlpha(BATTLE_ALPHA.deadEnemy);
       }
+      const enemyName = entry.summoned
+        ? `${this.nameOf(entry.id)} · ${session.text('battle.status.summoned')}`
+        : this.nameOf(entry.id);
       this.draw
-        .text(x, enemyLayout.nameY, this.nameOf(entry.id), {
+        .text(x, enemyLayout.nameY, enemyName, {
           size: BATTLE_FONTS.small,
           color: live.alive ? INK : MUTED,
         })
@@ -582,7 +613,7 @@ export class BattleScene extends Phaser.Scene {
       const visible = menu.visibleItems;
       const start = Math.max(0, Math.min(selected - visible + 1, list.length - visible));
       const effectiveIds = new Set<string>();
-      const menuEnemy = config.enemies[this.targetEnemyIndex()];
+      const menuEnemy = hud.enemies[this.targetEnemyIndex()];
       if (this.phase === 'item' && menuEnemy) {
         const target = this.engine.combatant(menuEnemy.id);
         for (const weakness of revealedWeaknesses(items, target)) {

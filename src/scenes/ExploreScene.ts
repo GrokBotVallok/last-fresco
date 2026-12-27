@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { HERO_FRAME_H, HERO_FRAME_W } from '../bootConfig';
+import { WORLD_TILE } from '../core/constants';
 import {
   CAMERA_ZOOM_BASE,
   CAMERA_ZOOM_LERP,
@@ -24,6 +25,7 @@ import {
   INACTIVE_GROUP_ALPHA,
   MARKER_ITEM,
   MARKER_SIZE,
+  REPAINT_BANNER,
   ROOM_FADE_COLOR,
   ROOM_FADE_MS,
   bloodDecalPosition,
@@ -40,6 +42,7 @@ import {
 } from '../exploreLayout';
 import { deathAnimationFrames, deathKey, deathsInRoom, deathSlotIndex } from '../systems/DeathSystem';
 import { sessionOf } from '../ui/registry';
+import { repaintFill, repaintVisual } from '../ui/repaintVisual';
 import { fxPlan, transitionMs } from '../ui/settings';
 import { BACKDROP, GOLD, MUTED } from '../ui/theme';
 import { DrawList } from '../ui/widgets';
@@ -235,6 +238,7 @@ export class ExploreScene extends Phaser.Scene {
     const runtime = session.content.runtime.find((room) => room.id === this.roomId);
     if (!runtime) return;
     this.drawMarks(runtime);
+    this.drawRepaint(session);
     this.drawDeaths(session);
     const here = session.state.floorItems[this.roomId] ?? [];
     here.forEach((item, index) => {
@@ -281,6 +285,24 @@ export class ExploreScene extends Phaser.Scene {
         }
       });
     }
+  }
+
+  /** Reads `state.repaint` and draws a deterministic wash; never writes GameState. */
+  private drawRepaint(session: ReturnType<typeof sessionOf>): void {
+    const visual = repaintVisual(session.state, this.roomId, session.settings);
+    if (!visual.visible || !visual.labelKey) return;
+    const wash = this.draw.gfx();
+    wash.fillStyle(repaintFill(visual.washHex), visual.overlayAlpha);
+    const runtime = session.content.runtime.find((room) => room.id === this.roomId);
+    if (runtime) wash.fillRect(0, 0, runtime.width * WORLD_TILE, runtime.height * WORLD_TILE);
+    wash.setDepth(EXPLORE_DEPTH.repaint);
+    const banner = this.draw.text(REPAINT_BANNER.x, REPAINT_BANNER.y, session.text(visual.labelKey), {
+      size: REPAINT_BANNER.size,
+      color: GOLD,
+    });
+    banner.setScrollFactor(0);
+    banner.setOrigin(0.5, 0);
+    banner.setDepth(EXPLORE_DEPTH.heroName);
   }
 
   /** Starts the 5–6 frame death animation on the room tile where the hero fell. */

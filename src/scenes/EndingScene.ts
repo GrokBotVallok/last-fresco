@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { GameState } from '../core/schemas';
 import type { Session } from '../core/Session';
-import { resolveEnding } from '../systems/EndingSystem';
+import { endingViewModel } from '../ui/endingView';
 import { emptyStore, loadAutosave, loadSlot, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
 import { inputOf, sessionMaybe } from '../ui/registry';
 import { DANGER, GOLD, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
@@ -160,20 +160,28 @@ export class EndingScene extends Phaser.Scene {
     const tutorialHint = session.peekHint();
     if (tutorialHint?.id === 'ui_tut_ending_save') session.ackHint(tutorialHint.id);
     if (this.page === 'root') {
-      const ending = resolveEnding(session.content.endings, session.state);
+      const view = endingViewModel(session.state, session.content.endings);
       const root = layout.root;
-      this.draw.text(root.title.x, root.title.y, session.text(ending.titleKey), {
+      this.draw.text(root.title.x, root.title.y, session.text(view.titleKey), {
         size: root.title.size,
         color: GOLD,
         width: root.title.width,
       });
-      this.draw.text(root.subtitle.x, root.subtitle.y, session.text('ending.0.p1'), {
-        size: root.subtitle.size,
-        color: DANGER,
-        width: root.subtitle.width,
-      });
+      const subtitleKey =
+        view.endingId === 'ending_0' ? 'ending.0.p1' : (view.extraKeys[0] ?? '');
+      if (view.fallback || subtitleKey) {
+        this.draw.text(root.subtitle.x, root.subtitle.y, session.text(view.fallback ? 'ending.fallback' : subtitleKey), {
+          size: root.subtitle.size,
+          color: view.endingId === 'ending_0' ? DANGER : GOLD,
+          width: root.subtitle.width,
+        });
+      }
       let y = root.body.firstY;
-      for (const key of ending.bodyKeys) {
+      const bodyKeys =
+        view.endingId === 'ending_0'
+          ? view.bodyKeys
+          : [...view.bodyKeys, ...view.extraKeys.filter((key) => key !== subtitleKey)];
+      for (const key of bodyKeys) {
         const line = this.draw.text(root.body.x, y, session.text(key), {
           size: root.body.size,
           color: INK,
@@ -189,18 +197,23 @@ export class EndingScene extends Phaser.Scene {
         list.length === 0 ? session.text('ending.stats.nobody') : list.map((def) => session.text(def.nameKey)).join(', ');
       const lines = [
         `${session.text('ending.stats.time')}: ${formatPlayTime(session.state.playTimeSec)}`,
-        session.text('ending.stats.truth', { n: truth }),
-        session.text('ending.stats.truth_full', { n: truth }),
+        ...(session.content.manifest.mode === 'full'
+          ? [session.text('ending.stats.truth_max', { n: truth })]
+          : [session.text('ending.stats.truth', { n: truth }), session.text('ending.stats.truth_full', { n: truth })]),
         `${session.text('ending.stats.survived')}: ${names(alive)}`,
         `${session.text('ending.stats.died')}: ${names(dead)}`,
-        session.state.flags.boss_butler_dead === true
-          ? session.text('ending.stats.boss_defeated')
-          : session.text('ending.stats.boss_not_defeated'),
+        session.content.manifest.mode === 'full'
+          ? session.state.flags.boss_seversky_dead === true
+            ? session.text('ending.stats.seversky_defeated')
+            : session.text('ending.stats.seversky_not_defeated')
+          : session.state.flags.boss_butler_dead === true
+            ? session.text('ending.stats.boss_defeated')
+            : session.text('ending.stats.boss_not_defeated'),
       ];
       lines.forEach((line, index) => {
         this.draw.text(root.stats.x, root.stats.firstY + index * root.stats.stepY, line, {
           size: root.stats.size,
-          color: index === root.stats.mutedIndex ? MUTED : INK,
+          color: index === (session.content.manifest.mode === 'full' ? root.stats.mutedIndexFull : root.stats.mutedIndex) ? MUTED : INK,
           width: root.stats.width,
         });
       });

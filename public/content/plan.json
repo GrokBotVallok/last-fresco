@@ -103,9 +103,9 @@
     {
       "id": "z3_east_hall",
       "labelKey": "room.z3_east_hall",
-      "x": 250,
+      "x": 262,
       "y": 105,
-      "w": 45,
+      "w": 36,
       "h": 25,
       "links": [
         "z3_dining",
@@ -152,9 +152,9 @@
       "id": "z5_greenhouse",
       "labelKey": "room.z5_greenhouse",
       "x": 145,
-      "y": 170,
+      "y": 182,
       "w": 50,
-      "h": 25,
+      "h": 16,
       "links": [
         "z4_corridor",
         "z5_pumproom"
@@ -164,9 +164,9 @@
       "id": "z5_pumproom",
       "labelKey": "room.z5_pumproom",
       "x": 90,
-      "y": 170,
+      "y": 182,
       "w": 50,
-      "h": 25,
+      "h": 16,
       "links": [
         "z5_greenhouse",
         "z5_gazebo"
@@ -176,9 +176,9 @@
       "id": "z5_gazebo",
       "labelKey": "room.z5_gazebo",
       "x": 35,
-      "y": 170,
+      "y": 182,
       "w": 50,
-      "h": 25,
+      "h": 16,
       "links": [
         "z5_pumproom",
         "z6_stairs"

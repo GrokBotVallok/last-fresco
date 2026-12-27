@@ -15,6 +15,8 @@ import { BattleScene } from './scenes/BattleScene';
 import { BootScene } from './scenes/BootScene';
 import { DocumentScene } from './scenes/DocumentScene';
 import { EndingScene } from './scenes/EndingScene';
+import { FinalChoiceScene } from './scenes/FinalChoiceScene';
+import { RhythmScene } from './scenes/RhythmScene';
 import { ExploreScene } from './scenes/ExploreScene';
 import { GroupScene } from './scenes/GroupScene';
 import { InventoryScene } from './scenes/InventoryScene';
@@ -71,6 +73,8 @@ const game = new Phaser.Game({
     SettingsScene,
     PrototypeEndScene,
     EndingScene,
+    FinalChoiceScene,
+    RhythmScene,
   ],
   callbacks: {
     preBoot: (booting) => {

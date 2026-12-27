@@ -31,6 +31,23 @@ import { DIRS, DIR_VEC } from './dir';
 import { isCancel, isConfirmOrInteract } from '../ui/widgets';
 import { SCREEN_SCENES, showEnding, showPrototypeEnd, showTitle, type ScreenMode } from '../scenes/flow';
 import { materializeTestSave, resolveEnding } from '../systems/EndingSystem';
+import { canListenCassette, canUseCassettePlayer, listenCassette } from '../systems/CassetteSystem';
+import { applyFinalChoice, isFinalChoiceAvailable } from '../systems/FinalChoiceSystem';
+import {
+  createRhythmAttemptState,
+  submitManualRhythm,
+  submitRecordedRhythm,
+  type RhythmAttemptState,
+} from '../systems/RhythmPuzzleSystem';
+import {
+  RHYTHM_PUMP_ID,
+  RHYTHM_PUMP_MAX_ATTEMPTS,
+  RHYTHM_PUMP_PATTERN_MS,
+  RHYTHM_PUMP_SOLVED_FLAG,
+  RHYTHM_PUMP_TOLERANCE_MS,
+} from './rhythmConfig';
+import { setFlag } from '../systems/FlagSystem';
+import { intervalsFromTaps } from '../ui/rhythmUi';
 import { applyExpiredCollapses, syncCollapseTimers, tickTimers } from '../systems/TimerSystem';
 import { TIMER_SESSION_TICK_MS, timersPausedInMode } from './timersConfig';
 import { expandEncounter, virtualSteps } from '../systems/EncounterSystem';
@@ -86,7 +103,9 @@ export type PlayMode =
   | 'pause'
   | 'settings'
   | 'prototypeEnd'
-  | 'ending';
+  | 'ending'
+  | 'finalChoice'
+  | 'rhythm';
 
 /** Structural slice of the engine game object that Session needs; keeps core free of engine imports. */
 export interface SceneManagerLike {
@@ -172,6 +191,11 @@ export class Session {
   qteKey: ((code: string) => void) | null = null;
   docKey: ((code: string) => void) | null = null;
   menuKey: ((code: string) => void) | null = null;
+  rhythmKey: ((code: string) => void) | null = null;
+  finalChoiceKey: ((code: string) => void) | null = null;
+  rhythmTaps: number[] = [];
+  rhythmAttempt: RhythmAttemptState = createRhythmAttemptState();
+  rhythmLastMatched: boolean | null = null;
   longAction: LongActionRuntime | null = null;
   settings: SettingsData;
   hint: { id: string; textKey: string; text: string; acked: boolean } | null = null;
@@ -187,6 +211,7 @@ export class Session {
   private saySkippable = true;
   private qteResolve: ((ok: boolean) => void) | null = null;
   private docResolve: (() => void) | null = null;
+  private rhythmResolve: (() => void) | null = null;
   private docFromJournal = false;
   private battleResolve: ((result: BattleResult) => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -401,6 +426,14 @@ export class Session {
     }
     if (this.mode === 'qte') {
       this.qteKey?.(code);
+      return;
+    }
+    if (this.mode === 'rhythm') {
+      this.rhythmKey?.(code);
+      return;
+    }
+    if (this.mode === 'finalChoice') {
+      this.finalChoiceKey?.(code);
       return;
     }
     if (this.mode === 'doc') {
@@ -645,6 +678,23 @@ export class Session {
       }
       if (found.eventId) {
         this.signalInteractionHint(found.eventId);
+        if (
+          found.eventId === 'ev_pump_panel' &&
+          this.state.flags[RHYTHM_PUMP_SOLVED_FLAG] !== true
+        ) {
+          await this.openRhythmPuzzle();
+          return;
+        }
+        if (
+          (found.eventId === 'ev_final_choice' ||
+            found.eventId === 'ev_final_finish' ||
+            found.eventId === 'ev_final_leave') &&
+          isFinalChoiceAvailable(this.state) &&
+          this.state.finalChoice === null
+        ) {
+          this.openFinalChoice();
+          return;
+        }
         await this.runEventId(found.eventId);
       }
     });
@@ -884,6 +934,130 @@ export class Session {
     if (this.game.scene.isActive(SCREEN_SCENES.journal)) this.game.scene.stop(SCREEN_SCENES.journal);
     this.docFromJournal = true;
     void this.showDoc({ kind, id, revealed: kind === 'fresco' });
+  }
+
+  /**
+   * Journal cassette listen: flags and notesFound go through CassetteSystem.
+   * Replay is safe; missing player shows a toast and leaves state unchanged.
+   */
+  listenJournalCassette(id: string): boolean {
+    const note = this.content.notes.find((entry) => entry.id === id);
+    if (!note || note.kind !== 'cassette') return false;
+    if (!canListenCassette(this.state, note)) {
+      this.toast(this.text(canUseCassettePlayer(this.state) ? 'journal.need_player' : 'journal.need_player'));
+      this.audio.play('sfx_ui_deny');
+      return false;
+    }
+    this.adopt(listenCassette(this.state, note));
+    this.audio.play('sfx_cassette');
+    this.recomputeHint();
+    this.refresh();
+    return true;
+  }
+
+  chooseFinalChoice(choice: string): boolean {
+    const next = applyFinalChoice(this.state, choice);
+    if (next === this.state && this.state.finalChoice !== choice) return false;
+    this.adopt(next);
+    if (this.game.scene.isActive('FinalChoice')) this.game.scene.stop('FinalChoice');
+    this.finalChoiceKey = null;
+    this.goEnding();
+    return true;
+  }
+
+  openFinalChoice(): void {
+    this.mode = 'finalChoice';
+    this.recomputeHint();
+    this.refresh();
+    if (!this.game.scene.isActive('FinalChoice')) this.game.scene.start('FinalChoice');
+    this.game.scene.bringToTop('FinalChoice');
+  }
+
+  tapRhythm(atMs = Date.now()): void {
+    if (this.mode !== 'rhythm' || this.rhythmAttempt.solved) return;
+    this.rhythmTaps = [...this.rhythmTaps, atMs];
+    this.audio.play('sfx_ui_confirm');
+    if (this.rhythmTaps.length >= RHYTHM_PUMP_PATTERN_MS.length + 1) {
+      this.submitRhythmManual();
+      return;
+    }
+    this.refresh();
+  }
+
+  playRecordedRhythm(): void {
+    if (this.mode !== 'rhythm') return;
+    if (!canUseCassettePlayer(this.state) && !this.state.storyBag.includes('dictaphone_spare')) {
+      this.toast(this.text('journal.need_player'));
+      return;
+    }
+    const spec = this.rhythmSpec();
+    const result = submitRecordedRhythm(spec, this.rhythmAttempt, [...RHYTHM_PUMP_PATTERN_MS]);
+    this.rhythmAttempt = result.state;
+    this.rhythmLastMatched = result.matched;
+    this.rhythmTaps = [];
+    if (result.matched) this.finishRhythm(true);
+    else this.refresh();
+  }
+
+  cancelRhythm(): void {
+    this.closeRhythm(false);
+  }
+
+  private rhythmSpec() {
+    return {
+      id: RHYTHM_PUMP_ID,
+      patternMs: RHYTHM_PUMP_PATTERN_MS,
+      toleranceMs: RHYTHM_PUMP_TOLERANCE_MS,
+      maxAttempts: RHYTHM_PUMP_MAX_ATTEMPTS,
+    };
+  }
+
+  private submitRhythmManual(): void {
+    const result = submitManualRhythm(this.rhythmSpec(), this.rhythmAttempt, intervalsFromTaps(this.rhythmTaps));
+    this.rhythmAttempt = result.state;
+    this.rhythmLastMatched = result.matched;
+    this.rhythmTaps = [];
+    if (result.matched) this.finishRhythm(true);
+    else this.refresh();
+  }
+
+  private finishRhythm(solved: boolean): void {
+    if (solved) this.adopt(setFlag(this.state, RHYTHM_PUMP_SOLVED_FLAG, true));
+    this.closeRhythm(solved);
+  }
+
+  private closeRhythm(_solved: boolean): void {
+    if (this.game.scene.isActive('Rhythm')) this.game.scene.stop('Rhythm');
+    this.rhythmKey = null;
+    this.rhythmTaps = [];
+    this.mode = 'explore';
+    this.recomputeHint();
+    this.refresh();
+    const resolve = this.rhythmResolve;
+    this.rhythmResolve = null;
+    resolve?.();
+  }
+
+  private openRhythmPuzzle(): Promise<void> {
+    this.rhythmTaps = [];
+    this.rhythmAttempt = createRhythmAttemptState();
+    this.rhythmLastMatched = null;
+    this.mode = 'rhythm';
+    this.recomputeHint();
+    this.refresh();
+    if (this.game.scene.isActive('Rhythm')) this.game.scene.stop('Rhythm');
+    this.game.scene.start('Rhythm');
+    this.game.scene.bringToTop('Rhythm');
+    if (this.autoplay) {
+      this.playRecordedRhythm();
+      if (this.state.flags[RHYTHM_PUMP_SOLVED_FLAG] !== true) {
+        this.rhythmAttempt = { attemptsUsed: 0, solved: true };
+        this.finishRhythm(true);
+      }
+    }
+    return new Promise((resolve) => {
+      this.rhythmResolve = resolve;
+    });
   }
 
   resolveBattle(result: BattleResult): void {
@@ -1417,6 +1591,10 @@ export class Session {
 
   private goEnding(): void {
     if (this.ended) return;
+    if (isFinalChoiceAvailable(this.state) && this.state.finalChoice === null) {
+      this.openFinalChoice();
+      return;
+    }
     this.ended = true;
     this.mode = 'ending';
     this.endingId = resolveEnding(this.content.endings, this.state).id;

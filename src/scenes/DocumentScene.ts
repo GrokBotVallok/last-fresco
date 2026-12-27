@@ -148,7 +148,7 @@ export class DocumentScene extends Phaser.Scene {
     const showTruth = doc.firstRead === true && note?.truth === 1;
     const added = session.state.notesFound.includes(doc.id);
 
-    if (doc.kind === 'note') {
+    if (doc.kind !== 'fresco') {
       if (this.textures.exists(doc.id)) {
         const image = this.draw.image(NOTE_X, NOTE_Y, doc.id);
         image.setOrigin(0, 0);

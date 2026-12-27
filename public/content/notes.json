@@ -46,7 +46,7 @@
     "kind": "note",
     "titleKey": "note.note_04.title",
     "bodyKey": "note.note_04.body",
-    "image": "art/notes/note_02.webp",
+    "image": "art/notes/note_04.webp",
     "truth": 1
   },
   {
@@ -54,7 +54,7 @@
     "kind": "fresco",
     "titleKey": "note.fresco_03.title",
     "bodyKey": "note.fresco_03.body",
-    "image": "art/frescoes/fresco_02.webp",
+    "image": "art/frescoes/fresco_03.webp",
     "truth": 1
   },
   {
@@ -62,7 +62,7 @@
     "kind": "cassette",
     "titleKey": "note.cassette_01.title",
     "bodyKey": "note.cassette_01.body",
-    "image": "art/notes/note_01.webp",
+    "image": "art/notes/cassette_01.webp",
     "truth": 1,
     "flagOnHeard": "cassette_01_heard"
   },
@@ -71,7 +71,7 @@
     "kind": "note",
     "titleKey": "note.note_05.title",
     "bodyKey": "note.note_05.body",
-    "image": "art/notes/note_01.webp",
+    "image": "art/notes/note_05.webp",
     "truth": 0
   },
   {
@@ -80,8 +80,8 @@
     "titleKey": "note.fresco_04.title",
     "bodyKey": "note.fresco_04.body_unrevealed",
     "revealedKey": "note.fresco_04.revealed",
-    "image": "art/frescoes/fresco_02.webp",
-    "revealedImage": "art/frescoes/fresco_02_revealed.webp",
+    "image": "art/frescoes/fresco_04.webp",
+    "revealedImage": "art/frescoes/fresco_04_revealed.webp",
     "truth": 1
   },
   {
@@ -89,7 +89,7 @@
     "kind": "note",
     "titleKey": "note.note_06.title",
     "bodyKey": "note.note_06.body",
-    "image": "art/notes/note_01.webp",
+    "image": "art/notes/note_06.webp",
     "truth": 0
   },
   {
@@ -97,7 +97,7 @@
     "kind": "fresco",
     "titleKey": "note.fresco_05.title",
     "bodyKey": "note.fresco_05.body",
-    "image": "art/frescoes/fresco_02.webp",
+    "image": "art/frescoes/fresco_05.webp",
     "truth": 1
   },
   {
@@ -105,7 +105,7 @@
     "kind": "cassette",
     "titleKey": "note.cassette_02.title",
     "bodyKey": "note.cassette_02.body",
-    "image": "art/notes/note_01.webp",
+    "image": "art/notes/cassette_02.webp",
     "truth": 0,
     "flagOnHeard": "cassette_02_heard"
   },
@@ -114,7 +114,7 @@
     "kind": "note",
     "titleKey": "note.note_07.title",
     "bodyKey": "note.note_07.body",
-    "image": "art/notes/note_02.webp",
+    "image": "art/notes/note_07.webp",
     "truth": 1
   },
   {
@@ -122,7 +122,7 @@
     "kind": "fresco",
     "titleKey": "note.fresco_06.title",
     "bodyKey": "note.fresco_06.body",
-    "image": "art/frescoes/fresco_02.webp",
+    "image": "art/frescoes/fresco_06.webp",
     "truth": 0
   },
   {
@@ -131,8 +131,8 @@
     "titleKey": "note.fresco_07.title",
     "bodyKey": "note.fresco_07.body_unrevealed",
     "revealedKey": "note.fresco_07.revealed",
-    "image": "art/frescoes/fresco_02.webp",
-    "revealedImage": "art/frescoes/fresco_02_revealed.webp",
+    "image": "art/frescoes/fresco_07.webp",
+    "revealedImage": "art/frescoes/fresco_07_revealed.webp",
     "truth": 1
   },
   {
@@ -140,7 +140,7 @@
     "kind": "note",
     "titleKey": "note.note_08.title",
     "bodyKey": "note.note_08.body",
-    "image": "art/notes/note_02.webp",
+    "image": "art/notes/note_08.webp",
     "truth": 1
   }
 ]

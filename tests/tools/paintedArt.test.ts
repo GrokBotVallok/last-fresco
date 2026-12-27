@@ -23,18 +23,38 @@ const PAINTED: ReadonlyArray<readonly [rel: string, width: number, height: numbe
   ['public/art/sprites/mold_rat.webp', 256, 256],
   ['public/art/sprites/rag_doll.webp', 256, 256],
   ['public/art/sprites/boss_butler.webp', 320, 320],
+  ['public/art/sprites/wall_crawler.webp', 256, 256],
+  ['public/art/sprites/garden_scarecrow.webp', 256, 256],
+  ['public/art/sprites/boss_damp.webp', 320, 320],
+  ['public/art/sprites/knight_mannequin.webp', 256, 256],
+  ['public/art/sprites/boss_keeper.webp', 320, 320],
+  ['public/art/sprites/boss_seversky.webp', 320, 320],
   ['public/art/portraits.webp', 960, 576],
   ['public/art/notes/note_01.webp', 640, 800],
   ['public/art/notes/note_02.webp', 640, 800],
   ['public/art/notes/note_03.webp', 640, 800],
+  ['public/art/notes/note_04.webp', 640, 800],
+  ['public/art/notes/note_05.webp', 640, 800],
+  ['public/art/notes/note_06.webp', 640, 800],
+  ['public/art/notes/note_07.webp', 640, 800],
+  ['public/art/notes/note_08.webp', 640, 800],
+  ['public/art/notes/cassette_01.webp', 640, 800],
+  ['public/art/notes/cassette_02.webp', 640, 800],
   ['public/art/frescoes/fresco_01.webp', 1280, 720],
   ['public/art/frescoes/fresco_02.webp', 1280, 720],
   ['public/art/frescoes/fresco_02_revealed.webp', 1280, 720],
+  ['public/art/frescoes/fresco_03.webp', 1280, 720],
+  ['public/art/frescoes/fresco_04.webp', 1280, 720],
+  ['public/art/frescoes/fresco_04_revealed.webp', 1280, 720],
+  ['public/art/frescoes/fresco_05.webp', 1280, 720],
+  ['public/art/frescoes/fresco_06.webp', 1280, 720],
+  ['public/art/frescoes/fresco_07.webp', 1280, 720],
+  ['public/art/frescoes/fresco_07_revealed.webp', 1280, 720],
 ];
 
-describe('painted WebP assets for issues #57–#62', () => {
-  it('ships the 24 committed painted files at the contracted sizes', async () => {
-    expect(PAINTED).toHaveLength(24);
+describe('painted WebP assets for issues #57–#62 and F7 #108/#109', () => {
+  it('ships the 44 committed painted files at the contracted sizes', async () => {
+    expect(PAINTED).toHaveLength(44);
     for (const [rel, width, height] of PAINTED) {
       const file = path.join(repoRoot, rel);
       expect(existsSync(file), rel).toBe(true);

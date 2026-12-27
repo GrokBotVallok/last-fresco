@@ -1,6 +1,7 @@
 import { applyBattleResult } from '../battle/applyBattle';
 import { buildBattle } from '../battle/setup';
 import type { BattleResult } from '../battle/types';
+import { QTE_BEAM_ID, QTE_GLASS_ID } from './qteConfig';
 import { signatureOf, type ContentDB } from './ContentLoader';
 import { EventBus } from './EventBus';
 import { t } from './i18n';
@@ -1113,6 +1114,9 @@ export class Session {
       },
       openMap: () => this.openScreen('map'),
       openSave: () => this.openScreen('save'),
+      playCassette: () => {
+        this.audio.play('sfx_cassette');
+      },
       fx: (spec) => {
         if (spec.kind === 'flash') this.audio.play('sfx_camera');
         this.bus.emit('fx', spec);
@@ -1263,7 +1267,9 @@ export class Session {
     // 03 §4.11/§8.1: the +50% accessibility setting stretches the reaction window only.
     this.qteSpec = { ...spec, windowMs: qteWindowMs(spec.windowMs, this.settings) };
     this.mode = 'qte';
-    this.audio.play('sfx_ui_confirm');
+    if (spec.id === QTE_GLASS_ID) this.audio.play('sfx_glass');
+    else if (spec.id === QTE_BEAM_ID) this.audio.play('sfx_beam');
+    else this.audio.play('sfx_ui_confirm');
     this.recomputeHint();
     this.refresh();
     if (this.game.scene.isActive('QTE')) this.game.scene.stop('QTE');
@@ -1314,6 +1320,8 @@ export class Session {
     this.battleConfig = config;
     this.mode = 'battle';
     this.audio.loopPlay('battle');
+    if (config.enemies.some((enemy) => enemy.fog === true)) this.audio.play('sfx_fog');
+    if (config.enemies.some((enemy) => enemy.summon !== undefined)) this.audio.play('sfx_summon');
     this.hintEvent = encounterId === 'enc_butler' ? 'boss_intro' : 'battle_command';
     this.recomputeHint();
     this.refresh();

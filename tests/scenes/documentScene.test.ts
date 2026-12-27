@@ -473,6 +473,8 @@ describe('DocumentScene ×4 rendering (#50)', () => {
       revealedBody: 'revealed-beta revealed-gamma',
     });
     expect(FRESCO_REVEALED_IMAGES.fresco_02).toBe('fresco_02_revealed');
+    expect(FRESCO_REVEALED_IMAGES.fresco_04).toBe('fresco_04_revealed');
+    expect(FRESCO_REVEALED_IMAGES.fresco_07).toBe('fresco_07_revealed');
     const session = new Session(fakeGame(), db, db.i18n, new AudioBus(), new InputAdapter());
     session.mode = 'doc';
     session.doc = { kind: 'fresco', id: 'fresco_02', revealed: false, firstRead: false };

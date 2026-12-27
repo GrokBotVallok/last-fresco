@@ -187,7 +187,7 @@
     "id": "lens_tower",
     "nameKey": "item.lens_tower.name",
     "descKey": "item.lens_tower.desc",
-    "icon": 12,
+    "icon": 14,
     "category": "story"
   },
   {

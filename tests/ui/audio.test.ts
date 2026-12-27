@@ -89,9 +89,26 @@ describe('AudioBus prototype set', () => {
     const assetAudio = ASSETS.filter((asset) => asset.startsWith('audio/')).map((asset) =>
       asset.replace(/^audio\//, '').replace(/\.wav$/, ''),
     );
-    expect([...AUDIO_NAMES].sort()).toEqual([...assetAudio].sort());
+    for (const name of assetAudio) expect(AUDIO_NAMES).toContain(name);
     expect(AUDIO_NAMES).not.toContain('hit');
     expect(AUDIO_NAMES).not.toContain('heal');
+  });
+
+  it('declares the full-version Z4–Z8 ambience and mechanic SFX', () => {
+    for (const name of [
+      'amb_z4',
+      'amb_z5',
+      'amb_z6',
+      'amb_z7',
+      'amb_z8',
+      'sfx_glass',
+      'sfx_beam',
+      'sfx_fog',
+      'sfx_summon',
+      'sfx_cassette',
+    ]) {
+      expect(AUDIO_NAMES).toContain(name);
+    }
   });
 
   it('maps prototype zones to ambience clips', () => {
@@ -105,6 +122,21 @@ describe('AudioBus prototype set', () => {
     expect(ambienceForRoom('z3_parlor')).toBe('amb_z3');
     expect(ambienceForRoom('unknown_room')).toBe('amb_z1');
     expect(ambienceForRoom(undefined)).toBe('amb_z1');
+  });
+
+  it('maps full-version zones Z4–Z8 to amb_z4..amb_z8', () => {
+    expect(AMBIENCE_BY_ZONE).toMatchObject({
+      Z4: 'amb_z4',
+      Z5: 'amb_z5',
+      Z6: 'amb_z6',
+      Z7: 'amb_z7',
+      Z8: 'amb_z8',
+    });
+    expect(ambienceForRoom('z4_studio')).toBe('amb_z4');
+    expect(ambienceForRoom('z5_pumproom')).toBe('amb_z5');
+    expect(ambienceForRoom('z6_top')).toBe('amb_z6');
+    expect(ambienceForRoom('z7_vault')).toBe('amb_z7');
+    expect(ambienceForRoom('z8_hall')).toBe('amb_z8');
   });
 
   it('loads every canonical clip and reports missing files without failing', async () => {

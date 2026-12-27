@@ -58,6 +58,11 @@ const canonicalAudio = [
   'audio/amb_z1.wav',
   'audio/amb_z2.wav',
   'audio/amb_z3.wav',
+  'audio/amb_z4.wav',
+  'audio/amb_z5.wav',
+  'audio/amb_z6.wav',
+  'audio/amb_z7.wav',
+  'audio/amb_z8.wav',
   'audio/sfx_camera.wav',
   'audio/sfx_ui_move.wav',
   'audio/sfx_ui_confirm.wav',
@@ -66,6 +71,11 @@ const canonicalAudio = [
   'audio/sfx_heal.wav',
   'audio/sfx_truth.wav',
   'audio/sfx_death.wav',
+  'audio/sfx_glass.wav',
+  'audio/sfx_beam.wav',
+  'audio/sfx_fog.wav',
+  'audio/sfx_summon.wav',
+  'audio/sfx_cassette.wav',
   'audio/explore.wav',
   'audio/battle.wav',
   'audio/ui.wav',
@@ -80,12 +90,32 @@ const paintedArtFiles = [
   'art/sprites/mold_rat.webp',
   'art/sprites/rag_doll.webp',
   'art/sprites/boss_butler.webp',
+  'art/sprites/wall_crawler.webp',
+  'art/sprites/garden_scarecrow.webp',
+  'art/sprites/boss_damp.webp',
+  'art/sprites/knight_mannequin.webp',
+  'art/sprites/boss_keeper.webp',
+  'art/sprites/boss_seversky.webp',
   'art/notes/note_01.webp',
   'art/notes/note_02.webp',
   'art/notes/note_03.webp',
+  'art/notes/note_04.webp',
+  'art/notes/note_05.webp',
+  'art/notes/note_06.webp',
+  'art/notes/note_07.webp',
+  'art/notes/note_08.webp',
+  'art/notes/cassette_01.webp',
+  'art/notes/cassette_02.webp',
   'art/frescoes/fresco_01.webp',
   'art/frescoes/fresco_02.webp',
   'art/frescoes/fresco_02_revealed.webp',
+  'art/frescoes/fresco_03.webp',
+  'art/frescoes/fresco_04.webp',
+  'art/frescoes/fresco_04_revealed.webp',
+  'art/frescoes/fresco_05.webp',
+  'art/frescoes/fresco_06.webp',
+  'art/frescoes/fresco_07.webp',
+  'art/frescoes/fresco_07_revealed.webp',
   'art/world/marker_inspect.webp',
   'art/world/marker_door.webp',
   'art/world/marker_item.webp',
@@ -386,14 +416,35 @@ describe('generator entry points', () => {
 
   it('ships every prototype art asset referenced by PrototypeSpec and notes.json as WebP', () => {
     const artAssets = ASSETS.filter((asset) => asset.startsWith('art/') || asset.startsWith('tilesets/'));
-    const notes = JSON.parse(readFileSync(path.join(repoRoot, 'public/content/notes.json'), 'utf8')) as Array<{
+    const prototypeNotes = JSON.parse(
+      readFileSync(path.join(repoRoot, 'content-src/prototype/content/notes.json'), 'utf8'),
+    ) as Array<{
       image?: string;
       revealedImage?: string;
     }>;
-    const referenced = notes.flatMap((note) => [note.image, note.revealedImage].filter((value): value is string => Boolean(value)));
-    expect(referenced.length).toBeGreaterThan(0);
-    for (const asset of referenced) expect(artAssets).toContain(asset);
+    const prototypeReferenced = prototypeNotes.flatMap((note) =>
+      [note.image, note.revealedImage].filter((value): value is string => Boolean(value)),
+    );
+    expect(prototypeReferenced.length).toBeGreaterThan(0);
+    for (const asset of prototypeReferenced) expect(artAssets).toContain(asset);
     for (const asset of artAssets) {
+      expect(asset.endsWith('.webp'), asset).toBe(true);
+      const file = path.join(repoRoot, 'public', asset);
+      expect(existsSync(file), asset).toBe(true);
+      const webp = readFileSync(file);
+      expect(webp.subarray(0, 4).toString('ascii'), asset).toBe('RIFF');
+      expect(webp.subarray(8, 12).toString('ascii'), asset).toBe('WEBP');
+    }
+    const fullNotes = JSON.parse(readFileSync(path.join(repoRoot, 'public/content/notes.json'), 'utf8')) as Array<{
+      image?: string;
+      revealedImage?: string;
+    }>;
+    const fullReferenced = fullNotes.flatMap((note) =>
+      [note.image, note.revealedImage].filter((value): value is string => Boolean(value)),
+    );
+    expect(fullNotes).toHaveLength(17);
+    expect(new Set(fullReferenced).size).toBe(20);
+    for (const asset of fullReferenced) {
       expect(asset.endsWith('.webp'), asset).toBe(true);
       const file = path.join(repoRoot, 'public', asset);
       expect(existsSync(file), asset).toBe(true);
@@ -529,6 +580,24 @@ describe('generator entry points', () => {
       for (let i = 3; i < image.pixels.length; i += 4) if (image.pixels[i] > 0) opaque += 1;
       expect(opaque, `${id} opaque pixels`).toBeGreaterThan(400);
     }
+    for (const id of [
+      'wall_crawler',
+      'garden_scarecrow',
+      'boss_damp',
+      'knight_mannequin',
+      'boss_keeper',
+      'boss_seversky',
+    ]) {
+      const image = await decodeImage(path.join(repoRoot, `public/art/sprites/${id}.webp`));
+      let opaque = 0;
+      let transparent = 0;
+      for (let i = 3; i < image.pixels.length; i += 4) {
+        if (image.pixels[i]! > 0) opaque += 1;
+        if (image.pixels[i] === 0) transparent += 1;
+      }
+      expect(opaque, `${id} opaque pixels`).toBeGreaterThan(400);
+      expect(transparent, `${id} transparent pixels`).toBeGreaterThan(400);
+    }
   });
 
   it('ships painted notes at 640x800 with a torn-paper border and frescoes at 1280x720 (#62)', async () => {
@@ -557,6 +626,25 @@ describe('generator entry points', () => {
       expect(center - edgeAverage, `${id} edge darker than paper`).toBeGreaterThan(15);
     }
     for (const id of ['fresco_01', 'fresco_02', 'fresco_02_revealed']) {
+      const image = await decodeImage(path.join(repoRoot, `public/art/frescoes/${id}.webp`));
+      expect([image.width, image.height], id).toEqual([1280, 720]);
+    }
+  });
+
+  it('ships F7 notes, cassettes and frescoes at the contracted document sizes', async () => {
+    for (const id of ['note_04', 'note_05', 'note_06', 'note_07', 'note_08', 'cassette_01', 'cassette_02']) {
+      const image = await decodeImage(path.join(repoRoot, `public/art/notes/${id}.webp`));
+      expect([image.width, image.height], id).toEqual([640, 800]);
+    }
+    for (const id of [
+      'fresco_03',
+      'fresco_04',
+      'fresco_04_revealed',
+      'fresco_05',
+      'fresco_06',
+      'fresco_07',
+      'fresco_07_revealed',
+    ]) {
       const image = await decodeImage(path.join(repoRoot, `public/art/frescoes/${id}.webp`));
       expect([image.width, image.height], id).toEqual([1280, 720]);
     }

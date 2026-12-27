@@ -10,6 +10,9 @@ import {
   HERO_FRAME_W,
   ICON_FRAME_H,
   ICON_FRAME_W,
+  ICON_GRID_COLUMNS,
+  ICON_GRID_ROWS,
+  ICON_SLOT_COUNT,
   PORTRAIT_FRAME_H,
   PORTRAIT_FRAME_W,
 } from '../../src/bootConfig';
@@ -212,9 +215,34 @@ describe('BootScene spritesheets match the committed WebP files (#70)', () => {
     const rows = size!.height / sheet.frameHeight;
     expect(columns).toBeGreaterThan(1);
     expect(rows).toBeGreaterThan(1);
-    expect(columns * rows).toBeGreaterThanOrEqual(13);
+    expect(columns).toBe(ICON_GRID_COLUMNS);
+    expect(rows).toBe(ICON_GRID_ROWS);
+    expect(columns * rows).toBeGreaterThanOrEqual(ICON_SLOT_COUNT);
     expect(size!.width).toBeLessThan(4096);
     expect(size!.height).toBeLessThan(4096);
+  });
+
+  it('paints cassette slot 13 and tower-lens slot 14 on the 15-icon sheet', async () => {
+    const image = await decodeImage(path.resolve('public/art/icons.webp'));
+    expect(image.width).toBe(ICON_FRAME_W * ICON_GRID_COLUMNS);
+    expect(image.height).toBe(ICON_FRAME_H * ICON_GRID_ROWS);
+    const opaqueRatio = (slot: number): number => {
+      const originX = (slot % ICON_GRID_COLUMNS) * ICON_FRAME_W;
+      const originY = Math.floor(slot / ICON_GRID_COLUMNS) * ICON_FRAME_H;
+      let opaque = 0;
+      for (let y = 0; y < ICON_FRAME_H; y += 1) {
+        for (let x = 0; x < ICON_FRAME_W; x += 1) {
+          if (image.pixels[((originY + y) * image.width + originX + x) * 4 + 3]! > HERO_ALPHA_OPAQUE_THRESHOLD) {
+            opaque += 1;
+          }
+        }
+      }
+      return opaque / (ICON_FRAME_W * ICON_FRAME_H);
+    };
+    for (let slot = 0; slot < ICON_SLOT_COUNT; slot += 1) {
+      expect(opaqueRatio(slot), `icon slot ${slot}`).toBeGreaterThan(0.05);
+    }
+    expect(opaqueRatio(ICON_SLOT_COUNT), 'unused icon slot 15').toBe(0);
   });
 
   it('passes validate-content spritesheet dimension checks on public/', () => {

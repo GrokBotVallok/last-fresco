@@ -28,6 +28,12 @@ const SPRITES = [
   { file: 'mold_rat.webp', target: 64 * SCALE },
   { file: 'rag_doll.webp', target: 64 * SCALE },
   { file: 'boss_butler.webp', target: 80 * SCALE },
+  { file: 'wall_crawler.webp', target: 64 * SCALE },
+  { file: 'garden_scarecrow.webp', target: 64 * SCALE },
+  { file: 'boss_damp.webp', target: 80 * SCALE },
+  { file: 'knight_mannequin.webp', target: 64 * SCALE },
+  { file: 'boss_keeper.webp', target: 80 * SCALE },
+  { file: 'boss_seversky.webp', target: 80 * SCALE },
 ];
 
 /** Returns a sharp pipeline that upscales `input` to target×target with nearest-neighbour. */

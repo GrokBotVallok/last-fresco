@@ -381,6 +381,43 @@ describe('Session owns GameState', () => {
     }
   });
 
+  it('maps the Z6–Z7 hero and monster speakers to their own voice clips (#127)', async () => {
+    const db = await content();
+    const cases: { speaker: string; kind: string; clip: string }[] = [
+      { speaker: 'gleb', kind: 'hero', clip: 'voice_gleb_intro_1' },
+      { speaker: 'monster:boss_keeper', kind: 'monster', clip: 'voice_monster_boss_keeper_intro_1' },
+    ];
+    for (const probe of cases) {
+      const voiceEvent: ContentDB['events'][number] = {
+        id: 'ev_voice_probe',
+        trigger: 'interact',
+        then: [{ say: { speaker: probe.speaker, text: 'intro.1' } }],
+      };
+      const playVoice = vi.fn(() => true);
+      const audio = {
+        muted: false,
+        unlock: vi.fn(),
+        loopPlay: vi.fn(),
+        play: vi.fn(),
+        playVoice,
+        stop: vi.fn(),
+      } as unknown as AudioBus;
+      const game = fakeGame();
+      const modified = withInteractEvent(db, voiceEvent);
+      const session = new Session(game.game, modified, modified.i18n, audio, new InputAdapter());
+      try {
+        session.newGame(5);
+        session.handleKey('KeyE');
+        await vi.waitFor(() => expect(session.mode).toBe('dialog'));
+        expect(session.line?.voiceKind).toBe(probe.kind);
+        expect(session.line?.voiceClip).toBe(probe.clip);
+        expect(playVoice).toHaveBeenCalledWith(probe.clip);
+      } finally {
+        session.destroy();
+      }
+    }
+  });
+
   it('picks up floor items on interaction and reports locked exits', async () => {
     const db = await content();
     const lockedDb: ContentDB = {

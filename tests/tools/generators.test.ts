@@ -95,6 +95,14 @@ const canonicalAudio = [
   'audio/voice_narrator_ev_secret_stairs_open.wav',
   'audio/voice_narrator_ev_z8_gallery_first_1.wav',
   'audio/voice_narrator_ev_z8_hall_first_1.wav',
+  'audio/voice_narrator_ev_z6_stairs_first_1.wav',
+  'audio/voice_narrator_ev_z6_workshop_first_1.wav',
+  'audio/voice_narrator_ev_repaint_flash_1.wav',
+  'audio/voice_gleb_ev_repaint_tower_thermal.wav',
+  'audio/voice_narrator_ev_z7_entry_first_1.wav',
+  'audio/voice_narrator_ev_z7_vault_first_1.wav',
+  'audio/voice_monster_boss_keeper_ev_boss_keeper_intro_2.wav',
+  'audio/voice_narrator_ev_note_07_sealed.wav',
 ];
 
 const paintedArtFiles = [

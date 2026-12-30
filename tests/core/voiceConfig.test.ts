@@ -15,6 +15,17 @@ import {
   VOICE_Z8_CLIPS,
   VOICE_Z8_HERO,
   VOICE_Z8_LINES,
+  VOICE_Z6_HERO_GLEB,
+  VOICE_Z6_HERO_GLEB_KEY,
+  VOICE_Z6_NARRATOR_FLASH_KEY,
+  VOICE_Z6_NARRATOR_STAIRS_KEY,
+  VOICE_Z6_NARRATOR_WORKSHOP_KEY,
+  VOICE_Z6_Z7_CLIPS,
+  VOICE_Z7_MONSTER_KEEPER,
+  VOICE_Z7_MONSTER_KEEPER_KEY,
+  VOICE_Z7_NARRATOR_ENTRY_KEY,
+  VOICE_Z7_NARRATOR_SEALED_KEY,
+  VOICE_Z7_NARRATOR_VAULT_KEY,
   sanitizeVoiceToken,
   voiceClipName,
   voiceSpeakerKind,
@@ -110,7 +121,7 @@ describe('zone Z8 role voices (#128)', () => {
       'voice_narrator_ev_intro_vestibule_1',
       'voice_npc_figure_ev_intro_vestibule_4',
     ]);
-    expect(VOICE_CLIPS.slice(2)).toEqual([...VOICE_Z8_CLIPS]);
+    expect(VOICE_CLIPS.slice(2)).toEqual([...VOICE_Z8_CLIPS, ...VOICE_Z6_Z7_CLIPS]);
   });
 
   it('keeps every Z8 line key non-empty and its clip inside the registry', () => {
@@ -118,5 +129,53 @@ describe('zone Z8 role voices (#128)', () => {
       expect(line.key.length).toBeGreaterThan(0);
       expect(VOICE_Z8_CLIPS).toContain(voiceClipName(line.speaker, line.key));
     }
+  });
+});
+
+describe('voice zone pass Z6–Z7 (#127)', () => {
+  it('binds the existing tower/cellar role lines to schema-following clips', () => {
+    expect(voiceClipName(VOICE_NARRATOR, VOICE_Z6_NARRATOR_STAIRS_KEY)).toBe(
+      'voice_narrator_ev_z6_stairs_first_1',
+    );
+    expect(voiceClipName(VOICE_NARRATOR, VOICE_Z6_NARRATOR_WORKSHOP_KEY)).toBe(
+      'voice_narrator_ev_z6_workshop_first_1',
+    );
+    expect(voiceClipName(VOICE_NARRATOR, VOICE_Z6_NARRATOR_FLASH_KEY)).toBe(
+      'voice_narrator_ev_repaint_flash_1',
+    );
+    expect(voiceClipName(VOICE_Z6_HERO_GLEB, VOICE_Z6_HERO_GLEB_KEY)).toBe(
+      'voice_gleb_ev_repaint_tower_thermal',
+    );
+    expect(voiceClipName(VOICE_NARRATOR, VOICE_Z7_NARRATOR_ENTRY_KEY)).toBe(
+      'voice_narrator_ev_z7_entry_first_1',
+    );
+    expect(voiceClipName(VOICE_NARRATOR, VOICE_Z7_NARRATOR_VAULT_KEY)).toBe(
+      'voice_narrator_ev_z7_vault_first_1',
+    );
+    expect(voiceClipName(VOICE_Z7_MONSTER_KEEPER, VOICE_Z7_MONSTER_KEEPER_KEY)).toBe(
+      'voice_monster_boss_keeper_ev_boss_keeper_intro_2',
+    );
+    expect(voiceClipName(VOICE_NARRATOR, VOICE_Z7_NARRATOR_SEALED_KEY)).toBe(
+      'voice_narrator_ev_note_07_sealed',
+    );
+  });
+
+  it('appends the zone clips to VOICE_CLIPS without duplicates or stray tokens', () => {
+    expect(VOICE_Z6_Z7_CLIPS.length).toBe(8);
+    expect(VOICE_CLIPS.length).toBe(VOICE_Z6_Z7_CLIPS.length + 2 + VOICE_Z8_CLIPS.length);
+    expect(new Set(VOICE_CLIPS).size).toBe(VOICE_CLIPS.length);
+    const schema = new RegExp(`^${VOICE_CLIP_PREFIX}[a-z0-9]+_[a-z0-9_]+$`);
+    for (const name of VOICE_Z6_Z7_CLIPS) {
+      expect(VOICE_CLIPS).toContain(name);
+      expect(name).toMatch(schema);
+    }
+    expect(audioChannelOf(VOICE_Z6_Z7_CLIPS[0])).toBe('ui');
+  });
+
+  it('classifies the Z6–Z7 hero and monster roles', () => {
+    expect(voiceSpeakerKind(VOICE_Z6_HERO_GLEB)).toBe('hero');
+    expect(voiceSpeakerToken(VOICE_Z6_HERO_GLEB)).toBe('gleb');
+    expect(voiceSpeakerKind(VOICE_Z7_MONSTER_KEEPER)).toBe('monster');
+    expect(voiceSpeakerToken(VOICE_Z7_MONSTER_KEEPER)).toBe('monster_boss_keeper');
   });
 });

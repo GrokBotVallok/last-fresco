@@ -226,6 +226,17 @@ function audioClips() {
     voice_lera_ev_fresco_07_1: voiceBlip(0.8, 261.63, 121),
     voice_monster_boss_seversky_ev_boss_seversky_intro_2: voiceBlip(0.7, 130.81, 131),
     voice_monster_boss_seversky_ev_boss_seversky_intro_short: voiceBlip(0.6, 146.83, 132),
+    // Zone pass #127 voice lines (Z6-Z7 roles): narrator of the tower/cellar,
+    // Gleb on the repaint reading and the vault keeper boss. Names mirror
+    // src/core/voiceConfig.ts VOICE_Z6_Z7_CLIPS.
+    voice_narrator_ev_z6_stairs_first_1: voiceBlip(0.9, 196, 127),
+    voice_narrator_ev_z6_workshop_first_1: voiceBlip(0.8, 207.65, 131),
+    voice_narrator_ev_repaint_flash_1: voiceBlip(0.7, 185, 137),
+    voice_gleb_ev_repaint_tower_thermal: voiceBlip(0.75, 233.08, 139),
+    voice_narrator_ev_z7_entry_first_1: voiceBlip(0.9, 174.61, 149),
+    voice_narrator_ev_z7_vault_first_1: voiceBlip(0.85, 164.81, 151),
+    voice_monster_boss_keeper_ev_boss_keeper_intro_2: voiceBlip(1.0, 110, 157),
+    voice_narrator_ev_note_07_sealed: voiceBlip(0.8, 155.56, 163),
     // Retained prototype clip names.
     explore: tone(8, [
       { freq: 110, gain: 0.18, every: 8, from: 0, to: 8 },

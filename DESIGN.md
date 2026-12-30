@@ -110,7 +110,7 @@
 | `InventoryScene` | `inventory` | `INVENTORY_LAYOUT` | вкладки «Герои»/«Мешок», 2 слота + уникальный, иконки 64×64, применение |
 | `SaveScene` | `save` | `SAVE_LAYOUT` | 3 слота, подтверждение перезаписи, статус/ошибки |
 | `PauseScene` | `pause` | `PAUSE_LAYOUT` | меню, справка по управлению, подтверждение выхода |
-| `SettingsScene` | `settings` | `SETTINGS_LAYOUT` | 16 строк: звук, скорость текста, доступность |
+| `SettingsScene` | `settings` | `SETTINGS_LAYOUT` | 17 строк: звук, скорость текста, доступность (в т. ч. «Субтитры звука», T6) |
 | `PrototypeEndScene` | `prototypeEnd` | `prototypeEndLayout.ts` | статистика (время, правда, записки, живые), «В меню»/«Загрузить» |
 | `EndingScene` | `ending` | `endingLayout.ts` | `ending_0..ending_5` и три ветви `ending_3`, загрузка сохранения |
 | `FinalChoiceScene` | `finalChoice` | `finalChoiceLayout.ts` | «закончить фреску» / «уйти» после Северского при `truth_count >= 5` |
@@ -165,6 +165,7 @@
 | `reduceAnimations` | фейды ≤ 80 мс, тряска выключена (`effectiveShake`) |
 | `screenShake` | тряска камеры |
 | `contrastFocus` | маркер `› ` у активной строки |
+| `showSubtitles` (T6, default `on`) | виджет субтитров звука (`HUD`, режим `explore`) и подписи QTE (`qte.caption.*`); не зависит от мьюта и громкости; `qte.caption.paused` показывается всегда |
 | `showWarning` | 18+ при каждой загрузке; при выключении — один раз на вкладку (`sessionStorage`) |
 | `language` | `ru` (единственный) |
 
@@ -173,6 +174,16 @@
 ### 3.4 18+ и чувствительность
 
 `WarningScene` показывается до титула и объясняет: 18+, кровь/гибель, вспышки и тряска, ссылку на настройки доступности. Порог низкого HP — 30%. Тайминг QTE и `longAction` **не** сокращаются настройками анимаций (геймплей не меняется).
+
+### 3.5 Субтитры звука (T6 / #132; дизайн #142)
+
+Спека: [`docs/SUBTITLES.md`](docs/SUBTITLES.md). Кратко:
+
+- **Субтитрируются только смысловые звуки без видимого текстового дубля:** `sfx_camera`, `sfx_cassette` (новые ключи `sub.caption.camera` и `sub.caption.cassette`) и существующие подписи QTE `qte.caption.*` (start/tick/success/fail). Не субтитрируются: `amb_*`, `battle`/`explore`/`ui`, `sfx_ui_*`, `sfx_hit`/`sfx_heal` (лог боя/тост), `sfx_fog`/`sfx_summon` (метки `fullHud`), `sfx_death`/`sfx_truth` (тосты), `sfx_glass`/`sfx_beam` (титул QTE).
+- **Виджет:** неинтерактивная плашка `HINT_FILL` α0.92, текст `INK` 32px (база 8), префикс «Звук:» (не только цвет), акцентная линия `GOLD_LINE_FILL` 4px слева, 1 строка. Позиция — по центру над HUD: `y = HUD_Y − 16 − 56 = 824` (не перекрывает HUD 896+, диалог, панель QTE 312..776). Показывается только в `mode === 'explore'`; в `longAction`/QTE/бою/модалках подавляется (слот занят).
+- **Тайминг:** 2400 мс, смена 120 мс (0 при `reduceAnimations`), повтор того же ключа < 600 мс игнорируется; новый субтитр заменяет текущий; `textSpeed` не влияет.
+- **Константы:** `SUBTITLE_LAYOUT` / `SUBTITLE_TIMING` / `SUBTITLE_MAP` в `src/ui/subtitleConfig.ts` (значения ×4, база в комментариях; `PLAN.md` §1.1 п.8, §1.3). Новых цветов нет.
+- **Настройка:** `showSubtitles: boolean` в `SettingsData` (`freska.settings.v1`, default `true`; отсутствующий ключ → default). Строка 17 в `SETTINGS_LAYOUT` — после `contrastFocus`, тип `toggle`, подпись `settings.subtitles` («Субтитры звука»), значение `settings.on/off`; геометрия строк не меняется (17×48 от y 128 до ~934, хинт 1016).
 
 ## 4. Известные расхождения (not planned)
 

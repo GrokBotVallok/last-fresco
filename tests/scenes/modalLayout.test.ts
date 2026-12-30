@@ -352,6 +352,13 @@ describe('modal screen ×4 layout contract (#52)', () => {
     expect(MAP_LAYOUT.area).toEqual({ x: 96, y: 136, width: 1728, height: 744 });
     expect(MAP_LAYOUT.panel).toMatchObject({ x: 48, y: 40, width: SCREEN_W - 96, height: SCREEN_H - 80 });
     expect(MAP_LAYOUT.title.size).toBe(56);
+    expect(MAP_LAYOUT.lie.maxShiftX).toBe(40);
+    expect(MAP_LAYOUT.lie.maxShiftY).toBe(32);
+    expect(MAP_LAYOUT.lie.glyphSize).toBe(40);
+    expect(MAP_LAYOUT.lie.lineWidth).toBe(4);
+    expect(MAP_LAYOUT.lie.dash).toBe(8);
+    expect(MAP_LAYOUT.lie.gap).toBe(8);
+    expect(MAP_LAYOUT.truth.lineWidth).toBe(8);
     expectInside(MAP_LAYOUT.area.x, MAP_LAYOUT.area.y, MAP_LAYOUT.area.width, MAP_LAYOUT.area.height);
 
     expect(JOURNAL_LAYOUT.title.size).toBe(56);
@@ -505,6 +512,10 @@ describe('modal scenes render scaled and fit 1920×1080 (#52)', () => {
       expect(title?.size).toBe(MAP_LAYOUT.title.size);
       const close = host.texts.find((node) => node.text === session.text('map.close'));
       expect(close).toMatchObject({ x: SCREEN_W - MAP_LAYOUT.close.right, originX: 1 });
+      // Unvisited rooms render as lies: an "unknown" glyph instead of a name (§2.3).
+      const lieGlyphs = host.texts.filter((node) => node.text === session.text('map.unknown'));
+      expect(lieGlyphs.length).toBeGreaterThan(0);
+      for (const node of lieGlyphs) expect(node.size).toBe(MAP_LAYOUT.lie.glyphSize);
       expect(host.zones.at(-1)).toMatchObject({
         x: MAP_LAYOUT.closeZone.x,
         y: MAP_LAYOUT.closeZone.y,

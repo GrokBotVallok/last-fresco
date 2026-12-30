@@ -17,13 +17,59 @@ import {
   STRIP_FILL,
   UNKNOWN_LINE_FILL,
 } from '../ui/theme';
-import { mapModel } from '../ui/views';
+import {
+  LIE_DASH,
+  LIE_LINE_FILL,
+  TRUTH_LINE_FILL,
+  lieOffset,
+  mapModel,
+  type MapRoomVerdict,
+  visitedRoomIds,
+} from '../ui/views';
 import { HoverCursor, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, panel, toastOverlay } from '../ui/widgets';
+
+/** Room box in screen space, with its display verdict (DESIGN.md §2.3). */
+interface RoomBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+  verdict: MapRoomVerdict;
+}
+
+/**
+ * Phaser Graphics has no dash primitive, so a false link is drawn as a run of short
+ * segments (pattern from `LIE_DASH`); the gap carries the shape, not only the colour.
+ */
+function dashes(
+  g: Phaser.GameObjects.Graphics,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): void {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const length = Math.hypot(dx, dy);
+  if (length <= 0) return;
+  const ux = dx / length;
+  const uy = dy / length;
+  const step = LIE_DASH.dash + LIE_DASH.gap;
+  for (let start = 0; start < length; start += step) {
+    const end = Math.min(start + LIE_DASH.dash, length);
+    g.lineBetween(x1 + ux * start, y1 + uy * start, x1 + ux * end, y1 + uy * end);
+  }
+}
 
 export class MapScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private hover = new HoverCursor();
+  /** Rooms already shown as lies; kept in the scene so the truth highlight fires once (§2.3). */
+  private readonly lieSeen = new Set<string>();
+  private readonly revealShown = new Set<string>();
 
   constructor() {
     super('Map');
@@ -52,6 +98,18 @@ export class MapScene extends Phaser.Scene {
     this.redraw(session);
   }
 
+  /** Rooms whose lie was just corrected: seen as a lie before, visited now, not shown yet. */
+  private revealedRooms(session: Session): Set<string> {
+    const revealed = new Set<string>();
+    for (const roomId of visitedRoomIds(session.state)) {
+      if (this.lieSeen.has(roomId) && !this.revealShown.has(roomId)) {
+        revealed.add(roomId);
+        this.revealShown.add(roomId);
+      }
+    }
+    return revealed;
+  }
+
   private redraw(session: Session): void {
     this.draw.clear();
     const g = this.draw.gfx();
@@ -63,44 +121,66 @@ export class MapScene extends Phaser.Scene {
       color: GOLD,
     });
     title.setOrigin(0.5, 0);
-    const model = mapModel(session.state, session.content, session.i18n);
+    const model = mapModel(session.state, session.content, session.i18n, this.revealedRooms(session));
+    for (const room of model.rooms) {
+      if (room.verdict === 'lie') this.lieSeen.add(room.id);
+    }
     const area = L.area;
     const scale = Math.min(area.width / model.width, area.height / model.height);
     const ox = area.x + (area.width - model.width * scale) / 2;
     const oy = area.y + (area.height - model.height * scale) / 2;
     const px = (v: number) => ox + v * scale;
     const py = (v: number) => oy + v * scale;
-    const rect = (x: number, y: number, w: number, h: number) => ({
-      x: px(x),
-      y: py(y),
-      w: w * scale,
-      h: h * scale,
-    });
 
-    // Links between rooms.
-    g.lineStyle(L.links.width, LINE_FILL, L.links.alpha);
-    const byId = new Map(model.rooms.map((room) => [room.id, room]));
+    // Room boxes: an unvisited room is drawn at false coordinates (§2.3).
+    const boxes = new Map<string, RoomBox>();
     for (const room of model.rooms) {
+      let x = px(room.x);
+      let y = py(room.y);
+      if (room.verdict === 'lie') {
+        const offset = lieOffset(room.id);
+        x += offset.nx * L.lie.maxShiftX;
+        y += offset.ny * L.lie.maxShiftY;
+      }
+      const w = room.w * scale;
+      const h = room.h * scale;
+      boxes.set(room.id, { x, y, w, h, cx: x + w / 2, cy: y + h / 2, verdict: room.verdict });
+    }
+
+    // Links: false (dashed) while a room is a lie, gold-highlighted once when revealed.
+    const drawn = new Set<string>();
+    for (const room of model.rooms) {
+      const from = boxes.get(room.id);
+      if (!from) continue;
       for (const linkId of room.links) {
-        if (room.id >= linkId) continue;
-        const target = byId.get(linkId);
-        if (!target) continue;
-        g.lineBetween(
-          px(room.x + room.w / 2),
-          py(room.y + room.h / 2),
-          px(target.x + target.w / 2),
-          py(target.y + target.h / 2),
-        );
+        if (linkId === room.id) continue;
+        const to = boxes.get(linkId);
+        if (!to) continue;
+        const key = room.id < linkId ? `${room.id}|${linkId}` : `${linkId}|${room.id}`;
+        if (drawn.has(key)) continue;
+        drawn.add(key);
+        if (from.verdict === 'lie' || to.verdict === 'lie') {
+          g.lineStyle(L.lie.lineWidth, LIE_LINE_FILL, L.lie.alpha);
+          dashes(g, from.cx, from.cy, to.cx, to.cy);
+          continue;
+        }
+        if (from.verdict === 'revealed' || to.verdict === 'revealed') {
+          g.lineStyle(L.truth.lineWidth, TRUTH_LINE_FILL, L.truth.alpha);
+        } else {
+          g.lineStyle(L.links.width, LINE_FILL, L.links.alpha);
+        }
+        g.lineBetween(from.cx, from.cy, to.cx, to.cy);
       }
     }
 
     for (const room of model.rooms) {
-      const r = rect(room.x, room.y, room.w, room.h);
-      if (!room.visited) {
-        g.lineStyle(L.room.borderWidth, UNKNOWN_LINE_FILL, L.room.unknownBorderAlpha);
+      const r = boxes.get(room.id);
+      if (!r) continue;
+      if (room.verdict === 'lie') {
+        g.lineStyle(L.lie.lineWidth, LIE_LINE_FILL, L.room.unknownBorderAlpha);
         g.strokeRect(r.x, r.y, r.w, r.h);
-        const q = this.draw.text(r.x + r.w / 2, r.y + r.h / 2, session.text('map.unknown'), {
-          size: L.room.unknownSize,
+        const q = this.draw.text(r.cx, r.cy, session.text('map.unknown'), {
+          size: L.lie.glyphSize,
           color: MUTED,
         });
         q.setOrigin(0.5, 0.5);
@@ -115,8 +195,8 @@ export class MapScene extends Phaser.Scene {
       );
       g.strokeRect(r.x, r.y, r.w, r.h);
       const label = this.draw.text(
-        r.x + r.w / 2,
-        r.y + r.h / 2 - L.room.labelOffsetY,
+        r.cx,
+        r.cy - L.room.labelOffsetY,
         room.label,
         {
           size: model.rooms.length > L.room.denseRoomCount ? L.room.labelSizeDense : L.room.labelSize,
@@ -142,7 +222,12 @@ export class MapScene extends Phaser.Scene {
     }
 
     for (const fog of model.fog) {
-      const r = rect(fog.x, fog.y, fog.w, fog.h);
+      const r = {
+        x: px(fog.x),
+        y: py(fog.y),
+        w: fog.w * scale,
+        h: fog.h * scale,
+      };
       g.fillStyle(STRIP_FILL, L.fog.alpha);
       g.fillRect(r.x, r.y, r.w, r.h);
       g.lineStyle(L.fog.borderWidth, UNKNOWN_LINE_FILL, L.fog.borderAlpha);

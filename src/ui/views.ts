@@ -3,7 +3,10 @@ import { cassetteHeardFlag } from '../core/constants';
 import { t } from '../core/i18n';
 import type { GameState, I18nTree, NoteKind } from '../core/schemas';
 import { activeGroup, heroById } from '../core/state';
+import { hashRoom } from '../systems/RepaintSystem';
 import { FULL_MODE, type ContentMode } from '../systems/PrototypeSpec';
+import { MAP_LAYOUT } from './modalLayout';
+import { GOLD_LINE_FILL, UNKNOWN_LINE_FILL } from './theme';
 
 /** Formats play time as mm:ss, or h:mm:ss once the hour is reached. */
 export function formatPlayTime(seconds: number): string {
@@ -401,6 +404,63 @@ export function prototypeEndModel(
   };
 }
 
+/**
+ * "Карта врёт" (T5, DESIGN.md §2.3): a room that has not been visited yet is drawn
+ * in false coordinates with false links; visiting it corrects the map once.
+ */
+export type MapRoomVerdict = 'normal' | 'lie' | 'revealed';
+
+/** Lie-room border/link fill; alias of the fog/unknown-room token (§1.1). */
+export const LIE_LINE_FILL = UNKNOWN_LINE_FILL;
+/** One-off true-link highlight drawn right after a room is first seen on the map. */
+export const TRUTH_LINE_FILL = GOLD_LINE_FILL;
+/** Non-colour lie glyph; the rendered text keeps coming from the existing `map.unknown` key (§3.1). */
+export const LIE_MARKER = '?';
+/** Dash pattern of a false link; shares `MAP_LAYOUT.lie` so the value is not duplicated (§1.3). */
+export const LIE_DASH = { dash: MAP_LAYOUT.lie.dash, gap: MAP_LAYOUT.lie.gap } as const;
+
+/** Bit split of the stable room hash used to derive lie offsets (no RNG, §2.3). */
+const LIE_HASH_SHIFT = 8;
+const LIE_HASH_RANGE = 0xff;
+
+/**
+ * Unit-space lie shift of a room: a deterministic value in [-1, 1] per axis, derived
+ * only from `hashRoom(roomId)` so a reload reproduces the same distortion (§2.3).
+ * The scene multiplies it by `MAP_LAYOUT.lie.maxShiftX/maxShiftY`.
+ */
+export function lieOffset(roomId: string): { nx: number; ny: number } {
+  const hash = hashRoom(roomId);
+  const nx = (((hash >>> LIE_HASH_SHIFT) & LIE_HASH_RANGE) / LIE_HASH_RANGE) * 2 - 1;
+  const ny = ((hash & LIE_HASH_RANGE) / LIE_HASH_RANGE) * 2 - 1;
+  return { nx, ny };
+}
+
+/**
+ * False partner list of an unvisited room: each true link is shifted by a deterministic
+ * step over `allRoomIds`, so the map claims a wrong topology (§2.3). Rooms with fewer
+ * than two links keep their truth — only their position lies. Pure function of the id.
+ */
+export function lieLinks(
+  room: { id: string; links: readonly string[] },
+  allRoomIds: readonly string[],
+): string[] {
+  if (room.links.length < 2 || allRoomIds.length < 2) return [...room.links];
+  const indexes = room.links.map((id) => allRoomIds.indexOf(id));
+  // A partner missing from the plan cannot be rotated to a real room: keep the truth.
+  if (indexes.some((index) => index < 0)) return [...room.links];
+  const step = 1 + (hashRoom(room.id) % (allRoomIds.length - 1));
+  // Distinct indexes shifted by the same step stay distinct, so partners never collapse.
+  return indexes.map((index) => allRoomIds[(index + step) % allRoomIds.length] as string);
+}
+
+/** Rooms treated as visited by the map, including the active group's current room. */
+export function visitedRoomIds(state: GameState): Set<string> {
+  const visited = new Set(state.roomsVisited);
+  const active = activeGroup(state);
+  if (active) visited.add(active.roomId);
+  return visited;
+}
+
 export interface MapPlanRoom {
   id: string;
   labelKey: string;
@@ -481,6 +541,7 @@ export interface MapRoomView extends MapPlanRoom {
   label: string;
   visited: boolean;
   current: boolean;
+  verdict: MapRoomVerdict;
   markers: { groupId: string; label: string; active: boolean }[];
 }
 
@@ -495,17 +556,23 @@ export function mapModel(
   state: GameState,
   content: Pick<ContentDB, 'rooms' | 'heroes'> & { plan?: MapPlan },
   i18n: I18nTree,
+  revealed?: ReadonlySet<string>,
 ): MapModel {
   const plan = content.plan ?? stubPlanFromContent(content);
-  const visited = new Set(state.roomsVisited);
+  const visited = visitedRoomIds(state);
   const active = activeGroup(state);
-  if (active) visited.add(active.roomId);
+  const allRoomIds = plan.rooms.map((room) => room.id);
   const livingGroups = state.groups.filter((group) =>
     group.members.some((id) => heroById(state, id).alive),
   );
   const rooms: MapRoomView[] = plan.rooms.map((room) => {
     const roomDef = content.rooms.find((entry) => entry.id === room.id);
     const isVisited = visited.has(room.id);
+    const verdict: MapRoomVerdict = !isVisited
+      ? 'lie'
+      : revealed?.has(room.id)
+        ? 'revealed'
+        : 'normal';
     const markers = isVisited
       ? livingGroups
           .filter((group) => group.roomId === room.id)
@@ -517,9 +584,11 @@ export function mapModel(
       : [];
     return {
       ...room,
+      links: verdict === 'lie' ? lieLinks(room, allRoomIds) : room.links,
       label: t(i18n, roomDef?.nameKey ?? room.labelKey),
       visited: isVisited,
       current: active?.roomId === room.id,
+      verdict,
       markers,
     };
   });

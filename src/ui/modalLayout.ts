@@ -75,6 +75,18 @@ export const MAP_LAYOUT = {
     labelSize: px(8),
     unknownSize: px(10),
   },
+  /** "Карта врёт" (T5, DESIGN.md §2.3): dashed false links and unit-bounded position shifts. */
+  lie: {
+    lineWidth: px(1),
+    dash: px(2),
+    gap: px(2),
+    alpha: 0.9,
+    glyphSize: px(10),
+    maxShiftX: px(10),
+    maxShiftY: px(8),
+  },
+  /** One-off highlight of true links after a room was first seen on the map. */
+  truth: { lineWidth: px(2), alpha: 0.9 },
   legend: { x: px(24), y: SCREEN_H - px(36), size: px(8), width: SCREEN_W - px(48) },
   /** Right-aligned label inset from the right edge; scene uses SCREEN_W - right. */
   close: { right: px(24), y: SCREEN_H - px(36), size: px(8) },

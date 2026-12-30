@@ -246,7 +246,7 @@
 
 **Ключи T4 (approved 30.12.2026, вариант A):** `ending.epilogue.<heroId>.<state>.pN`,
 `heroId` ∈ `gleb|lera|timur|sonya|mark` (`hero.<id>.*`), `state` ∈ `alive|dead`, `pN` = `p1` (при необходимости `p2`);
-итог шага — `ending.epilogue.lead.<zero|e1..e5>`, строка входа — `ending.epilogue.open`; всего **27 ключей**
+итог шага — `ending.epilogue.lead.<zero|e1..e5>`; первая строка подвала — шаг 1 `ending.epilogue.enter` («Пятеро»), шаг 2 `ending.epilogue.open` («К тексту», решение пользователя 30.12.2026); всего **28 ключей**
 (карта — `docs/DESIGN-T4-epilogues.md` §3). Альтернативы B/C/D отклонены. Бюджет контента: ≤ 2 строки × ~29 символов
 на абзац. Кегли — только §1.2 (8/9/10/12), цвета — только §1.1, состояния — §2.2 (`default`/`empty`/`error`; другие N/A),
 a11y — §3 (не только цветом, `revealText`/`textSpeed`, `Esc` на шаге эпилога возвращает к тексту, а не закрывает экран).

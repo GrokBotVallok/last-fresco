@@ -60,19 +60,20 @@
 
 | Шаг | Содержимое | Переход |
 |---|---|---|
-| `root/text` (как сейчас) | заголовок `root.title` (кегль 72), подзаголовок, абзацы `bodyKeys`/`extraKeys`, статистика, подвал из трёх строк (§4.6), где первая строка — «Пятеро» | строка «Пятеро» (§2.1) → `root/epilogue` |
-| `root/epilogue` (новый) | заголовок `epilogue.title` (тот же текст `view.titleKey`, кегль 48 — освобождает место под `lead`); вместо подзаголовка, текста и статистики — `lead` + стена пятерых; подвал тот же | `Esc/X` → `root/text` (фокус на строке «Пятеро»); «Загрузить» → страница `load` |
+| `root/text` (как сейчас) | заголовок `root.title` (кегль 72), подзаголовок, абзацы `bodyKeys`/`extraKeys`, статистика, подвал из трёх строк (§4.6), где первая строка — «Пятеро» (`ending.epilogue.enter`) | строка «Пятеро» (§2.1) → `root/epilogue` |
+| `root/epilogue` (новый) | заголовок `epilogue.title` (тот же текст `view.titleKey`, кегль 48 — освобождает место под `lead`); вместо подзаголовка, текста и статистики — `lead` + стена пятерых; подвал тот же, но первая строка — «К тексту» (`ending.epilogue.open`) | `Esc/X` или строка «К тексту» → `root/text` (фокус на первой строке); «Загрузить» → страница `load` |
 
 Загрузка сохранения доступна с обоих шагов; после загрузки эпилог повторно не показывается.
 
 ### 2.1 Правило клавиш (устраняет двусмысленность `Enter`)
 
-Шаг 1 использует **существующий механизм** `rows()` + `cursor`: список строк шага 1 и 2 — `['open', 'menu', 'load']`
-(«Пятеро», «В меню», «Загрузить»), `cursor = 0` при входе на шаг 1.
+Шаг 1 использует **существующий механизм** `rows()` + `cursor`: список строк строится по шагу — шаг 1
+`['enter', 'menu', 'load']` («Пятеро», «В меню», «Загрузить»), шаг 2 `['open', 'menu', 'load']` («К тексту»,
+«В меню», «Загрузить»); `cursor = 0` при входе на каждый шаг.
 
 | Ввод | Шаг 1 | Шаг 2 |
 |---|---|---|
-| `Enter` / `Space` / `NumpadEnter` / `E` / `Z` (`isConfirmOrInteract`) | активирует **фокусную строку**: `cursor = 0` → шаг 2; `1` → `session.toTitle()`; `2` → страница `load` | `cursor = 0` → шаг 1; иначе — действие строки |
+| `Enter` / `Space` / `NumpadEnter` / `E` / `Z` (`isConfirmOrInteract`) | активирует **фокусную строку**: `cursor = 0` (`enter`) → шаг 2; `1` → `session.toTitle()`; `2` → страница `load` | `cursor = 0` (`open`) → шаг 1; иначе — действие строки |
 | `↑↓←→` / `WASD` (`menuDir`) | перемещает `cursor` по строкам (циклически), как сейчас | то же |
 | Клик/тап по `Zone` строки | ставит `cursor` на строку и активирует её (как сейчас) | то же |
 | `Esc` / `X` | ничего (как сейчас) | шаг 1, `cursor = 0` |
@@ -88,7 +89,7 @@
 `state` ∈ `alive|dead`, `pN` = `p1..p2`. Плейсхолдеров нет (имя — из `hero.<id>.name`). Все тексты — только в
 `public/i18n/ru.json` (в сценах текстов нет).
 
-**Карта ключей (27 ключей, для #130):**
+**Карта ключей (28 ключей, для #130):**
 
 | Ключ | Содержимое |
 |---|---|
@@ -104,7 +105,8 @@
 | `ending.epilogue.mark.dead.p1` / `.p2` | Марк, погиб |
 | `ending.epilogue.lead.zero` | итог для `ending_0` (все погибли) |
 | `ending.epilogue.lead.e1` … `ending.epilogue.lead.e5` | итог для соответствующей концовки (5 ключей) |
-| `ending.epilogue.open` | надпись строки-входа шага 1: «Пятеро» (§4.6) |
+| `ending.epilogue.enter` | надпись первой строки подвала на шаге 1: «Пятеро» (действие — переход на шаг 2, §4.6) |
+| `ending.epilogue.open` | надпись первой строки подвала на шаге 2: **«К тексту»** (действие — возврат на шаг 1, §4.6; решение пользователя 30.12.2026) |
 
 Сегмент id концовки задаётся именованной константой-мапой (без литералов в сцене):
 `{ ending_0: 'zero', ending_1: 'e1', ending_2: 'e2', ending_3: 'e3', ending_4: 'e4', ending_5: 'e5' }` — совпадает
@@ -177,7 +179,7 @@
 
 | Константа | База → ×4 | Значение / проверка |
 |---|---|---|
-| строки | — | `['ending.epilogue.open', 'ending.buttons.menu', 'ending.buttons.load']` (порядок = порядок `endingRows`) |
+| строки | — | шаг 1: `['ending.epilogue.enter', 'ending.buttons.menu', 'ending.buttons.load']`; шаг 2: `['ending.epilogue.open', 'ending.buttons.menu', 'ending.buttons.load']` (порядок строк = порядок `endingRows`) |
 | `buttons.y` | `px(232)`→928 | без изменений |
 | `buttons.firstX` | `px(120)`→**480** | центры строк: 480 / 960 / 1440 |
 | `buttons.stepX` | `px(120)`→**480** | — |
@@ -186,8 +188,9 @@
 | `buttons.zoneHeight` / `zoneOffsetY` | `px(18)`→72 / `px(2)`→8 | зона по вертикали 920..992; низ сетки 916 < 920 ✅ |
 
 Геометрия `root.buttons` **меняется** (было 2 строки: `firstX px(140)`, `stepX px(160)`, `zoneOffsetX px(75)`) — три
-строки не помещаются в панель при прежнем шаге. Диапазон 240..1680 внутри панели (56..1864); строка «Пятеро» —
-первая по порядку и по умолчанию под курсором.
+строки не помещаются в панель при прежнем шаге. Диапазон 240..1680 внутри панели (56..1864). Первая строка — под
+курсором по умолчанию (`cursor = 0`); её надпись зависит от шага: шаг 1 — `ending.epilogue.enter` («Пятеро», перейти
+на стену), шаг 2 — `ending.epilogue.open` («К тексту», вернуться к тексту концовки) — решение пользователя 30.12.2026.
 
 ## 5. Токены и константы (список для #130)
 
@@ -196,7 +199,7 @@
 | Новые | `ENDING_LAYOUT.epilogue` (`title`, `lead`, `grid`, `card`) | `src/ui/endingLayout.ts` |
 | Новые | `EPILOGUE_MAX_LINES = 2`; `EPILOGUE_LINE_H = { title: px(15), lead: px(11), name: px(12), text: px(10) }`; `ENDING_BUTTON_ROWS = 3` | `src/ui/endingLayout.ts` |
 | Новые | `epilogueCards(state, content)` → `{ heroId, nameKey, alive, frame, textKeys, tinted }[]`; `epilogueLeadKey(endingId)`; `endingRows(step, page)` | `src/ui/endingView.ts` (чистые функции, тестируются) |
-| Новые | `EPILOGUE_KEY_BASE = 'ending.epilogue'`, `ENDING_KEY_SEGMENT` (`ending_0→zero`, `ending_1..5→e1..e5`), `EPILOGUE_LEAD_BASE`, `EPILOGUE_OPEN_KEY = EPILOGUE_KEY_BASE + '.open'` | `src/ui/endingView.ts` |
+| Новые | `EPILOGUE_KEY_BASE = 'ending.epilogue'`, `ENDING_KEY_SEGMENT` (`ending_0→zero`, `ending_1..5→e1..e5`), `EPILOGUE_LEAD_BASE`, `EPILOGUE_ENTER_KEY = EPILOGUE_KEY_BASE + '.enter'`, `EPILOGUE_OPEN_KEY = EPILOGUE_KEY_BASE + '.open'` | `src/ui/endingView.ts` |
 | Новые | `MUTED_FILL = fill(MUTED)` = `0xb3a394` — **механизм приглушения погибших**: `portrait.setTint(MUTED_FILL)`, `alpha` остаётся `1.0` (дополнительная прозрачность не применяется); имя рисуется строкой `MUTED`. Числовой `MUTED_FILL` нужен только для tint (Phaser Graphics/Image), строковый `MUTED` — для текста; по образцу существующего `GOLD_FILL` | `src/ui/theme.ts` |
 | Переиспользуются | `PORTRAIT_EXPR_NORMAL/HURT`, `PORTRAIT_COLUMNS`, `portraitFrame` | `src/ui/portraits.ts` |
 | Переиспользуются | `INK`, `MUTED`, `GOLD`, `HINT_FILL`, `STRIP_FILL`, `SCREEN_BG`, `CONTENT_W`, `root.buttons.y` | `theme.ts`, `endingLayout.ts` |
@@ -210,7 +213,7 @@
 | `src/ui/endingLayout.ts` | секция `epilogue` (`title`, `lead`, `grid`, `card`), `EPILOGUE_LINE_H`, `EPILOGUE_MAX_LINES`, `ENDING_BUTTON_ROWS`; изменение `root.buttons` (3 строки, §4.6): `firstX` 560→**480**, `stepX` 640→**480**, `width` 600→**480**, `zoneWidth` 600→**480**, `zoneOffsetX` 300→**240** (`y`, `zoneHeight`, `zoneOffsetY`, `size` без изменений) |
 | `src/ui/endingView.ts` | `epilogueCards` / `epilogueLeadKey` / `endingRows` + ключевые константы (чистые функции) |
 | `src/scenes/EndingScene.ts` | шаг `root/epilogue`: отрисовка `epilogue.title`/`lead`/сетки, `setTint(MUTED_FILL)`, `revealText`, `Enter` по §2.1, `Esc` → шаг 1, `cursor = 0` |
-| `public/i18n/ru.json` | 27 ключей §3 (в т. ч. `lead.zero`, `open`) |
+| `public/i18n/ru.json` | 28 ключей §3 (в т. ч. `lead.zero`, `enter`, `open`) |
 | `public/content/endings.json` | без изменений (условия `when` не трогаются) |
 | `src/ui/theme.ts` | `MUTED_FILL` |
 | `tests/ui/endingView.test.ts`, `tests/ui/endingLayout.test.ts` | порядок карточек, `hurt`/`tinted` у погибших, `lead` по id концовки, `endingRows` (шаг 1/2), бюджет строк, влезание сетки (916) и подвала (920) в панель |
@@ -221,11 +224,12 @@
 - Макет со схемой раскладки (§4.1–§4.3, §4.6) и списком токенов (§5) приложен, геометрия сходится арифметически ✅.
 - `ending_0` покрыт (§1.2: стена из пяти `dead`-карточек + `lead.zero`) ✅.
 - Правило клавиш однозначно (§2.1): `Enter` = активация фокусной строки, без перегрузки ✅.
+- Надпись первой строки подвала отражает действие и зависит от шага (§4.6): «Пятеро» (`enter`) / «К тексту» (`open`), карта — 28 ключей ✅.
 - Состояния §2.2 (§4.4) и a11y §3 (§4.5) покрыты ✅.
 - Код игры не изменён; правки — этот документ и ссылка в `DESIGN.md` §5 ✅.
 - Спека достаточна для #130 (карта ключей §3, файлы §6, бюджет контента §4.3) ✅.
 
-## 8. Журнал правок по ревью (ред. 2)
+## 8. Журнал правок по ревью (ред. 2–3)
 
 | № | Замечание | Что сделано |
 |---|---|---|
@@ -235,5 +239,6 @@
 | 4 | «кегли 8/10/12» | Исправлено на **8/9/10** (§4.5, §5) |
 | 5 | `card.portrait` без `offsetY` | §4.3: `offsetY = 0` (верхнее выравнивание) с пояснением, что центрирование (+78) перекрыло бы имя (200..248) |
 | 6 | `EPILOGUE_GRID_TWO_ROW` дублировал `grid.rows`; `MUTED_FILL` не конкретизирован | `EPILOGUE_GRID_TWO_ROW` удалён (единственный источник — `grid.rows`); задан механизм приглушения: `setTint(MUTED_FILL = 0xb3a394)`, `alpha 1.0` |
-| 7 | `hint` (y 984) делил базовую линию с `note` (120..1800) | Подсказка удалена; вход на шаг 2 — видимая строка «Пятеро» в подвале (§4.6, ключ `ending.epilogue.open`); нижняя полоса занята только `note` |
+| 7 | `hint` (y 984) делил базовую линию с `note` (120..1800) | Подсказка удалена; вход на шаг 2 — видимая строка «Пятеро» в подвале (§4.6, ключ `ending.epilogue.enter`); нижняя полоса занята только `note` |
 | 8 | Неверная ссылка на `FULL-DESIGN.md` §6.1 | Шапка: «`docs/FULL-DESIGN.md` §4.2–4.5» |
+| **9 (ред. 3)** | На шаге 2 первая строка подвала «Пятеро» возвращала к тексту, но надпись не отражала действие | **Решение пользователя 30.12.2026 (Q5):** надпись первой строки зависит от шага — шаг 2 «**К тексту**» (`ending.epilogue.open`, возврат на шаг 1), шаг 1 «Пятеро» (новый ключ `ending.epilogue.enter`); карта ключей **27 → 28** (§3, §4.6) |

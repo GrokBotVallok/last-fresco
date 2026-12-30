@@ -1,11 +1,18 @@
 import Phaser from 'phaser';
 import type { GameState } from '../core/schemas';
 import type { Session } from '../core/Session';
-import { endingViewModel } from '../ui/endingView';
+import {
+  endingRows,
+  endingViewModel,
+  epilogueCards,
+  epilogueLeadKey,
+  type EndingStep,
+} from '../ui/endingView';
 import { emptyStore, loadAutosave, loadSlot, readStore, saveContextFor, saveErrorMessage, type SaveStore } from '../systems/SaveSystem';
 import { inputOf, sessionMaybe } from '../ui/registry';
-import { DANGER, GOLD, HINT_FILL, INK, MUTED, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
+import { DANGER, GOLD, HINT_FILL, INK, MUTED, MUTED_FILL, SCREEN_BG, SCREEN_H, SCREEN_W, STRIP_FILL } from '../ui/theme';
 import { ENDING_LAYOUT } from '../ui/endingLayout';
+import { revealText, textSpeedCps } from '../ui/settings';
 import { formatPlayTime } from '../ui/views';
 import { HoverCursor, hoverMarker, paintHoverChrome } from '../ui/hover';
 import { DrawList, isCancel, isConfirmOrInteract, menuDir, panel } from '../ui/widgets';
@@ -16,11 +23,15 @@ type Page = 'root' | 'load' | 'confirm';
 export class EndingScene extends Phaser.Scene {
   private draw = new DrawList(this);
   private page: Page = 'root';
+  private step: EndingStep = 'text';
   private cursor = 0;
   private store: SaveStore = emptyStore();
   private note = '';
   private pending: { slot: 0 | 1 | 2 | 'auto'; label: string } | null = null;
   private hover = new HoverCursor();
+  /** Epilogue reveal (T4 #130 §4.5): `revealText` + `textSpeed`, instant when cps = 0. */
+  private revealStartedAt = 0;
+  private revealDone = true;
 
   constructor() {
     super('Ending');
@@ -28,9 +39,12 @@ export class EndingScene extends Phaser.Scene {
 
   create(): void {
     this.page = 'root';
+    this.step = 'text';
     this.cursor = 0;
     this.pending = null;
     this.note = '';
+    this.revealStartedAt = 0;
+    this.revealDone = true;
     this.hover.reset();
     this.store = emptyStore();
     this.cameras.main.setBackgroundColor(SCREEN_BG);
@@ -43,6 +57,7 @@ export class EndingScene extends Phaser.Scene {
 
   update(): void {
     for (const code of inputOf(this).drain()) this.onKey(code);
+    if (this.page === 'root' && this.step === 'epilogue' && !this.revealDone) this.redraw();
   }
 
   private session(): Session | null {
@@ -99,13 +114,33 @@ export class EndingScene extends Phaser.Scene {
       });
       return rows;
     }
-    return [
-      { label: session.text('ending.buttons.menu'), run: () => session.toTitle() },
-      {
-        label: session.text('ending.buttons.load'),
-        run: () => { this.page = 'load'; this.cursor = 0; this.note = ''; this.loadStore(session); this.redraw(); },
+    return endingRows(this.step, epilogueCards(session.state, session.content.heroes).length > 0).map((row) => ({
+      label: session.text(row.labelKey),
+      run: () => {
+        if (row.id === 'enter') {
+          this.step = 'epilogue';
+          this.cursor = 0;
+          this.revealStartedAt = Date.now();
+          this.revealDone = false;
+          return;
+        }
+        if (row.id === 'open') {
+          this.step = 'text';
+          this.cursor = 0;
+          this.revealDone = true;
+          return;
+        }
+        if (row.id === 'menu') {
+          session.toTitle();
+          return;
+        }
+        this.page = 'load';
+        this.cursor = 0;
+        this.note = '';
+        this.loadStore(session);
+        this.redraw();
       },
-    ];
+    }));
   }
 
   private loadPending(): void {
@@ -141,7 +176,22 @@ export class EndingScene extends Phaser.Scene {
       this.redraw();
       return;
     }
-    if (this.page === 'root' && isCancel(code)) return;
+    if (this.page === 'root' && isCancel(code)) {
+      // Esc on the epilogue step returns to the ending text; the screen never closes (§2.1).
+      if (this.step === 'epilogue') {
+        this.step = 'text';
+        this.cursor = 0;
+        this.revealDone = true;
+        this.redraw();
+      }
+      return;
+    }
+    if (this.page === 'root' && this.step === 'epilogue' && !this.revealDone && isConfirmOrInteract(code)) {
+      // Confirm shows the paragraphs in full; the next press activates the focused row (§4.5).
+      this.revealDone = true;
+      this.redraw();
+      return;
+    }
     const rows = this.rows();
     if (rows.length <= 0) return;
     const dir = menuDir(code);
@@ -152,6 +202,65 @@ export class EndingScene extends Phaser.Scene {
       if (!this.scene.isActive()) return;
     }
     this.redraw();
+  }
+
+  /**
+   * Epilogue wall of the five (T4 #130, docs/DESIGN-T4-epilogues.md §4): title in the
+   * step-2 size, the lead line, then a 3+2 grid of 192×192 portraits with the fate text.
+   * Living heroes keep the `normal` frame, the fallen get the `hurt` frame tinted with
+   * `MUTED_FILL` — the state is never colour-only (DESIGN.md §3.1).
+   */
+  private drawEpilogue(session: Session): void {
+    const layout = ENDING_LAYOUT.epilogue;
+    const view = endingViewModel(session.state, session.content.endings);
+    const cards = epilogueCards(session.state, session.content.heroes);
+    const cps = textSpeedCps(session.settings);
+    const elapsed = Date.now() - this.revealStartedAt;
+    let revealedAll = true;
+    const revealed = (text: string): string => {
+      const shown = revealText(text, elapsed, cps);
+      if (shown !== text) revealedAll = false;
+      return shown;
+    };
+    this.draw.text(layout.title.x, layout.title.y, session.text(view.titleKey), {
+      size: layout.title.size,
+      color: GOLD,
+      width: layout.title.width,
+    });
+    this.draw.text(layout.lead.x, layout.lead.y, revealed(session.text(epilogueLeadKey(view.endingId))), {
+      size: layout.lead.size,
+      color: GOLD,
+      width: layout.lead.width,
+    });
+    const grid = layout.grid;
+    const card = layout.card;
+    cards.forEach((entry, index) => {
+      const row = Math.floor(index / grid.cols);
+      const col = index % grid.cols;
+      const x = grid.firstX + (row === 0 ? 0 : grid.row2OffsetX) + col * (grid.cardW + grid.gapX);
+      const y = grid.firstY + row * (grid.cardH + grid.gapY);
+      if (this.textures.exists('portraits')) {
+        const portrait = this.draw.image(x + card.portrait.offsetX, y + card.portrait.offsetY, 'portraits', entry.frame);
+        portrait.setOrigin(0, 0);
+        portrait.setDisplaySize(card.portrait.size, card.portrait.size);
+        if (!entry.alive) portrait.setTint(MUTED_FILL);
+      }
+      this.draw.text(x + card.name.offsetX, y + card.name.offsetY, session.text(entry.nameKey), {
+        size: card.name.size,
+        color: entry.alive ? INK : MUTED,
+        align: 'center',
+        width: card.name.width,
+      });
+      entry.textKeys.slice(0, card.text.maxLines).forEach((key, line) => {
+        this.draw.text(
+          x + card.text.offsetX,
+          y + card.text.offsetY + line * card.text.lineH,
+          revealed(session.text(key)),
+          { size: card.text.size, color: INK, align: 'center', width: card.text.width },
+        );
+      });
+    });
+    if (revealedAll) this.revealDone = true;
   }
 
   private redraw(): void {
@@ -165,7 +274,9 @@ export class EndingScene extends Phaser.Scene {
     if (!session) return;
     const tutorialHint = session.peekHint();
     if (tutorialHint?.id === 'ui_tut_ending_save') session.ackHint(tutorialHint.id);
-    if (this.page === 'root') {
+    if (this.page === 'root' && this.step === 'epilogue') {
+      this.drawEpilogue(session);
+    } else if (this.page === 'root') {
       const view = endingViewModel(session.state, session.content.endings);
       const root = layout.root;
       this.draw.text(root.title.x, root.title.y, session.text(view.titleKey), {

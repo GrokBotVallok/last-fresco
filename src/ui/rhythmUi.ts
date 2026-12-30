@@ -51,3 +51,54 @@ export function rhythmHudModel(input: RhythmHudInput): RhythmHudModel {
     solved: input.attempt.solved,
   };
 }
+
+export interface RhythmTrackInput {
+  taps: readonly number[];
+  patternMs: readonly number[];
+  toleranceMs: number;
+  capacityMs: number;
+}
+
+/** Per-interval verdict of the visual track; `pending` until the interval exists. */
+export type RhythmTrackVerdict = 'pending' | 'hit' | 'miss';
+
+export interface RhythmTrackRow {
+  index: number;
+  targetMs: number;
+  valueMs: number | null;
+  deltaMs: number | null;
+  verdict: RhythmTrackVerdict;
+  /** The bar is clamped to the rail width (`capacityMs`). */
+  clamped: boolean;
+}
+
+export interface RhythmTrackModel {
+  /** The origin tick is lit once the first tap exists. */
+  originLit: boolean;
+  rows: RhythmTrackRow[];
+}
+
+/**
+ * Read-only model of the visual rhythm track (T7 #133, docs/DESIGN-T7-rhythm.md §3.2).
+ * One row per interval; `hit` when abs(delta) <= toleranceMs (inclusive, same rule as
+ * `compareRhythm`), `pending` until the interval exists, `clamped` when the bar exceeds
+ * the rail. Pure: derives everything from taps + pattern + tolerance; changes no rule.
+ */
+export function rhythmTrackModel(input: RhythmTrackInput): RhythmTrackModel {
+  const intervals = intervalsFromTaps(input.taps);
+  const rows = input.patternMs.map((targetMs, index): RhythmTrackRow => {
+    const valueMs = index < intervals.length ? (intervals[index] as number) : null;
+    const deltaMs = valueMs === null ? null : valueMs - targetMs;
+    const verdict: RhythmTrackVerdict =
+      deltaMs === null ? 'pending' : Math.abs(deltaMs) <= input.toleranceMs ? 'hit' : 'miss';
+    return {
+      index,
+      targetMs,
+      valueMs,
+      deltaMs,
+      verdict,
+      clamped: valueMs !== null && valueMs > input.capacityMs,
+    };
+  });
+  return { originLit: input.taps.length > 0, rows };
+}

@@ -699,7 +699,13 @@
     "recorded": "Воспроизвести запись",
     "cancel": "Отойти",
     "taps": "Удары: {n} / {max}",
-    "attempts": "Осталось попыток: {n}"
+    "attempts": "Осталось попыток: {n}",
+    "track": {
+      "interval": "Интервал {n}",
+      "delta": "{ms} мс",
+      "legend": "Допуск ±{tolerance} мс",
+      "target": "{ms} мс"
+    }
   },
   "explore": {
     "repaint": {

@@ -51,6 +51,10 @@ export const GOLD_FILL = fill(GOLD);
  */
 export const MUTED_FILL = fill(MUTED);
 
+/** Hit / miss bar fills of the Z5 rhythm track (T7 #133): derived from `GOOD` / `DANGER`, no new colours. */
+export const GOOD_FILL = fill(GOOD);
+export const DANGER_FILL = fill(DANGER);
+
 /**
  * Hover row fill (#83, DESIGN.md §2.2): slightly lighter than `SELECTED_FILL`
  * so mouse hover is distinct from keyboard focus, still on the same slate family.

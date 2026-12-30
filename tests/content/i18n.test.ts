@@ -320,6 +320,8 @@ const ALLOWED_PLACEHOLDERS = new Set([
   'total',
   'where',
   'label',
+  'ms',
+  'tolerance',
 ]);
 
 const TEMPLATE_JUNK = [

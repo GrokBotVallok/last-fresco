@@ -85,6 +85,16 @@ const canonicalAudio = [
   'audio/ui.wav',
   'audio/voice_narrator_ev_intro_vestibule_1.wav',
   'audio/voice_npc_figure_ev_intro_vestibule_4.wav',
+  'audio/voice_lera_ev_fresco_07_1.wav',
+  'audio/voice_monster_boss_seversky_ev_boss_seversky_intro_2.wav',
+  'audio/voice_monster_boss_seversky_ev_boss_seversky_intro_short.wav',
+  'audio/voice_narrator_ev_boss_seversky_victory_1.wav',
+  'audio/voice_narrator_ev_final_choice_prompt.wav',
+  'audio/voice_narrator_ev_lock_hall_unlock.wav',
+  'audio/voice_narrator_ev_projector_play.wav',
+  'audio/voice_narrator_ev_secret_stairs_open.wav',
+  'audio/voice_narrator_ev_z8_gallery_first_1.wav',
+  'audio/voice_narrator_ev_z8_hall_first_1.wav',
 ];
 
 const paintedArtFiles = [

@@ -82,10 +82,49 @@ export const VOICE_DEMO_NPC = 'npc:figure';
 export const VOICE_DEMO_NPC_KEY = 'ev.intro_vestibule.4';
 
 /**
+ * One voiced dialogue line: a `say` speaker token and its `ru.json` text key.
+ * Both come from the existing content; the registry never invents canon (#139).
+ */
+export interface VoiceLineSpec {
+  readonly speaker: string;
+  readonly key: string;
+}
+
+/** Hero id that speaks in the Z8 hall (`ev.fresco_07.1`, T2/#128). */
+export const VOICE_Z8_HERO = 'lera';
+/** `monster:boss_seversky` speaker token of the Z8 finale boss (T2/#128). */
+export const VOICE_Z8_BOSS = `${VOICE_MONSTER_PREFIX}boss_seversky`;
+
+/**
+ * Zone Z8 (finale) role lines, keyed to real `events.json`/`ru.json` lines
+ * (T2/#128). The zone's speaking roles are the narrator, the hero `lera`
+ * (fresco_07) and `monster:boss_seversky`; no ids or texts are added.
+ */
+export const VOICE_Z8_LINES: readonly VoiceLineSpec[] = [
+  { speaker: VOICE_NARRATOR, key: 'ev.z8_gallery_first.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.z8_hall_first.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.secret_stairs.open' },
+  { speaker: VOICE_NARRATOR, key: 'ev.projector.play' },
+  { speaker: VOICE_NARRATOR, key: 'ev.lock_hall.unlock' },
+  { speaker: VOICE_NARRATOR, key: 'ev.boss_seversky_victory.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.final_choice.prompt' },
+  { speaker: VOICE_Z8_HERO, key: 'ev.fresco_07.1' },
+  { speaker: VOICE_Z8_BOSS, key: 'ev.boss_seversky_intro.2' },
+  { speaker: VOICE_Z8_BOSS, key: 'ev.boss_seversky_intro.short' },
+];
+
+/** Clip names of the Z8 role lines, appended to the preloaded registry (#128). */
+export const VOICE_Z8_CLIPS: readonly string[] = VOICE_Z8_LINES.map((line) =>
+  voiceClipName(line.speaker, line.key),
+);
+
+/**
  * Voice clips preloaded by `AudioBus.load` on top of `AUDIO_NAMES`. Zone passes
  * append their zone's clips here; a missing file is a safe no-op at runtime.
+ * Demo clips stay first (#139); zone passes append theirs (#128 Z8, …).
  */
 export const VOICE_CLIPS: readonly string[] = [
   voiceClipName(VOICE_NARRATOR, VOICE_DEMO_NARRATOR_KEY),
   voiceClipName(VOICE_DEMO_NPC, VOICE_DEMO_NPC_KEY),
+  ...VOICE_Z8_CLIPS,
 ];

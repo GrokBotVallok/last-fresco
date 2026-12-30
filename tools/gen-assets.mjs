@@ -15,6 +15,21 @@ import { wav, tone, burst, noise, sweep, mix } from './lib/audio.mjs';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_OUT = path.join(repoRoot, 'public');
 
+/**
+ * Placeholder voice blip: a soft two-partial hum over a faint noise bed, used
+ * for zone role voices before recorded lines exist (#139, #128). Deterministic
+ * so the committed wavs match regeneration byte for byte.
+ */
+function voiceBlip(seconds, base, seed) {
+  return mix([
+    tone(seconds, [
+      { freq: base, gain: 0.11, every: 1, from: 0.05, to: seconds * 0.92 },
+      { freq: base * 1.19, gain: 0.07, every: 1, from: seconds * 0.18, to: seconds * 0.8 },
+    ]),
+    noise(seconds, 0.02, seed),
+  ]);
+}
+
 /** Canonical audio set: prototype Z1-Z3 plus full-version Z4-Z8 (PLAN-NEXT §4). */
 function audioClips() {
   return {
@@ -199,6 +214,18 @@ function audioClips() {
       ]),
       noise(0.7, 0.02, 109),
     ]),
+    // Zone Z8 role voices (#128, finale): narrator, hero lera, boss_seversky.
+    // Names mirror src/core/voiceConfig.ts VOICE_Z8_LINES/VOICE_Z8_CLIPS.
+    voice_narrator_ev_z8_gallery_first_1: voiceBlip(0.9, 196, 111),
+    voice_narrator_ev_z8_hall_first_1: voiceBlip(0.9, 196, 112),
+    voice_narrator_ev_secret_stairs_open: voiceBlip(0.8, 220, 113),
+    voice_narrator_ev_projector_play: voiceBlip(0.9, 196, 114),
+    voice_narrator_ev_lock_hall_unlock: voiceBlip(0.8, 220, 115),
+    voice_narrator_ev_boss_seversky_victory_1: voiceBlip(0.9, 174.61, 116),
+    voice_narrator_ev_final_choice_prompt: voiceBlip(0.8, 196, 117),
+    voice_lera_ev_fresco_07_1: voiceBlip(0.8, 261.63, 121),
+    voice_monster_boss_seversky_ev_boss_seversky_intro_2: voiceBlip(0.7, 130.81, 131),
+    voice_monster_boss_seversky_ev_boss_seversky_intro_short: voiceBlip(0.6, 146.83, 132),
     // Retained prototype clip names.
     explore: tone(8, [
       { freq: 110, gain: 0.18, every: 8, from: 0, to: 8 },

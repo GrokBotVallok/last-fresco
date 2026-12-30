@@ -11,6 +11,10 @@ import {
   VOICE_MONSTER_PREFIX,
   VOICE_NARRATOR,
   VOICE_NPC_PREFIX,
+  VOICE_Z8_BOSS,
+  VOICE_Z8_CLIPS,
+  VOICE_Z8_HERO,
+  VOICE_Z8_LINES,
   sanitizeVoiceToken,
   voiceClipName,
   voiceSpeakerKind,
@@ -72,5 +76,47 @@ describe('voice contract (#139)', () => {
     expect(VOICE_CLIPS).toContain('voice_npc_figure_ev_intro_vestibule_4');
     expect(new Set(VOICE_CLIPS).size).toBe(VOICE_CLIPS.length);
     for (const name of VOICE_CLIPS) expect(name).toMatch(schema);
+  });
+});
+
+describe('zone Z8 role voices (#128)', () => {
+  it('builds clip names for the narrator, hero and monster roles of Z8', () => {
+    expect(voiceClipName(VOICE_NARRATOR, 'ev.z8_gallery_first.1')).toBe(
+      'voice_narrator_ev_z8_gallery_first_1',
+    );
+    expect(voiceClipName(VOICE_Z8_HERO, 'ev.fresco_07.1')).toBe('voice_lera_ev_fresco_07_1');
+    expect(voiceClipName(VOICE_Z8_BOSS, 'ev.boss_seversky_intro.2')).toBe(
+      'voice_monster_boss_seversky_ev_boss_seversky_intro_2',
+    );
+  });
+
+  it('classifies the Z8 speaking roles', () => {
+    expect(voiceSpeakerKind(VOICE_Z8_HERO)).toBe('hero');
+    expect(voiceSpeakerKind(VOICE_Z8_BOSS)).toBe('monster');
+    expect(VOICE_Z8_BOSS.startsWith(VOICE_MONSTER_PREFIX)).toBe(true);
+  });
+
+  it('registers every Z8 clip once, in the schema, and appends them after the demo set', () => {
+    const schema = new RegExp(`^${VOICE_CLIP_PREFIX}[a-z0-9]+_[a-z0-9_]+$`);
+    expect(VOICE_Z8_CLIPS.length).toBe(VOICE_Z8_LINES.length);
+    expect(VOICE_Z8_CLIPS.length).toBeGreaterThan(0);
+    expect(new Set(VOICE_Z8_CLIPS).size).toBe(VOICE_Z8_CLIPS.length);
+    for (const name of VOICE_Z8_CLIPS) {
+      expect(name).toMatch(schema);
+      expect(VOICE_CLIPS).toContain(name);
+    }
+    // Demo clips stay first so consumers relying on their order are unaffected.
+    expect(VOICE_CLIPS.slice(0, 2)).toEqual([
+      'voice_narrator_ev_intro_vestibule_1',
+      'voice_npc_figure_ev_intro_vestibule_4',
+    ]);
+    expect(VOICE_CLIPS.slice(2)).toEqual([...VOICE_Z8_CLIPS]);
+  });
+
+  it('keeps every Z8 line key non-empty and its clip inside the registry', () => {
+    for (const line of VOICE_Z8_LINES) {
+      expect(line.key.length).toBeGreaterThan(0);
+      expect(VOICE_Z8_CLIPS).toContain(voiceClipName(line.speaker, line.key));
+    }
   });
 });

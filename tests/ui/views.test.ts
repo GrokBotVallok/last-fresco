@@ -10,6 +10,10 @@ import {
   inventoryModel,
   itemWhereLabel,
   journalModel,
+  LIE_DASH,
+  LIE_MARKER,
+  lieLinks,
+  lieOffset,
   mapModel,
   pauseMenuKeys,
   prototypeEndModel,
@@ -247,5 +251,109 @@ describe('ui view models', () => {
     expect(JSON.stringify(state)).toBe(snapshot);
     expect(activeGroup(state)?.id).toBe('group_a');
     expect(heroById(state, 'gleb').alive).toBe(true);
+  });
+});
+
+describe('map "lie" mechanic (T5, #131)', () => {
+  const liePlan: MapPlan = {
+    width: 200,
+    height: 120,
+    rooms: [
+      { id: 'z1_porch', labelKey: 'room.z1_porch', x: 20, y: 80, w: 50, h: 25, links: ['z1_vestibule'] },
+      {
+        id: 'z1_vestibule',
+        labelKey: 'room.z1_vestibule',
+        x: 20,
+        y: 40,
+        w: 50,
+        h: 25,
+        links: ['z1_porch', 'z2_corridor'],
+      },
+      { id: 'z1_cloakroom', labelKey: 'room.z1_cloakroom', x: 20, y: 10, w: 50, h: 25, links: ['z1_vestibule'] },
+      {
+        id: 'z2_corridor',
+        labelKey: 'room.z2_corridor',
+        x: 90,
+        y: 40,
+        w: 50,
+        h: 25,
+        links: ['z1_vestibule', 'z3_parlor'],
+      },
+      {
+        id: 'z3_parlor',
+        labelKey: 'room.z3_parlor',
+        x: 150,
+        y: 40,
+        w: 40,
+        h: 25,
+        links: ['z2_corridor', 'z1_vestibule'],
+      },
+    ],
+    fog: [],
+  };
+
+  async function lieState(): Promise<{ db: ContentDB; state: ReturnType<typeof createNewGame> }> {
+    const db = await content();
+    const base = createNewGame(db, 1);
+    // The active group starts in z1_porch, so it is visited as well.
+    return { db, state: { ...base, roomsVisited: ['z1_vestibule', 'z1_cloakroom'] } };
+  }
+
+  it('marks unvisited rooms as lies, earlier visits as normal and a fresh visit as revealed', async () => {
+    const { db, state } = await lieState();
+    const model = mapModel(state, { ...db, plan: liePlan }, db.i18n);
+    const verdict = (id: string) => model.rooms.find((room) => room.id === id)?.verdict;
+    expect(verdict('z1_vestibule')).toBe('normal');
+    expect(verdict('z1_porch')).toBe('normal');
+    expect(verdict('z2_corridor')).toBe('lie');
+    expect(verdict('z3_parlor')).toBe('lie');
+
+    const revealed = mapModel(state, { ...db, plan: liePlan }, db.i18n, new Set(['z3_parlor']));
+    const revealedVerdict = (id: string) =>
+      revealed.rooms.find((room) => room.id === id)?.verdict;
+    expect(revealedVerdict('z3_parlor')).toBe('revealed');
+    expect(revealedVerdict('z1_vestibule')).toBe('normal');
+    expect(revealedVerdict('z2_corridor')).toBe('lie');
+  });
+
+  it('replaces the links of a lie room with a deterministic false topology', async () => {
+    const { db, state } = await lieState();
+    const model = mapModel(state, { ...db, plan: liePlan }, db.i18n);
+    const lie = model.rooms.find((room) => room.id === 'z3_parlor');
+    const truth = liePlan.rooms.find((room) => room.id === 'z3_parlor');
+    expect(lie?.links).toHaveLength(truth?.links.length ?? 0);
+    expect(lie?.links).not.toEqual(truth?.links);
+    const ids = liePlan.rooms.map((room) => room.id);
+    for (const link of lie?.links ?? []) expect(ids).toContain(link);
+    // Visited rooms keep the authored truth.
+    expect(model.rooms.find((room) => room.id === 'z1_vestibule')?.links).toEqual([
+      'z1_porch',
+      'z2_corridor',
+    ]);
+  });
+
+  it('derives lie offsets and false links purely from the room id', () => {
+    const ids = ['z1_porch', 'z1_vestibule', 'z1_cloakroom', 'z2_corridor', 'z3_parlor'];
+    for (const id of ids) {
+      const offset = lieOffset(id);
+      expect(lieOffset(id)).toEqual(offset);
+      expect(Math.abs(offset.nx)).toBeLessThanOrEqual(1);
+      expect(Math.abs(offset.ny)).toBeLessThanOrEqual(1);
+    }
+    expect(lieOffset('z1_porch')).not.toEqual(lieOffset('z3_parlor'));
+
+    const two = lieLinks({ id: 'z1_porch', links: ['z1_vestibule', 'z2_corridor'] }, ids);
+    expect(two).toHaveLength(2);
+    expect(two).toEqual(lieLinks({ id: 'z1_porch', links: ['z1_vestibule', 'z2_corridor'] }, ids));
+    expect(two).not.toEqual(['z1_vestibule', 'z2_corridor']);
+    for (const id of two) expect(ids).toContain(id);
+    // Fewer than two links: only the position lies, the links stay true (§2.3).
+    expect(lieLinks({ id: 'z1_porch', links: ['z1_vestibule'] }, ids)).toEqual(['z1_vestibule']);
+  });
+
+  it('exposes the lie tokens of the design system', () => {
+    expect(LIE_MARKER).toBe('?');
+    expect(LIE_DASH.dash).toBeGreaterThan(0);
+    expect(LIE_DASH.gap).toBeGreaterThan(0);
   });
 });

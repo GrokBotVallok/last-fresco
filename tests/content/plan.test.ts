@@ -6,6 +6,7 @@ import { loadContent, type ContentDB } from '../../src/core/ContentLoader';
 import { PlanSchema, type PlanDef } from '../../src/core/schemas';
 import { validateContent } from '../../src/systems/ContentValidate';
 import { PLAN_FOG_IDS, PLAN_ROOM_IDS } from '../../src/systems/PrototypeSpec';
+import { lieLinks } from '../../src/ui/views';
 import { validateAt } from '../../tools/validate-content';
 import { buildPrototypeContent, clonePrototype, writePrototypeRoot } from './prototypeFixture';
 
@@ -250,6 +251,19 @@ describe('ContentValidate plan rules (#35)', () => {
     const connectErrors = validateContent(disconnected, opts);
     expect(connectErrors).toContain('prototype: plan is disconnected from z1_porch: z3_dining');
     expect(connectErrors).toContain('prototype: plan is disconnected from z1_porch: z3_east_hall');
+  });
+});
+
+describe('map false topology over the shipped plan (#131)', () => {
+  it('rotates every lie link to a room that exists in the plan and never keeps the truth', () => {
+    const plan = PlanSchema.parse(JSON.parse(readFileSync(shippedPlanPath, 'utf8')) as unknown);
+    const ids = plan.rooms.map((room) => room.id);
+    for (const room of plan.rooms) {
+      const links = lieLinks(room, ids);
+      expect(links).toHaveLength(room.links.length);
+      for (const link of links) expect(ids).toContain(link);
+      if (room.links.length >= 2) expect(links).not.toEqual(room.links);
+    }
   });
 });
 

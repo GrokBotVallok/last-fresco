@@ -13,7 +13,8 @@ import { startTimer } from './TimerSystem';
 
 const REPAINT_SEED_SALT = 0x9e3779b9;
 
-function hashRoom(roomId: string): number {
+/** Stable FNV-ish room-id hash; shared with the map "lie" mechanic (DESIGN.md §2.3). */
+export function hashRoom(roomId: string): number {
   let hash = 0;
   for (let i = 0; i < roomId.length; i += 1) {
     hash = (Math.imul(hash, 33) + roomId.charCodeAt(i)) >>> 0;

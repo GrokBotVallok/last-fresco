@@ -9,7 +9,15 @@ import { Rng } from './Rng';
 import type { Dir, GameState, I18nTree, NoteKind } from './schemas';
 import { activeGroup, survivors } from './state';
 import { ambienceForRoom, type AudioBus } from '../ui/audio';
-import { voiceClipName, voiceSpeakerKind, type VoiceSpeakerKind } from './voiceConfig';
+import {
+  VOICE_ACTIVE,
+  VOICE_MONSTER_PREFIX,
+  VOICE_NARRATOR,
+  VOICE_NPC_PREFIX,
+  voiceClipName,
+  voiceSpeakerKind,
+  type VoiceSpeakerKind,
+} from './voiceConfig';
 import type { InputAdapter } from '../ui/InputAdapter';
 import {
   applyAudioSettings,
@@ -1421,24 +1429,24 @@ export class Session {
   }
 
   private speakerHeroId(speaker: string): string | undefined {
-    if (speaker === '$active') return leaderId(this.state) ?? undefined;
+    if (speaker === VOICE_ACTIVE) return leaderId(this.state) ?? undefined;
     if (this.content.heroes.some((entry) => entry.id === speaker)) return speaker;
     return undefined;
   }
 
   private speakerName(speaker: string): string {
-    if (speaker === 'narrator') return '';
-    if (speaker === '$active') {
+    if (speaker === VOICE_NARRATOR) return '';
+    if (speaker === VOICE_ACTIVE) {
       const id = leaderId(this.state);
       return id ? this.heroName(id) : '';
     }
-    if (speaker.startsWith('monster:')) {
-      const id = speaker.slice('monster:'.length);
+    if (speaker.startsWith(VOICE_MONSTER_PREFIX)) {
+      const id = speaker.slice(VOICE_MONSTER_PREFIX.length);
       const monster = this.content.monsters.find((entry) => entry.id === id);
       return monster ? this.text(monster.nameKey) : id;
     }
-    if (speaker.startsWith('npc:')) {
-      const key = speaker.slice('npc:'.length);
+    if (speaker.startsWith(VOICE_NPC_PREFIX)) {
+      const key = speaker.slice(VOICE_NPC_PREFIX.length);
       for (const candidate of [`npc.${key}.name`, `npc.${key}`, key]) {
         const translated = this.text(candidate);
         if (translated !== candidate) return translated;

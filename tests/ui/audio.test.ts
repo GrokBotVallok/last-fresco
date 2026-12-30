@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AMBIENCE_BY_ZONE, AUDIO_NAMES, AudioBus, ambienceForRoom } from '../../src/ui/audio';
-import { VOICE_CLIPS } from '../../src/core/voiceConfig';
+import { VOICE_CLIPS, VOICE_Z6_Z7_CLIPS } from '../../src/core/voiceConfig';
 import { ASSETS } from '../../src/systems/PrototypeSpec';
 
 class FakeSource {
@@ -228,5 +228,27 @@ describe('AudioBus voice lines (#139)', () => {
     // Buffer is cached now: a second request plays immediately.
     expect(bus.playVoice(narratorClip)).toBe(true);
     expect(context()?.sources).toHaveLength(2);
+  });
+});
+
+describe('AudioBus Z6–Z7 voice lines (#127)', () => {
+  it('preloads the zone clips and keeps absent ones a safe no-op', async () => {
+    const [first, second, ...rest] = VOICE_Z6_Z7_CLIPS;
+    if (!first || !second) throw new Error('zone clips missing');
+    stubAudio([first]);
+    const bus = new AudioBus();
+    await bus.load('./');
+    bus.unlock();
+    expect(bus.has(first)).toBe(true);
+    expect(bus.missing()).toEqual(expect.arrayContaining([second, ...rest]));
+
+    // Absent file: silent, no source started, no throw.
+    expect(bus.playVoice(second)).toBe(false);
+    expect(context()?.sources).toHaveLength(0);
+
+    // Present file: decodes on first request, then starts playback.
+    expect(bus.playVoice(first)).toBe(true);
+    await vi.waitFor(() => expect(context()?.sources).toHaveLength(1));
+    expect(context()?.sources[0]?.started).toBe(1);
   });
 });

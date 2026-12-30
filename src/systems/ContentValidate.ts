@@ -27,6 +27,12 @@ import {
 } from '../core/schemas';
 import { isTileBlocked } from '../core/roomRuntime';
 import {
+  VOICE_ACTIVE,
+  VOICE_MONSTER_PREFIX,
+  VOICE_NARRATOR,
+  VOICE_NPC_PREFIX,
+} from '../core/voiceConfig';
+import {
   ENDING_3_VARIANT_FINISHED,
   ENDING_3_VARIANT_LEFT_WITH_TRUTH,
   ENDING_3_VARIANT_UNFINISHED,
@@ -598,11 +604,13 @@ function validateGeneric(content: ContentDB, opts: ValidateOptions, errors: stri
         if (checkSpeakers) {
           const speaker = action.say.speaker;
           const known =
-            speaker === 'narrator' ||
-            speaker === '$active' ||
+            speaker === VOICE_NARRATOR ||
+            speaker === VOICE_ACTIVE ||
             heroIds.has(speaker) ||
-            (speaker.startsWith('npc:') && hasText(content.i18n, `npc.${speaker.slice(4)}`)) ||
-            (speaker.startsWith('monster:') && monsterIds.has(speaker.slice(8)));
+            (speaker.startsWith(VOICE_NPC_PREFIX) &&
+              hasText(content.i18n, `npc.${speaker.slice(VOICE_NPC_PREFIX.length)}`)) ||
+            (speaker.startsWith(VOICE_MONSTER_PREFIX) &&
+              monsterIds.has(speaker.slice(VOICE_MONSTER_PREFIX.length)));
           if (!known) fail(`event ${event.id} speaker ${speaker}`);
         }
       }

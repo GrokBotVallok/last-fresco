@@ -78,7 +78,7 @@ export function voiceClipName(speaker: string, key: string, activeHeroId?: strin
  * text/audio path can be verified before the zone passes #127–#129.
  */
 export const VOICE_DEMO_NARRATOR_KEY = 'ev.intro_vestibule.1';
-export const VOICE_DEMO_NPC = 'npc:figure';
+export const VOICE_DEMO_NPC = `${VOICE_NPC_PREFIX}figure`;
 export const VOICE_DEMO_NPC_KEY = 'ev.intro_vestibule.4';
 
 /**
@@ -119,12 +119,44 @@ export const VOICE_Z8_CLIPS: readonly string[] = VOICE_Z8_LINES.map((line) =>
 );
 
 /**
+ * Zone pass #127 (Z6–Z7, tower/cellar): role speakers and i18n keys of dialogue
+ * lines already present in the F5 content. Nothing new is invented — every key
+ * below is a real `say.text` of `public/content/events.json`; only the optional
+ * clip is bound to it (hybrid voice, #139).
+ */
+/** `gleb` speaks the thermal reading of the tower repaint. */
+export const VOICE_Z6_HERO_GLEB = 'gleb';
+/** `monster:<id>` speaker of the Z7 vault keeper. */
+export const VOICE_Z7_MONSTER_KEEPER = `${VOICE_MONSTER_PREFIX}boss_keeper`;
+export const VOICE_Z6_NARRATOR_STAIRS_KEY = 'ev.z6_stairs_first.1';
+export const VOICE_Z6_NARRATOR_WORKSHOP_KEY = 'ev.z6_workshop_first.1';
+export const VOICE_Z6_NARRATOR_FLASH_KEY = 'ev.repaint_flash.1';
+export const VOICE_Z6_HERO_GLEB_KEY = 'ev.repaint_tower.thermal';
+export const VOICE_Z7_NARRATOR_ENTRY_KEY = 'ev.z7_entry_first.1';
+export const VOICE_Z7_NARRATOR_VAULT_KEY = 'ev.z7_vault_first.1';
+export const VOICE_Z7_MONSTER_KEEPER_KEY = 'ev.boss_keeper_intro.2';
+export const VOICE_Z7_NARRATOR_SEALED_KEY = 'ev.note_07.sealed';
+
+/** Voice clips of the Z6–Z7 role lines (zone pass #127). */
+export const VOICE_Z6_Z7_CLIPS: readonly string[] = [
+  voiceClipName(VOICE_NARRATOR, VOICE_Z6_NARRATOR_STAIRS_KEY),
+  voiceClipName(VOICE_NARRATOR, VOICE_Z6_NARRATOR_WORKSHOP_KEY),
+  voiceClipName(VOICE_NARRATOR, VOICE_Z6_NARRATOR_FLASH_KEY),
+  voiceClipName(VOICE_Z6_HERO_GLEB, VOICE_Z6_HERO_GLEB_KEY),
+  voiceClipName(VOICE_NARRATOR, VOICE_Z7_NARRATOR_ENTRY_KEY),
+  voiceClipName(VOICE_NARRATOR, VOICE_Z7_NARRATOR_VAULT_KEY),
+  voiceClipName(VOICE_Z7_MONSTER_KEEPER, VOICE_Z7_MONSTER_KEEPER_KEY),
+  voiceClipName(VOICE_NARRATOR, VOICE_Z7_NARRATOR_SEALED_KEY),
+];
+
+/**
  * Voice clips preloaded by `AudioBus.load` on top of `AUDIO_NAMES`. Zone passes
  * append their zone's clips here; a missing file is a safe no-op at runtime.
- * Demo clips stay first (#139); zone passes append theirs (#128 Z8, …).
+ * Demo clips stay first (#139); zone passes append theirs (#128 Z8, #127 Z6–Z7).
  */
 export const VOICE_CLIPS: readonly string[] = [
   voiceClipName(VOICE_NARRATOR, VOICE_DEMO_NARRATOR_KEY),
   voiceClipName(VOICE_DEMO_NPC, VOICE_DEMO_NPC_KEY),
   ...VOICE_Z8_CLIPS,
+  ...VOICE_Z6_Z7_CLIPS,
 ];

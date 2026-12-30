@@ -44,6 +44,14 @@ export const HP_LOW_FILL = 0xd9433a;
 export const GOLD_FILL = fill(GOLD);
 
 /**
+ * Muted fill for the fallen on the epilogue wall of `EndingScene` (T4 #130,
+ * docs/DESIGN-T4-epilogues.md §5): the portrait keeps alpha 1 and is tinted with
+ * the `MUTED` token, so the state is never colour-only (the frame also changes
+ * to the `hurt` expression row).
+ */
+export const MUTED_FILL = fill(MUTED);
+
+/**
  * Hover row fill (#83, DESIGN.md §2.2): slightly lighter than `SELECTED_FILL`
  * so mouse hover is distinct from keyboard focus, still on the same slate family.
  */

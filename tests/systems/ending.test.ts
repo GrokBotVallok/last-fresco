@@ -37,6 +37,8 @@ import {
 } from '../../src/systems/EndingSystem';
 import { createNewGame } from '../../src/systems/GameFactory';
 import { killHero } from '../../src/systems/PartySystem';
+import { epilogueCards } from '../../src/ui/endingView';
+import { t } from '../../src/core/i18n';
 import { content } from '../helpers';
 
 function readJson<T>(root: string, file: string): T {
@@ -369,5 +371,68 @@ describe('full-version ending matrix', () => {
       endingId: ENDING_2_ID,
       finishFaceDetail: false,
     });
+  });
+});
+
+describe('epilogue wall of the five (T4 #130)', () => {
+  const EPILOGUE_HEROES = ['gleb', 'lera', 'timur', 'sonya', 'mark'];
+  const EPILOGUE_STATES = ['alive', 'dead'];
+  const EPILOGUE_PARAGRAPHS = ['p1', 'p2'];
+  /** §4.3 budget: one 496 px line at 32 px holds ~29–31 characters. */
+  const EPILOGUE_PARAGRAPH_BUDGET = 32;
+
+  function shippedI18n() {
+    const root = path.resolve('public');
+    const manifest = ManifestSchema.parse(readJson(root, 'content/manifest.json'));
+    return I18nSchema.parse(readJson(root, manifest.files.i18n));
+  }
+
+  it('ships all 28 epilogue keys inside the card text budget', () => {
+    const i18n = shippedI18n();
+    const keys = [
+      ...EPILOGUE_HEROES.flatMap((heroId) =>
+        EPILOGUE_STATES.flatMap((state) =>
+          EPILOGUE_PARAGRAPHS.map((paragraph) => `ending.epilogue.${heroId}.${state}.${paragraph}`),
+        ),
+      ),
+      ...['zero', 'e1', 'e2', 'e3', 'e4', 'e5'].map((segment) => `ending.epilogue.lead.${segment}`),
+      'ending.epilogue.enter',
+      'ending.epilogue.open',
+    ];
+    expect(keys.length).toBe(28);
+    for (const key of keys) {
+      const value = t(i18n, key);
+      expect(value, key).not.toBe(key);
+      expect(value.trim().length, key).toBeGreaterThan(0);
+    }
+    for (const heroId of EPILOGUE_HEROES) {
+      for (const state of EPILOGUE_STATES) {
+        for (const paragraph of EPILOGUE_PARAGRAPHS) {
+          const key = `ending.epilogue.${heroId}.${state}.${paragraph}`;
+          expect(t(i18n, key).length, key).toBeLessThanOrEqual(EPILOGUE_PARAGRAPH_BUDGET);
+        }
+      }
+    }
+  });
+
+  it('keeps the fate keys independent of the resolved ending', async () => {
+    const db = await content();
+    const state = createNewGame(db, 21);
+    const plain = epilogueCards(state, db.heroes).map((card) => card.textKeys);
+    const finished = {
+      ...state,
+      counters: { ...state.counters, [TRUTH_COUNT_COUNTER]: TRUTH_COUNT_THRESHOLD },
+      finalChoice: 'finish' as const,
+    };
+    expect(epilogueCards(state, db.heroes).every((card) => card.alive)).toBe(true);
+    expect(epilogueCards(finished, db.heroes).map((card) => card.textKeys)).toEqual(plain);
+    const fallen = killHero(state, db.heroes[0].id);
+    expect(epilogueCards(fallen, db.heroes)[0]?.alive).toBe(false);
+    expect(epilogueCards(fallen, db.heroes)[0]?.textKeys).toEqual([
+      `ending.epilogue.${db.heroes[0]?.id}.dead.p1`,
+      `ending.epilogue.${db.heroes[0]?.id}.dead.p2`,
+    ]);
+    // The wall is always built from the five content heroes, even for ending_0.
+    expect(epilogueCards({ ...fallen, finalChoice: 'leave' }, db.heroes).length).toBe(5);
   });
 });

@@ -7,11 +7,12 @@ import { PrototypeEndScene } from '../../src/scenes/PrototypeEndScene';
 import { TitleScene } from '../../src/scenes/TitleScene';
 import { loadWorldTilemap } from '../../src/scenes/worldTilemap';
 import { WarningScene } from '../../src/scenes/WarningScene';
+import { killHero } from '../../src/systems/PartySystem';
 import type { AudioBus } from '../../src/ui/audio';
-import { ENDING_LAYOUT } from '../../src/ui/endingLayout';
+import { ENDING_BUTTON_ROWS, ENDING_LAYOUT, EPILOGUE_MAX_LINES } from '../../src/ui/endingLayout';
 import { InputAdapter } from '../../src/ui/InputAdapter';
 import { PROTOTYPE_END_LAYOUT } from '../../src/ui/prototypeEndLayout';
-import { GOLD, HINT_FILL, STRIP_FILL } from '../../src/ui/theme';
+import { GOLD, HINT_FILL, MUTED_FILL, STRIP_FILL } from '../../src/ui/theme';
 import { TITLE_BACKDROP_ALPHA, TITLE_BACKDROP_VIEW, TITLE_LAYOUT, TITLE_PANEL } from '../../src/ui/titleLayout';
 import { WARNING_LAYOUT } from '../../src/ui/warningLayout';
 import { content } from '../helpers';
@@ -48,6 +49,21 @@ interface ZoneNode {
   setOrigin: () => ZoneNode;
   setInteractive: () => ZoneNode;
   on: (event: string, fn: () => void) => ZoneNode;
+  destroy: () => void;
+}
+
+interface ImageNode {
+  x: number;
+  y: number;
+  key: string;
+  frame: number | undefined;
+  width: number;
+  height: number;
+  tint: number | null;
+  destroyed: boolean;
+  setOrigin: (x: number, y: number) => ImageNode;
+  setDisplaySize: (width: number, height: number) => ImageNode;
+  setTint: (tint: number) => ImageNode;
   destroy: () => void;
 }
 
@@ -155,6 +171,7 @@ function fakeAudio(): AudioBus {
 interface Recorded {
   texts: TextNode[];
   zones: ZoneNode[];
+  images: ImageNode[];
   rects: Rect[];
   strokes: StrokeRect[];
   started: string[];
@@ -168,6 +185,7 @@ function attach(
 ): Recorded {
   const texts: TextNode[] = [];
   const zones: ZoneNode[] = [];
+  const images: ImageNode[] = [];
   const rects: Rect[] = [];
   const strokes: StrokeRect[] = [];
   const started: string[] = [];
@@ -186,7 +204,9 @@ function attach(
       graphics: () => ReturnType<typeof chainable>;
       rectangle: (x: number, y: number, w: number, h: number, fill: number, alpha: number) => { destroy: () => void };
       zone: (x: number, y: number, w: number, h: number) => ZoneNode;
+      image: (x: number, y: number, key: string, frame?: number) => ImageNode;
     };
+    textures: { exists: (key: string) => boolean };
     cache: { tilemap: { exists: () => boolean } };
     make: { tilemap: () => never };
     scene: { isActive: () => boolean; start: (key: string) => void; stop: () => void };
@@ -270,7 +290,37 @@ function attach(
       zones.push(node);
       return node;
     },
+    image: (x, y, key, frame) => {
+      const node: ImageNode = {
+        x,
+        y,
+        key,
+        frame,
+        width: 0,
+        height: 0,
+        tint: null,
+        destroyed: false,
+        setOrigin() {
+          return node;
+        },
+        setDisplaySize(width, height) {
+          node.width = width;
+          node.height = height;
+          return node;
+        },
+        setTint(tint) {
+          node.tint = tint;
+          return node;
+        },
+        destroy() {
+          node.destroyed = true;
+        },
+      };
+      images.push(node);
+      return node;
+    },
   };
+  host.textures = { exists: () => true };
   host.cache = { tilemap: { exists: () => options.tilemap === true } };
   host.make = {
     tilemap: () => {
@@ -288,7 +338,7 @@ function attach(
   (scene as unknown as { shutdownHost?: () => void }).shutdownHost = () => {
     for (const fn of shutdowns.splice(0)) fn();
   };
-  return { texts, zones, rects, strokes, started, backgrounds };
+  return { texts, zones, images, rects, strokes, started, backgrounds };
 }
 
 function liveTexts(texts: TextNode[]): TextNode[] {
@@ -577,12 +627,13 @@ describe('EndingScene ×4 (#51)', () => {
       const title = liveTexts(host.texts).find((entry) => entry.size === ENDING_LAYOUT.root.title.size);
       expect(title).toMatchObject({ x: ENDING_LAYOUT.root.title.x, y: 88, color: GOLD });
       expect(liveTexts(host.texts).filter((entry) => entry.size === ENDING_LAYOUT.root.stats.size).length).toBe(6);
-      expect(host.zones.length).toBe(2);
+      expect(host.zones.length).toBe(3);
       expect(host.zones.map((zone) => [zone.x, zone.y, zone.w, zone.h, zone.interactive])).toEqual([
-        [260, 920, 600, 72, true],
-        [900, 920, 600, 72, true],
+        [240, 920, 480, 72, true],
+        [720, 920, 480, 72, true],
+        [1200, 920, 480, 72, true],
       ]);
-      host.zones[1]?.handlers.get('pointerdown')?.();
+      host.zones[2]?.handlers.get('pointerdown')?.();
       expect(liveTexts(host.texts).some((entry) => entry.y === 184 && entry.size === ENDING_LAYOUT.load.heading.size)).toBe(true);
       const loadRowZones = host.zones.filter((zone) => !zone.destroyed);
       expect(loadRowZones.length).toBeGreaterThan(0);
@@ -612,9 +663,95 @@ describe('EndingScene ×4 (#51)', () => {
     attach(scene, { session, content: db, i18n: db.i18n, input, audio: fakeAudio() });
     try {
       scene.create();
+      // Step 1 focus is on «Пятеро» (T4 #130 §2.1): the first press opens the wall.
+      input.tap(code);
+      scene.update();
+      expect(toTitle).not.toHaveBeenCalled();
+      // Esc returns to the ending text, the cursor moves to «В меню».
+      input.tap('Escape');
+      scene.update();
+      input.tap('ArrowDown');
+      scene.update();
       input.tap(code);
       scene.update();
       expect(toTitle).toHaveBeenCalledTimes(1);
+    } finally {
+      (scene as unknown as { shutdownHost?: () => void }).shutdownHost?.();
+      session.destroy();
+    }
+  });
+
+  it('lays out the epilogue wall of the five as a 3+2 grid inside the panel (T4 #130)', () => {
+    const px = (base: number): number => base * SCREEN_SCALE;
+    const epilogue = ENDING_LAYOUT.epilogue;
+    const contentW = SCREEN_W - px(56);
+    const buttons = ENDING_LAYOUT.root.buttons;
+    const panelRight = SCREEN_W - px(14);
+
+    expect(ENDING_BUTTON_ROWS).toBe(3);
+    expect(epilogue.title.size).toBe(px(12));
+    expect(epilogue.lead.size).toBe(px(9));
+    expect(epilogue.grid.cols).toBe(3);
+    expect(epilogue.grid.rows).toBe(2);
+
+    // Footer: every zone stays inside the panel and the grid clears the zones.
+    expect(buttons.firstX - buttons.zoneOffsetX).toBe(px(60));
+    expect(buttons.firstX + (ENDING_BUTTON_ROWS - 1) * buttons.stepX + buttons.zoneOffsetX).toBeLessThanOrEqual(panelRight);
+    const gridBottom = epilogue.grid.firstY + epilogue.grid.rows * epilogue.grid.cardH + epilogue.grid.gapY;
+    expect(gridBottom).toBeLessThan(buttons.y - buttons.zoneOffsetY);
+
+    // Rows: three cards fill the content width exactly; the second row is centred.
+    expect(epilogue.grid.cols * epilogue.grid.cardW + (epilogue.grid.cols - 1) * epilogue.grid.gapX).toBe(contentW);
+    expect(epilogue.grid.row2OffsetX).toBe((contentW - (2 * epilogue.grid.cardW + epilogue.grid.gapX)) / 2);
+
+    // Vertical stack: title → lead → grid with no overlap.
+    expect(epilogue.title.y + epilogue.title.lineH).toBeLessThanOrEqual(epilogue.lead.y);
+    expect(epilogue.lead.y + epilogue.lead.lineH).toBeLessThanOrEqual(epilogue.grid.firstY);
+
+    // Card: centred portrait on top, name, then at most two text lines inside cardH.
+    expect(epilogue.card.portrait.offsetY).toBe(0);
+    expect(epilogue.grid.cardW - epilogue.card.portrait.offsetX * 2).toBe(epilogue.card.portrait.size);
+    expect(epilogue.card.text.maxLines).toBe(EPILOGUE_MAX_LINES);
+    expect(epilogue.card.text.offsetY).toBe(
+      epilogue.card.name.offsetY + epilogue.card.name.lineH + epilogue.card.text.gapY,
+    );
+    expect(epilogue.card.text.offsetY + epilogue.card.text.maxLines * epilogue.card.text.lineH).toBeLessThanOrEqual(
+      epilogue.grid.cardH,
+    );
+  });
+
+  it('opens the epilogue wall from the footer with five portraits and the lead line (T4 #130)', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('sessionStorage', memoryStorage());
+    const db = await content();
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, fakeAudio(), input);
+    session.mode = 'ending';
+    session.state = killHero(session.state, db.heroes[0].id);
+    const scene = new EndingScene();
+    const host = attach(scene, { session, content: db, i18n: db.i18n, input, audio: fakeAudio() });
+    try {
+      scene.create();
+      input.tap('Enter');
+      scene.update();
+      const titles = liveTexts(host.texts);
+      // The step-2 title uses the smaller size and the lead line follows it.
+      expect(titles.some((entry) => entry.size === ENDING_LAYOUT.epilogue.title.size)).toBe(true);
+      expect(titles.some((entry) => entry.size === ENDING_LAYOUT.epilogue.lead.size)).toBe(true);
+      const portraits = host.images.filter((image) => !image.destroyed);
+      expect(portraits.length).toBe(db.heroes.length);
+      expect(portraits.every((image) => image.key === 'portraits')).toBe(true);
+      expect(portraits.map((image) => image.width)).toEqual(db.heroes.map(() => ENDING_LAYOUT.epilogue.card.portrait.size));
+      // Fallen hero: `hurt` frame tinted with MUTED_FILL; the rest stay untinted.
+      expect(portraits[0]?.tint).toBe(MUTED_FILL);
+      expect(portraits.slice(1).every((image) => image.tint === null)).toBe(true);
+      expect(portraits[0]?.frame).not.toBe(portraits[1]?.frame);
+      // The footer label reflects the action of the step.
+      expect(liveTexts(host.texts).some((entry) => entry.text === session.text('ending.epilogue.open'))).toBe(true);
+      input.tap('Escape');
+      scene.update();
+      expect(liveTexts(host.texts).some((entry) => entry.text === session.text('ending.epilogue.enter'))).toBe(true);
+      expect(host.images.filter((image) => !image.destroyed).length).toBe(0);
     } finally {
       (scene as unknown as { shutdownHost?: () => void }).shutdownHost?.();
       session.destroy();

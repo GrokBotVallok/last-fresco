@@ -83,6 +83,8 @@ const canonicalAudio = [
   'audio/explore.wav',
   'audio/battle.wav',
   'audio/ui.wav',
+  'audio/voice_narrator_ev_intro_vestibule_1.wav',
+  'audio/voice_npc_figure_ev_intro_vestibule_4.wav',
 ];
 
 const paintedArtFiles = [

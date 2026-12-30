@@ -182,6 +182,23 @@ function audioClips() {
       ]),
       noise(0.28, 0.07, 31),
     ]),
+    // Demo voice lines for the hybrid voice contract (#139): placeholder blips
+    // bound to real lines so text+audio wiring can be verified before zone
+    // passes #127–#129. Names mirror src/core/voiceConfig.ts VOICE_CLIPS.
+    voice_narrator_ev_intro_vestibule_1: mix([
+      tone(0.9, [
+        { freq: 196, gain: 0.11, every: 1, from: 0.05, to: 0.82 },
+        { freq: 233.08, gain: 0.07, every: 1, from: 0.2, to: 0.7 },
+      ]),
+      noise(0.9, 0.02, 107),
+    ]),
+    voice_npc_figure_ev_intro_vestibule_4: mix([
+      tone(0.7, [
+        { freq: 146.83, gain: 0.11, every: 1, from: 0.05, to: 0.62 },
+        { freq: 174.61, gain: 0.07, every: 1, from: 0.15, to: 0.55 },
+      ]),
+      noise(0.7, 0.02, 109),
+    ]),
     // Retained prototype clip names.
     explore: tone(8, [
       { freq: 110, gain: 0.18, every: 8, from: 0, to: 8 },

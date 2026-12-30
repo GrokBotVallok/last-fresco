@@ -16,6 +16,7 @@ import {
   INK,
   MUTED,
   STRIP_FILL,
+  voiceSpeakerColor,
 } from '../ui/theme';
 import { HoverCursor, paintHoverChrome } from '../ui/hover';
 import { DrawList, bar, panel } from '../ui/widgets';
@@ -460,7 +461,7 @@ export class UIScene extends Phaser.Scene {
     if (line.speaker) {
       this.draw.text(textX, dialogLayout.speakerY, line.speaker, {
         size: dialogLayout.speakerSize,
-        color: GOLD,
+        color: voiceSpeakerColor(line.voiceKind),
       });
       this.draw.text(textX, dialogLayout.bodyY, shown, {
         size: dialogLayout.bodySize,

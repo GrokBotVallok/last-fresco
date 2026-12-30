@@ -1,3 +1,4 @@
+import { VOICE_CHANNEL, VOICE_CLIPS, VOICE_CLIP_PREFIX } from '../core/voiceConfig';
 import { DEFAULT_SETTINGS, effectiveGain, type AudioChannel, type SettingsData } from './settings';
 
 /** Canonical audio set: prototype Z1–Z3 plus full-version Z4–Z8 (PLAN-NEXT §4). */
@@ -63,6 +64,7 @@ const MUTE_KEY = 'freska-mute';
 /** Which volume slider controls a clip (03 §8.1: UI sounds belong to SFX). */
 export function audioChannelOf(name: string): AudioChannel {
   if (name.startsWith('amb_')) return 'ambient';
+  if (name.startsWith(VOICE_CLIP_PREFIX)) return VOICE_CHANNEL;
   if (name.startsWith('sfx_')) return name === 'sfx_ui_move' || name === 'sfx_ui_confirm' || name === 'sfx_ui_deny' ? 'ui' : 'sfx';
   return 'music';
 }
@@ -78,6 +80,8 @@ export class AudioBus {
   private loopName = '';
   private wanted = '';
   private decoding = new Set<string>();
+  /** Voice clips requested while still decoding: played once the buffer is ready (#139). */
+  private pendingVoice = new Set<string>();
   private volumes: Pick<SettingsData, 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume'> = {
     masterVolume: DEFAULT_SETTINGS.masterVolume,
     musicVolume: DEFAULT_SETTINGS.musicVolume,
@@ -98,8 +102,9 @@ export class AudioBus {
    * `missing()` and never fails boot.
    */
   async load(base: string): Promise<void> {
+    const names = [...new Set<string>([...AUDIO_NAMES, ...VOICE_CLIPS])];
     await Promise.all(
-      AUDIO_NAMES.map(async (name) => {
+      names.map(async (name) => {
         try {
           const res = await fetch(`${base}audio/${name}.wav`);
           if (!res.ok) {
@@ -197,6 +202,23 @@ export class AudioBus {
     node.start();
   }
 
+  /**
+   * Plays a preloaded voice line (#139, hybrid voice). Returns whether the clip
+   * is available; a missing file, mute or zero gain is a silent no-op so a
+   * dialogue line never breaks. The first request decodes the clip and starts
+   * it as soon as the buffer is ready.
+   */
+  playVoice(name: string): boolean {
+    if (!this.has(name) || this.muted || this.gainFor(name) <= 0) return false;
+    if (this.buffers.has(name)) {
+      this.play(name);
+      return true;
+    }
+    this.pendingVoice.add(name);
+    this.buffer(name);
+    return true;
+  }
+
   loopPlay(name: Clip | string): void {
     this.wanted = name;
     if (this.muted || !this.ctx) return;
@@ -245,6 +267,7 @@ export class AudioBus {
         this.buffers.set(name, decoded);
         this.decoding.delete(name);
         if (this.wanted === name) this.loopPlay(this.wanted);
+        if (this.pendingVoice.delete(name)) this.play(name);
       })
       .catch(() => {
         this.decoding.delete(name);

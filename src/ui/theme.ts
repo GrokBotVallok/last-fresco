@@ -1,4 +1,5 @@
 import { HUD_H, HUD_Y, SCREEN_H, SCREEN_W } from '../core/constants';
+import type { VoiceSpeakerKind } from '../core/voiceConfig';
 
 export const FONT = '"PT Sans", sans-serif';
 export const DISPLAY_FONT = '"Pixelify Sans", "PT Sans", sans-serif';
@@ -58,6 +59,29 @@ export const HOVER_LINE_WIDTH = 4;
 export const HOVER_UNDERLINE_INSET = 8;
 /** Non-colour hover marker used with `contrastFocus` (DESIGN.md §3.1). */
 export const HOVER_MARKER = '· ';
+
+/**
+ * Speaker-name colours for the hybrid voice caption (#139, DESIGN.md §1.1/§3.1).
+ * The speaker name itself stays visible text, so role is never colour-only.
+ */
+/** Speaker name for hero and `$active` lines (default). */
+export const VOICE_HERO_COLOR = GOLD;
+/** Speaker name for `npc:*` lines. */
+export const VOICE_NPC_COLOR = TEAL;
+/** Speaker name for `monster:*` lines. */
+export const VOICE_MONSTER_COLOR = DANGER;
+
+/** Caption speaker-name colour for a voice role kind (#139). */
+export function voiceSpeakerColor(kind: VoiceSpeakerKind | undefined): string {
+  switch (kind) {
+    case 'npc':
+      return VOICE_NPC_COLOR;
+    case 'monster':
+      return VOICE_MONSTER_COLOR;
+    default:
+      return VOICE_HERO_COLOR;
+  }
+}
 
 // Screen geometry lives in core/constants.ts so scenes, touch controls and
 // tests share one contract (1920x1080 canvas = 480x270 base × SCREEN_SCALE).

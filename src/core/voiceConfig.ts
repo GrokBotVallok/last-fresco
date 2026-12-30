@@ -150,13 +150,111 @@ export const VOICE_Z6_Z7_CLIPS: readonly string[] = [
 ];
 
 /**
+ * Zone Z1 (porch/vestibule/cloakroom) role lines, keyed to real
+ * `events.json`/`ru.json` lines (T3/#129). The two demo clips (#139) already
+ * voice `ev.intro_vestibule.1` and `ev.intro_vestibule.4`, so the zone list
+ * covers the remaining speaking roles without repeating them.
+ */
+export const VOICE_Z1_LINES: readonly VoiceLineSpec[] = [
+  { speaker: VOICE_NARRATOR, key: 'ev.intro_porch.1' },
+  { speaker: 'gleb', key: 'ev.intro_porch.2' },
+  { speaker: 'lera', key: 'ev.intro_porch.4' },
+  { speaker: 'sonya', key: 'ev.intro_porch.5' },
+  { speaker: 'mark', key: 'ev.intro_porch.6' },
+  { speaker: 'sonya', key: 'ev.intro_vestibule.2' },
+  { speaker: 'lera', key: 'ev.fresco_01.1' },
+  { speaker: 'mark', key: 'ev.fresco_01.3' },
+  { speaker: VOICE_NARRATOR, key: 'ev.cloakroom_first.1' },
+  { speaker: 'lera', key: 'ev.cloakroom_mirror.4' },
+];
+
+/** Zone Z2 (corridor/kitchen/pantry) role lines (T3/#129). */
+export const VOICE_Z2_LINES: readonly VoiceLineSpec[] = [
+  { speaker: VOICE_NARRATOR, key: 'ev.z2_corridor_first.1' },
+  { speaker: 'timur', key: 'ev.z2_corridor_first.2' },
+  { speaker: 'gleb', key: 'ev.z2_corridor_first.3' },
+  { speaker: 'lera', key: 'ev.note_02.1' },
+  { speaker: 'mark', key: 'ev.note_02.2' },
+  { speaker: 'gleb', key: 'ev.note_02.3' },
+  { speaker: VOICE_NARRATOR, key: 'ev.z2_kitchen_first.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.z2_kitchen_first.2' },
+  { speaker: VOICE_NARRATOR, key: 'ev.z2_pantry_first.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.pantry_key.1' },
+];
+
+/** Zone Z3 (parlor/dining/east hall) role lines, including the butler boss (T3/#129). */
+export const VOICE_Z3_LINES: readonly VoiceLineSpec[] = [
+  { speaker: VOICE_NARRATOR, key: 'ev.z3_parlor_first.1' },
+  { speaker: 'lera', key: 'ev.z3_parlor_first.2' },
+  { speaker: 'timur', key: 'ev.z3_parlor_first.3' },
+  { speaker: 'gleb', key: 'ev.note_03.1' },
+  { speaker: 'lera', key: 'ev.fresco_02.1' },
+  { speaker: 'gleb', key: 'ev.fresco_02.2' },
+  { speaker: 'timur', key: 'ev.fresco_02.3' },
+  { speaker: 'sonya', key: 'ev.fresco_02.4' },
+  { speaker: VOICE_NARRATOR, key: 'ev.boss_butler_intro.1' },
+  { speaker: `${VOICE_MONSTER_PREFIX}boss_butler`, key: 'ev.boss_butler_intro.2' },
+  { speaker: `${VOICE_MONSTER_PREFIX}boss_butler`, key: 'ev.boss_butler_intro.short' },
+  { speaker: VOICE_NARRATOR, key: 'ev.boss_butler_victory.1' },
+];
+
+/** Zone Z4 (corridor/darkroom/studio/greenhouse) role lines (T3/#129). */
+export const VOICE_Z4_LINES: readonly VoiceLineSpec[] = [
+  { speaker: VOICE_NARRATOR, key: 'ev.z4_corridor_first.1' },
+  { speaker: 'gleb', key: 'ev.z4_corridor_first.2' },
+  { speaker: VOICE_NARRATOR, key: 'ev.z4_studio_first.1' },
+  { speaker: 'mark', key: 'ev.z4_studio_first.2' },
+  { speaker: 'lera', key: 'ev.z4_darkroom_first.2' },
+  { speaker: 'lera', key: 'ev.darkroom_mirror.photo' },
+  { speaker: VOICE_NARRATOR, key: 'ev.greenhouse_glass.break' },
+  { speaker: VOICE_NARRATOR, key: 'ev.lock_garden.open' },
+  { speaker: 'timur', key: 'ev.fresco_03.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.fresco_03.no_kit' },
+];
+
+/** Zone Z5 (greenhouse/pumproom/gazebo) role lines, including the damp boss (T3/#129). */
+export const VOICE_Z5_LINES: readonly VoiceLineSpec[] = [
+  { speaker: VOICE_NARRATOR, key: 'ev.z5_greenhouse_first.1' },
+  { speaker: 'lera', key: 'ev.fresco_04.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.z5_pumproom_first.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.z5_gazebo_first.1' },
+  { speaker: VOICE_NARRATOR, key: 'ev.boss_damp_intro.1' },
+  { speaker: `${VOICE_MONSTER_PREFIX}boss_damp`, key: 'ev.boss_damp_intro.2' },
+  { speaker: `${VOICE_MONSTER_PREFIX}boss_damp`, key: 'ev.boss_damp_intro.short' },
+  { speaker: VOICE_NARRATOR, key: 'ev.boss_damp_victory.1' },
+  { speaker: 'gleb', key: 'ev.boss_damp_victory.2' },
+  { speaker: VOICE_NARRATOR, key: 'ev.lock_tower.unlock' },
+];
+
+const voiceClipNames = (lines: readonly VoiceLineSpec[]): readonly string[] =>
+  lines.map((line) => voiceClipName(line.speaker, line.key));
+
+/** Clip names of the Z1–Z5 role lines (T3/#129). */
+export const VOICE_Z1_CLIPS = voiceClipNames(VOICE_Z1_LINES);
+export const VOICE_Z2_CLIPS = voiceClipNames(VOICE_Z2_LINES);
+export const VOICE_Z3_CLIPS = voiceClipNames(VOICE_Z3_LINES);
+export const VOICE_Z4_CLIPS = voiceClipNames(VOICE_Z4_LINES);
+export const VOICE_Z5_CLIPS = voiceClipNames(VOICE_Z5_LINES);
+
+/** All Z1–Z5 clips in zone order, appended after the Z8 set (#129). */
+export const VOICE_Z1_Z5_CLIPS: readonly string[] = [
+  ...VOICE_Z1_CLIPS,
+  ...VOICE_Z2_CLIPS,
+  ...VOICE_Z3_CLIPS,
+  ...VOICE_Z4_CLIPS,
+  ...VOICE_Z5_CLIPS,
+];
+
+/**
  * Voice clips preloaded by `AudioBus.load` on top of `AUDIO_NAMES`. Zone passes
  * append their zone's clips here; a missing file is a safe no-op at runtime.
- * Demo clips stay first (#139); zone passes append theirs (#128 Z8, #127 Z6–Z7).
+ * Demo clips stay first (#139); zone passes append theirs (#128 Z8, #127 Z6–Z7,
+ * #129 Z1–Z5).
  */
 export const VOICE_CLIPS: readonly string[] = [
   voiceClipName(VOICE_NARRATOR, VOICE_DEMO_NARRATOR_KEY),
   voiceClipName(VOICE_DEMO_NPC, VOICE_DEMO_NPC_KEY),
   ...VOICE_Z8_CLIPS,
   ...VOICE_Z6_Z7_CLIPS,
+  ...VOICE_Z1_Z5_CLIPS,
 ];

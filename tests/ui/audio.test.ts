@@ -229,6 +229,24 @@ describe('AudioBus voice lines (#139)', () => {
     expect(bus.playVoice(narratorClip)).toBe(true);
     expect(context()?.sources).toHaveLength(2);
   });
+
+  it('stops retrying a voice clip whose decode failed', async () => {
+    stubAudio([narratorClip]);
+    const bus = new AudioBus();
+    await bus.load('./');
+    bus.unlock();
+    const decode = vi.fn(() => Promise.reject(new Error('bad wav')));
+    const active = context() as unknown as { decodeAudioData: typeof decode };
+    active.decodeAudioData = decode;
+
+    expect(bus.playVoice(narratorClip)).toBe(true);
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(bus.playVoice(narratorClip)).toBe(false);
+    expect(decode).toHaveBeenCalledTimes(1);
+    expect(context()?.sources).toHaveLength(0);
+  });
 });
 
 describe('AudioBus Z6–Z7 voice lines (#127)', () => {

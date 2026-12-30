@@ -239,7 +239,8 @@
 | Тикет | Спека | Ключевые токены/константы | Статус |
 |---|---|---|---|
 | **T4** (#141 → #130) | `docs/DESIGN-T4-epilogues.md` — стена пятерых шагом 2 в `EndingScene`: сетка 3+2, карточка 528×360, портрет 192×192 (`normal`/`hurt`), имя + до 2 строк судьбы; показывается и при `ending_0` | `ENDING_LAYOUT.epilogue` (`lead`/`hint`/`grid`/`card`), `EPILOGUE_MAX_LINES = 2`, `MUTED_FILL`, `ENDING_KEY_SEGMENT`, чистые `epilogueCards`/`epilogueLeadKey` в `endingView.ts` | **approved 30.12.2026** |
-| T1–T3, T5–T7 (#127–#129, #131–#133) | спеки не подготовлены | — | ожидают решения |
+| **T6** (#132, дизайн #142) | `docs/SUBTITLES.md` — субтитры звука: виджет `HUD` (`explore`), подписи QTE, `showSubtitles`; см. §2.1 `SettingsScene`, §3.3, §3.5 | ключи `sub.caption.*`, `qte.caption.*`, константы `src/ui/subtitleConfig.ts` | дизайн-спека влита в `main` (30.12.2026) |
+| T1–T3, T5, T7 (#127–#129, #131, #133) | спеки не подготовлены | — | ожидают решения |
 
 **Ключи T4 (approved 30.12.2026, вариант A):** `ending.epilogue.<heroId>.<state>.pN`,
 `heroId` ∈ `gleb|lera|timur|sonya|mark` (`hero.<id>.*`), `state` ∈ `alive|dead`, `pN` = `p1` (при необходимости `p2`);

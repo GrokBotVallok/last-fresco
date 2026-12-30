@@ -8,7 +8,7 @@ import {
   TRACK_MISS_MARK,
   TRACK_OVERFLOW_MARK,
 } from '../../src/ui/rhythmLayout';
-import { GOLD_LINE_FILL, LINE_FILL } from '../../src/ui/theme';
+import { GOOD_FILL, GOLD_LINE_FILL, LINE_FILL } from '../../src/ui/theme';
 import { rhythmMarkerX } from '../../src/ui/rhythmUi';
 
 vi.mock('phaser', () => {
@@ -135,13 +135,24 @@ describe('rhythm layout ×4 (#133, docs/DESIGN-T7-rhythm.md §3)', () => {
     expect(clamped).toBe(t.delta.x - t.marker.reserve - t.marker.gap);
   });
 
-  it('keeps the target caption above the row, clear of the marker and the delta column', () => {
+  it('fits the target caption into the inter-row gap and clear of the delta column', () => {
     const t = L.track;
-    const rowY = t.y + t.rowOffsetY;
-    const captionBottom = rowY - t.target.offsetY;
-    const markerTop = rowY + t.bandHeight / 2 - t.target.size / 2;
-    // Vertical separation: the caption is fully above the marker's band.
-    expect(captionBottom).toBeLessThanOrEqual(markerTop);
+    expect(t.target.size).toBe(px(3));
+    expect(t.target.offsetY).toBe(px(2));
+    // The caption box (size + offsetY) must fit the gap rowStepY − bandHeight = 28 px.
+    expect(t.target.size + t.target.offsetY).toBeLessThanOrEqual(t.rowStepY - t.bandHeight);
+    const firstRow = t.y + t.rowOffsetY;
+    for (let index = 0; index < RHYTHM_PUMP_PATTERN_MS.length; index += 1) {
+      const rowY = firstRow + index * t.rowStepY;
+      const captionBottom = rowY - t.target.offsetY;
+      const captionTop = captionBottom - t.target.size;
+      expect(captionBottom).toBeLessThanOrEqual(rowY - px(2));
+      if (index > 0) {
+        // Rows 2 and 3 stay below the previous row's band outline with a px(2) margin.
+        const prevBandBottom = rowY - t.rowStepY + t.bandHeight;
+        expect(captionTop).toBeGreaterThanOrEqual(prevBandBottom + px(2));
+      }
+    }
     for (const ms of RHYTHM_PUMP_PATTERN_MS) {
       const center = t.railX + ms;
       expect(center - t.target.width / 2).toBeGreaterThanOrEqual(t.label.x + t.label.width);
@@ -365,6 +376,26 @@ describe('RhythmScene track rendering (#133 review)', () => {
     expect(view.texts.filter((t) => t.text === TRACK_HIT_MARK)).toHaveLength(2);
     expect(view.texts.filter((t) => t.text === TRACK_MISS_MARK)).toHaveLength(1);
     expect(view.texts.some((t) => t.text === 'rhythm.track.legend')).toBe(true);
+  });
+
+  it('draws the input fill before the target tick so a hit never hides it (§3.2 order)', () => {
+    const { session, refresh } = makeSession({
+      rhythmAttempt: { attemptsUsed: 1, solved: false },
+      rhythmLastMatched: true,
+    });
+    const view = renderTrack(session, refresh, [0, 400, 800, 1600]); // exact hit: 400 / 400 / 800
+    const barIndex = view.fills.findIndex(
+      (f) => f.color === GOOD_FILL && f.x === L.track.railX && f.w === 400 && f.h === L.track.barHeight,
+    );
+    const tickIndex = view.fills.findIndex(
+      (f) =>
+        f.color === GOLD_LINE_FILL &&
+        f.x === L.track.railX + 400 &&
+        f.w === L.track.target.tickWidth &&
+        f.h === L.track.bandHeight,
+    );
+    expect(barIndex).toBeGreaterThanOrEqual(0);
+    expect(tickIndex).toBeGreaterThan(barIndex);
   });
 
   it('clamps the verdict marker left of the delta column at the rail edge', () => {

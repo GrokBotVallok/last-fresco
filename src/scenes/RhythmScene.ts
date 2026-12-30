@@ -193,32 +193,35 @@ export class RhythmScene extends Phaser.Scene {
       const rowY = rowTop(row.index);
       const barY = rowY + barOffsetY;
       const width = Math.min(row.valueMs ?? 0, t.capacityMs);
+      if (revealed) {
+        // Tolerance band: outline only, never a translucent fill (§3.2).
+        g.lineStyle(t.originTick.width, LINE_FILL, 0.35);
+        g.strokeRect(t.railX + row.targetMs - toleranceMs, rowY, toleranceMs * 2, t.bandHeight);
+      }
+      if (width > 0) {
+        const fillColor = locked
+          ? MUTED_FILL
+          : row.verdict === 'hit'
+            ? GOOD_FILL
+            : row.verdict === 'miss'
+              ? DANGER_FILL
+              : null;
+        if (revealed && fillColor !== null) {
+          g.fillStyle(fillColor, 1);
+          g.fillRect(t.railX, barY, width, t.barHeight);
+        } else if (!revealed) {
+          g.lineStyle(t.originTick.width, UNKNOWN_LINE_FILL, 1);
+          g.strokeRect(t.railX, barY, width, t.barHeight);
+        }
+      }
+      // Norm marks draw after the input fill so a hit never hides them (§3.2 order).
       if (model.originLit) {
         g.fillStyle(GOLD_LINE_FILL, 1);
         g.fillRect(t.originTick.x, rowY, t.originTick.width, t.originTick.height);
       }
       if (revealed) {
-        // Tolerance band: outline only, never a translucent fill (§3.2).
-        g.lineStyle(t.originTick.width, LINE_FILL, 0.35);
-        g.strokeRect(t.railX + row.targetMs - toleranceMs, rowY, toleranceMs * 2, t.bandHeight);
-        // Target mark: gold tick at railX + targetMs (§3.2).
         g.fillStyle(GOLD_LINE_FILL, 1);
         g.fillRect(t.railX + row.targetMs, rowY, t.target.tickWidth, t.bandHeight);
-      }
-      if (width <= 0) return;
-      const fillColor = locked
-        ? MUTED_FILL
-        : row.verdict === 'hit'
-          ? GOOD_FILL
-          : row.verdict === 'miss'
-            ? DANGER_FILL
-            : null;
-      if (revealed && fillColor !== null) {
-        g.fillStyle(fillColor, 1);
-        g.fillRect(t.railX, barY, width, t.barHeight);
-      } else if (!revealed) {
-        g.lineStyle(t.originTick.width, UNKNOWN_LINE_FILL, 1);
-        g.strokeRect(t.railX, barY, width, t.barHeight);
       }
     });
 

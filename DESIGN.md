@@ -1,6 +1,6 @@
 # DESIGN.md — базовая дизайн-система «Последней фрески»
 
-**Статус:** описывает фактическое состояние полной версии (сцены ×4, включая `FinalChoiceScene` и `RhythmScene`) и сохраняет токены прототипа. §2.3 «Карта врёт» — дизайн T5 (#131/#143, решение пользователя 30.12.2026), в код ещё не внесён. §2.4 «Дорожка ритм-загадки» — дизайн T7 (#140/#133), **awaiting approval** (решения Q1–Q6), в код ещё не внесён.
+**Статус:** описывает фактическое состояние полной версии (сцены ×4, включая `FinalChoiceScene` и `RhythmScene`) и сохраняет токены прототипа. §2.3 «Карта врёт» — дизайн T5 (#131/#143, решение пользователя 30.12.2026), в код ещё не внесён. §2.4 «Дорожка ритм-загадки» — дизайн T7 (#140/#133, **approved 30.12.2026**), в код ещё не внесён.
 **Источник истины в коде:** `src/ui/theme.ts` (цвета, шрифты), `src/core/constants.ts` (геометрия),
 `src/ui/*Layout.ts` (раскладки), `src/renderConfig.ts` (фильтрация), `src/ui/settings.ts`, `src/ui/tutorial.ts`,
 `src/core/voiceConfig.ts` (контракт голосов ролей, #139).
@@ -118,7 +118,7 @@
 | `PrototypeEndScene` | `prototypeEnd` | `prototypeEndLayout.ts` | статистика (время, правда, записки, живые), «В меню»/«Загрузить» |
 | `EndingScene` | `ending` | `endingLayout.ts` | `ending_0..ending_5` и три ветви `ending_3`, загрузка сохранения; **стена пятерых (T4, approved 30.12.2026 — см. §5)** |
 | `FinalChoiceScene` | `finalChoice` | `finalChoiceLayout.ts` | «закончить фреску» / «уйти» после Северского при `truth_count >= 5` |
-| `RhythmScene` | `rhythm` | `rhythmLayout.ts` | ритм-загадка насоса Z5, ручной ввод и запись диктофона; **дорожка ритма (T7, awaiting approval — §2.4)** |
+| `RhythmScene` | `rhythm` | `rhythmLayout.ts` | ритм-загадка насоса Z5, ручной ввод и запись диктофона; **дорожка ритма (T7, approved 30.12.2026 — §2.4)** |
 | DOM | — | `styles.css` | тач-панель 156 px, портретная заглушка, `#error-overlay` |
 
 ### 2.2 Обязательные состояния
@@ -167,9 +167,9 @@
 
 **Не затрагивается:** `fog` (в полной версии `fog: []`; туман остаётся только в снимке прототипа), симметрия связей `plan.json` (ложная топология — только отображение), `RepaintSystem` (Z6 — отдельная механика), `GameState`/сейвы; значения по умолчанию снимка прототипа не меняются.
 
-### 2.4 Дорожка ритм-загадки Z5 (T7; дизайн #140 → реализация #133) — **awaiting approval**
+### 2.4 Дорожка ритм-загадки Z5 (T7; дизайн #140 → реализация #133) — **approved 30.12.2026**
 
-**Спека:** `docs/DESIGN-T7-rhythm.md` (proposal; решения Q1–Q6 ждут ответа пользователя). Правила F2/F5
+**Спека:** `docs/DESIGN-T7-rhythm.md` (решения пользователя Q1–Q6 от 30.12.2026). Правила F2/F5
 (`rhythmConfig.ts`) не меняются, код не меняется.
 
 - **Место:** внутри существующей `RhythmScene` (вход — `ev_pump_panel` → `Session.openRhythmPuzzle()`, `mode = 'rhythm'`);
@@ -177,15 +177,15 @@
 - **Дорожка:** три полосы-интервала (норма 400/400/800 мс, допуск ±80 мс) на полосе допуска; шкала **1 px = 1 мс**,
   `railX` 360, `railW` 1040 (ёмкость 1040 мс, длинный интервал — маркер обрезки). Метки нормы 760/760/1160;
   полосы допуска 680..840 / 680..840 / 1080..1240.
-- **Стек ×4 (панель 200..1720 × 160..920):** `title` 216 (кегль 56), `body` 304 (40), дорожка **400..600**,
-  `status` 632 (40), `taps` 704 (36), `attempts` 764 (32), действия **одной строкой** 848 (кегль 40, зоны 840..912).
-- **Состояния:** `waiting` → `hit`/`miss` по интервалу → `solved` / `locked`; воспроизведение записи — мгновенно
-  `solved` (правило не меняется); `locked` информационное — удар не отключается.
+- **Стек ×4 (панель 200..1720 × 160..920):** `title` 216 (кегль 56), `body` 304 (40), дорожка **400..616**,
+  `status` 648 (40), `taps` 716 (36), `attempts` 776 (32), действия **одной строкой** 848 (кегль 40, зоны 840..912).
+- **Состояния:** `waiting` → `hit`/`miss` по интервалу → `solved` / `locked`; образец раскрывается после первой сверки;
+  воспроизведение записи — мгновенно `solved` (правило не меняется); `locked` информационное — удар не отключается.
 - **A11y:** не только цветом (маркеры `✓`/`✗`, числовое Δ, текст статуса, счётчики); вспышек и анимаций нет (§3.3).
 - **Токены:** новых цветов нет — `GOLD`, `GOOD`, `DANGER`, `INK`, `MUTED`, `LINE_FILL`, `GOLD_LINE_FILL`,
   `UNKNOWN_LINE_FILL`; новые константы — `RHYTHM_LAYOUT.track`/`actions`/`lineH`,
   `TRACK_HIT_MARK`/`TRACK_MISS_MARK`/`TRACK_OVERFLOW_MARK`, чистая `rhythmTrackModel` (`rhythmUi.ts`).
-- **Ключи i18n (4 новых, awaiting approval):** `rhythm.track.interval`, `rhythm.track.delta`, `rhythm.track.legend`,
+- **Ключи i18n (4 новых):** `rhythm.track.interval`, `rhythm.track.delta`, `rhythm.track.legend`,
   `rhythm.track.target`; существующие `rhythm.*` переиспользуются без изменений.
 
 ## 3. A11y
@@ -259,7 +259,7 @@
 
 `#32` (анимация гибели 5–6 кадров, трупы героев, декали крови) реализован и в список not planned не входит: `src/core/deathConfig.ts` и `src/systems/DeathSystem.ts` задают 6 кадров по 90 мс и детерминированный выбор декали 0..2 (`Rng`, без изменения `rngState`); `state.deaths` хранит записи о гибели; `ExploreScene` рисует декали 256×256 и трупы `hero_<id>_corpse` 384×256 с 6-кадровой анимацией по событию `death`; `BattleScene` показывает портрет павшего героя серым с трещиной. Живописные файлы `public/art/world/hero_*_corpse.webp` и `blood_decal_*.webp` (#58) загружаются в `BootScene`.
 
-## 5. Прикладные спеки тикетов T1–T7 (T4 approved 30.12.2026)
+## 5. Прикладные спеки тикетов T1–T7 (T4 и T7 approved 30.12.2026)
 
 Решение 26.12.2026 (`docs/PLAN-NEXT.md` §9.3): обновления T1–T7 ведутся отдельными тикетами и **канон не расширяют**
 до явного решения пользователя. Тикеты без решения помечены в таблице.
@@ -270,7 +270,7 @@
 | **T5** (#131, дизайн #143) | `DESIGN.md` §2.3 «Карта врёт» — visit-driven искажение карты (`verdict` `lie`/`revealed`/`normal`), детерминированный `hash(roomId)`, без новых ключей `ru.json`; спека-файл не заведён (канон в §2.3) | `LIE_LINE_FILL`, `TRUTH_LINE_FILL`, `LIE_MARKER`, `LIE_DASH`, `MapRoomView.verdict`, `lieOffset`/`lieLinks` в `views.ts`, `MAP_LAYOUT.lie/truth` | дизайн-спека влита в `main` (30.12.2026) |
 | **T6** (#132, дизайн #142) | `docs/SUBTITLES.md` — субтитры звука: виджет `HUD` (`explore`), подписи QTE, `showSubtitles`; см. §2.1 `SettingsScene`, §3.3, §3.5 | ключи `sub.caption.*`, `qte.caption.*`, константы `src/ui/subtitleConfig.ts` | дизайн-спека влита в `main` (30.12.2026) |
 | **T1–T3** (#127–#129, голоса) | контракт голосов ролей влит в `main` 30.12.2026 (#139): `VOICE_HERO_COLOR`/`VOICE_NPC_COLOR`/`VOICE_MONSTER_COLOR` (§1.1), гибридная подача реплик (§3.1), канал `ui` (§3.3), `src/core/voiceConfig.ts`; спеки зонных проходов (#127 Z6–Z7, #128 Z8, #129 добор Z1–Z5) не написаны | `VOICE_*_COLOR`, `voice_<speaker>_<key>.wav`, `AudioBus` | ожидают решения (зонные спеки) |
-| **T7** (#140 → #133) | `docs/DESIGN-T7-rhythm.md` — визуальная дорожка ритм-загадки Z5 в `RhythmScene` (см. §2.4): три полосы-интервала (норма 400/400/800 мс, допуск ±80 мс), шкала **1 px = 1 мс**, маркеры `✓`/`✗` + числовое Δ, действия одной строкой; правила F2/F5 не меняются | `RHYTHM_LAYOUT.track`/`actions`/`lineH`, `TRACK_HIT_MARK`/`TRACK_MISS_MARK`/`TRACK_OVERFLOW_MARK`, чистая `rhythmTrackModel` (`rhythmUi.ts`), 4 ключа `rhythm.track.*` | **proposal, awaiting approval (Q1–Q6)** |
+| **T7** (#140 → #133) | `docs/DESIGN-T7-rhythm.md` — визуальная дорожка ритм-загадки Z5 в `RhythmScene` (см. §2.4): три полосы-интервала (норма 400/400/800 мс, допуск ±80 мс), шкала **1 px = 1 мс**, маркеры `✓`/`✗` + числовое Δ, действия одной строкой; правила F2/F5 не меняются | `RHYTHM_LAYOUT.track`/`actions`/`lineH`, `TRACK_HIT_MARK`/`TRACK_MISS_MARK`/`TRACK_OVERFLOW_MARK`, чистая `rhythmTrackModel` (`rhythmUi.ts`), 4 ключа `rhythm.track.*` | **approved 30.12.2026** |
 
 **Ключи T4 (approved 30.12.2026, вариант A):** `ending.epilogue.<heroId>.<state>.pN`,
 `heroId` ∈ `gleb|lera|timur|sonya|mark` (`hero.<id>.*`), `state` ∈ `alive|dead`, `pN` = `p1` (при необходимости `p2`);

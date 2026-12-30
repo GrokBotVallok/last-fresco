@@ -445,12 +445,12 @@ export function lieLinks(
   allRoomIds: readonly string[],
 ): string[] {
   if (room.links.length < 2 || allRoomIds.length < 2) return [...room.links];
+  const indexes = room.links.map((id) => allRoomIds.indexOf(id));
+  // A partner missing from the plan cannot be rotated to a real room: keep the truth.
+  if (indexes.some((index) => index < 0)) return [...room.links];
   const step = 1 + (hashRoom(room.id) % (allRoomIds.length - 1));
-  return room.links.map((id) => {
-    const index = allRoomIds.indexOf(id);
-    if (index < 0) return id;
-    return allRoomIds[(index + step) % allRoomIds.length] as string;
-  });
+  // Distinct indexes shifted by the same step stay distinct, so partners never collapse.
+  return indexes.map((index) => allRoomIds[(index + step) % allRoomIds.length] as string);
 }
 
 /** Rooms treated as visited by the map, including the active group's current room. */

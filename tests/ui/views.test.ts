@@ -308,12 +308,17 @@ describe('map "lie" mechanic (T5, #131)', () => {
     expect(verdict('z2_corridor')).toBe('lie');
     expect(verdict('z3_parlor')).toBe('lie');
 
-    const revealed = mapModel(state, { ...db, plan: liePlan }, db.i18n, new Set(['z3_parlor']));
+    // A fresh visit: z3_parlor is now in roomsVisited and its truth is highlighted once.
+    const visitedFresh = { ...state, roomsVisited: [...state.roomsVisited, 'z3_parlor'] };
+    const revealed = mapModel(visitedFresh, { ...db, plan: liePlan }, db.i18n, new Set(['z3_parlor']));
     const revealedVerdict = (id: string) =>
       revealed.rooms.find((room) => room.id === id)?.verdict;
     expect(revealedVerdict('z3_parlor')).toBe('revealed');
     expect(revealedVerdict('z1_vestibule')).toBe('normal');
     expect(revealedVerdict('z2_corridor')).toBe('lie');
+    // The one-off highlight needs the revealed set; without it the same visit is normal.
+    const settled = mapModel(visitedFresh, { ...db, plan: liePlan }, db.i18n);
+    expect(settled.rooms.find((room) => room.id === 'z3_parlor')?.verdict).toBe('normal');
   });
 
   it('replaces the links of a lie room with a deterministic false topology', async () => {
@@ -342,13 +347,18 @@ describe('map "lie" mechanic (T5, #131)', () => {
     }
     expect(lieOffset('z1_porch')).not.toEqual(lieOffset('z3_parlor'));
 
-    const two = lieLinks({ id: 'z1_porch', links: ['z1_vestibule', 'z2_corridor'] }, ids);
-    expect(two).toHaveLength(2);
-    expect(two).toEqual(lieLinks({ id: 'z1_porch', links: ['z1_vestibule', 'z2_corridor'] }, ids));
-    expect(two).not.toEqual(['z1_vestibule', 'z2_corridor']);
-    for (const id of two) expect(ids).toContain(id);
+    const twice = lieLinks({ id: 'z1_porch', links: ['z1_vestibule', 'z2_corridor'] }, ids);
+    expect(twice).toHaveLength(2);
+    expect(new Set(twice).size).toBe(2);
+    expect(twice).not.toEqual(['z1_vestibule', 'z2_corridor']);
+    for (const id of twice) expect(ids).toContain(id);
     // Fewer than two links: only the position lies, the links stay true (§2.3).
     expect(lieLinks({ id: 'z1_porch', links: ['z1_vestibule'] }, ids)).toEqual(['z1_vestibule']);
+    // A partner outside the plan keeps the truth instead of a colliding false link.
+    expect(lieLinks({ id: 'z1_porch', links: ['z1_vestibule', 'z9_missing'] }, ids)).toEqual([
+      'z1_vestibule',
+      'z9_missing',
+    ]);
   });
 
   it('exposes the lie tokens of the design system', () => {

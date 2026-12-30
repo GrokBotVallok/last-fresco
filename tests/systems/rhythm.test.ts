@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   RHYTHM_DICTAPHONE_OPTIONAL,
   RHYTHM_MANUAL_ALWAYS_AVAILABLE,
+  RHYTHM_PUMP_ID,
+  RHYTHM_PUMP_MAX_ATTEMPTS,
+  RHYTHM_PUMP_PATTERN_MS,
+  RHYTHM_PUMP_TOLERANCE_MS,
 } from '../../src/core/rhythmConfig';
 import {
   compareRhythm,
@@ -9,6 +13,8 @@ import {
   submitManualRhythm,
   submitRecordedRhythm,
 } from '../../src/systems/RhythmPuzzleSystem';
+import { RHYTHM_LAYOUT } from '../../src/ui/rhythmLayout';
+import { rhythmTrackModel } from '../../src/ui/rhythmUi';
 
 /** Fixture pattern: F0 leaves the pump rhythm, tolerance and N to F2/F5 content. */
 const FIXTURE_SPEC = {
@@ -61,5 +67,29 @@ describe('RhythmPuzzleSystem', () => {
     expect(recorded.matched).toBe(true);
     expect(recorded.state.solved).toBe(true);
     expect(recorded.state.attemptsUsed).toBe(0);
+  });
+
+  it('agrees with compareRhythm on the pump pattern: the track is read-only (T7 #133)', () => {
+    const spec = {
+      id: RHYTHM_PUMP_ID,
+      patternMs: RHYTHM_PUMP_PATTERN_MS,
+      toleranceMs: RHYTHM_PUMP_TOLERANCE_MS,
+      maxAttempts: RHYTHM_PUMP_MAX_ATTEMPTS,
+    };
+    const track = (taps: readonly number[]) =>
+      rhythmTrackModel({
+        taps,
+        patternMs: RHYTHM_PUMP_PATTERN_MS,
+        toleranceMs: RHYTHM_PUMP_TOLERANCE_MS,
+        capacityMs: RHYTHM_LAYOUT.track.capacityMs,
+      });
+
+    // Intervals [420, 380, 760]: every delta is within ±80 ms.
+    expect(compareRhythm(spec, [420, 380, 760])).toBe(true);
+    expect(track([0, 420, 800, 1560]).rows.map((row) => row.verdict)).toEqual(['hit', 'hit', 'hit']);
+
+    // Intervals [500, 400, 800]: the first one is off by 100 ms.
+    expect(compareRhythm(spec, [500, 400, 800])).toBe(false);
+    expect(track([0, 500, 900, 1700]).rows.map((row) => row.verdict)).toEqual(['miss', 'hit', 'hit']);
   });
 });

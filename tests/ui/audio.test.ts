@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AMBIENCE_BY_ZONE, AUDIO_NAMES, AudioBus, ambienceForRoom } from '../../src/ui/audio';
 import { VOICE_CLIPS, VOICE_Z6_Z7_CLIPS } from '../../src/core/voiceConfig';
+import { HUD_Y } from '../../src/core/constants';
+import {
+  SUBTITLE_LAYOUT,
+  SUBTITLE_TEXT_WIDTH,
+  SUBTITLE_TIMING,
+  subtitleAlpha,
+  subtitleDeduped,
+  subtitleKeyFor,
+} from '../../src/ui/subtitleConfig';
 import { ASSETS } from '../../src/systems/PrototypeSpec';
 
 class FakeSource {
@@ -268,5 +277,97 @@ describe('AudioBus Z6–Z7 voice lines (#127)', () => {
     expect(bus.playVoice(first)).toBe(true);
     await vi.waitFor(() => expect(context()?.sources).toHaveLength(1));
     expect(context()?.sources[0]?.started).toBe(1);
+  });
+});
+
+describe('AudioBus subtitles (T6)', () => {
+  it('announces whitelisted clips and ignores the rest', async () => {
+    stubAudio(['sfx_camera', 'sfx_cassette', 'sfx_ui_move']);
+    const bus = new AudioBus();
+    await bus.load('./');
+    const heard: Array<[string, string]> = [];
+    const off = bus.onSubtitle((clip, key) => heard.push([clip, key]));
+
+    bus.play('sfx_ui_move');
+    bus.play('sfx_camera');
+    bus.play('sfx_cassette');
+    expect(heard).toEqual([
+      ['sfx_camera', 'sub.caption.camera'],
+      ['sfx_cassette', 'sub.caption.cassette'],
+    ]);
+
+    off();
+    bus.play('sfx_camera');
+    expect(heard).toHaveLength(2);
+  });
+
+  it('keeps subtitles as the visual channel: mute and 0% volume still announce', async () => {
+    stubAudio(['sfx_camera']);
+    const bus = new AudioBus();
+    await bus.load('./');
+    const heard: string[] = [];
+    bus.onSubtitle((_clip, key) => heard.push(key));
+
+    bus.setMuted(true);
+    bus.play('sfx_camera');
+    bus.setMuted(false);
+    bus.applySettings({ masterVolume: 0, musicVolume: 70, sfxVolume: 80, ambientVolume: 70 });
+    bus.play('sfx_camera');
+    expect(heard).toEqual(['sub.caption.camera', 'sub.caption.camera']);
+  });
+
+  it('skips a clip whose file is absent or failed (#129 gate)', async () => {
+    stubAudio(['sfx_camera']);
+    const bus = new AudioBus();
+    await bus.load('./');
+    const heard: string[] = [];
+    bus.onSubtitle((_clip, key) => heard.push(key));
+
+    bus.play('sfx_cassette');
+    expect(bus.has('sfx_cassette')).toBe(false);
+    expect(heard).toEqual([]);
+  });
+});
+
+describe('subtitle config (T6)', () => {
+  it('maps only the whitelisted clips to i18n keys', () => {
+    expect(subtitleKeyFor('sfx_camera')).toBe('sub.caption.camera');
+    expect(subtitleKeyFor('sfx_cassette')).toBe('sub.caption.cassette');
+    expect(subtitleKeyFor('sfx_qte_start')).toBe('qte.caption.start');
+    expect(subtitleKeyFor('sfx_qte_tick')).toBe('qte.caption.tick');
+    expect(subtitleKeyFor('sfx_qte_success')).toBe('qte.caption.success');
+    expect(subtitleKeyFor('sfx_qte_fail')).toBe('qte.caption.fail');
+    for (const clip of ['amb_z1', 'sfx_ui_move', 'sfx_hit', 'sfx_fog', 'sfx_death', 'sfx_glass']) {
+      expect(subtitleKeyFor(clip)).toBeNull();
+    }
+  });
+
+  it('places the plate above the HUD per SUBTITLES.md §2.1', () => {
+    expect(SUBTITLE_LAYOUT.height).toBe(56);
+    expect(SUBTITLE_LAYOUT.bottomGap).toBe(16);
+    expect(SUBTITLE_LAYOUT.y).toBe(824);
+    expect(SUBTITLE_LAYOUT.y + SUBTITLE_LAYOUT.height).toBeLessThanOrEqual(HUD_Y);
+    expect(SUBTITLE_LAYOUT.maxWidth).toBe(960);
+    expect(SUBTITLE_LAYOUT.size).toBe(32);
+    expect(SUBTITLE_LAYOUT.accentW).toBe(4);
+    expect(SUBTITLE_TEXT_WIDTH).toBeLessThan(SUBTITLE_LAYOUT.maxWidth);
+    expect(SUBTITLE_TIMING.holdMs).toBe(2400);
+    expect(SUBTITLE_TIMING.fadeMs).toBe(120);
+    expect(SUBTITLE_TIMING.dedupeMs).toBe(600);
+  });
+
+  it('fades in and out inside the hold window and is instant with reduceAnimations', () => {
+    expect(subtitleAlpha(0, false)).toBe(0);
+    expect(subtitleAlpha(SUBTITLE_TIMING.fadeMs, false)).toBe(1);
+    expect(subtitleAlpha(SUBTITLE_TIMING.holdMs / 2, false)).toBe(1);
+    expect(subtitleAlpha(SUBTITLE_TIMING.holdMs, false)).toBe(0);
+    expect(subtitleAlpha(0, true)).toBe(1);
+    expect(subtitleAlpha(SUBTITLE_TIMING.holdMs - 1, true)).toBe(1);
+  });
+
+  it('ignores a repeated key only inside the dedupe window', () => {
+    expect(subtitleDeduped('sub.caption.camera', 'sub.caption.camera', 100)).toBe(true);
+    expect(subtitleDeduped('sub.caption.camera', 'sub.caption.camera', SUBTITLE_TIMING.dedupeMs)).toBe(false);
+    expect(subtitleDeduped('sub.caption.cassette', 'sub.caption.camera', 10)).toBe(false);
   });
 });

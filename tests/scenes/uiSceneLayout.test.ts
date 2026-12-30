@@ -8,7 +8,8 @@ import type { AudioBus } from '../../src/ui/audio';
 import { HUD_LAYOUT } from '../../src/ui/hudLayout';
 import { InputAdapter } from '../../src/ui/InputAdapter';
 import { portraitFrame } from '../../src/ui/portraits';
-import { STRIP_FILL } from '../../src/ui/theme';
+import { SUBTITLE_LAYOUT } from '../../src/ui/subtitleConfig';
+import { HINT_FILL, INK, STRIP_FILL } from '../../src/ui/theme';
 import { content } from '../helpers';
 
 vi.mock('phaser', () => {
@@ -631,6 +632,49 @@ describe('UIScene ×4 layout contract (#48)', () => {
       view.redraw();
       expect(liveZones(host)).toHaveLength(1);
       expect(zonesAt(host, nextPoint.x, nextPoint.y)[0]?.handlers.has('pointerdown')).toBe(true);
+    } finally {
+      session.destroy();
+    }
+  });
+
+  it('draws the explore sound subtitle above the HUD as an inert plate (T6)', async () => {
+    const db = await content();
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    const input = new InputAdapter();
+    const session = new Session(fakeGame(), db, db.i18n, fakeAudio(), input);
+    const scene = new UIScene();
+    const host = attach(scene, session, input);
+    const view = scene as unknown as { onSubtitle: (key: string) => void };
+    try {
+      session.mode = 'explore';
+      scene.create();
+      const liveBefore = liveZones(host).length;
+      view.onSubtitle('sub.caption.camera');
+
+      const plateX = (SCREEN_W - SUBTITLE_LAYOUT.maxWidth) / 2;
+      const line = host.texts.find((entry) => entry.text === 'sub.caption.camera');
+      expect(line).toMatchObject({
+        x: plateX + SUBTITLE_LAYOUT.accentW + SUBTITLE_LAYOUT.padX,
+        size: SUBTITLE_LAYOUT.size,
+        color: INK,
+      });
+      expect(
+        host.rects.some(
+          (rect) =>
+            rect.x === plateX &&
+            rect.y === SUBTITLE_LAYOUT.y &&
+            rect.w === SUBTITLE_LAYOUT.maxWidth &&
+            rect.h === SUBTITLE_LAYOUT.height &&
+            rect.fill === HINT_FILL,
+        ),
+      ).toBe(true);
+      // The plate sits above the HUD strip and adds no interactive zone.
+      expect(SUBTITLE_LAYOUT.y + SUBTITLE_LAYOUT.height).toBeLessThanOrEqual(HUD_Y);
+      expect(liveZones(host)).toHaveLength(liveBefore);
     } finally {
       session.destroy();
     }

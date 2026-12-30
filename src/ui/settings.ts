@@ -25,6 +25,8 @@ export interface SettingsData {
   reduceAnimations: boolean;
   screenShake: boolean;
   contrastFocus: boolean;
+  /** Sound subtitles: the explore widget and the QTE captions (T6, SUBTITLES.md §4). */
+  showSubtitles: boolean;
   showWarning: boolean;
   language: 'ru';
 }
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Readonly<SettingsData> = Object.freeze({
   reduceAnimations: false,
   screenShake: true,
   contrastFocus: true,
+  showSubtitles: true,
   showWarning: true,
   language: 'ru',
 });
@@ -100,6 +103,7 @@ export function normalizeSettings(raw: unknown): SettingsData {
     reduceAnimations: bool(input.reduceAnimations, DEFAULT_SETTINGS.reduceAnimations),
     screenShake: bool(input.screenShake, DEFAULT_SETTINGS.screenShake),
     contrastFocus: bool(input.contrastFocus, DEFAULT_SETTINGS.contrastFocus),
+    showSubtitles: bool(input.showSubtitles, DEFAULT_SETTINGS.showSubtitles),
     showWarning: bool(input.showWarning, DEFAULT_SETTINGS.showWarning),
     language: 'ru',
   };

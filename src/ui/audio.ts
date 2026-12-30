@@ -1,5 +1,6 @@
 import { VOICE_CHANNEL, VOICE_CLIPS, VOICE_CLIP_PREFIX } from '../core/voiceConfig';
 import { DEFAULT_SETTINGS, effectiveGain, type AudioChannel, type SettingsData } from './settings';
+import { subtitleKeyFor } from './subtitleConfig';
 
 /** Canonical audio set: prototype Z1–Z3 plus full-version Z4–Z8 (PLAN-NEXT §4). */
 export const AUDIO_NAMES = [
@@ -36,6 +37,9 @@ export const AUDIO_NAMES = [
 export type AudioClip = (typeof AUDIO_NAMES)[number];
 /** Kept as an alias so scenes/tests written for the old module keep compiling. */
 export type Clip = AudioClip;
+
+/** Receives a subtitled clip and its i18n key (T6, `docs/SUBTITLES.md` §1). */
+export type SubtitleListener = (clip: string, key: string) => void;
 
 /** Zone ambience clip per mansion zone (PLAN §3.5, PLAN-NEXT §4). */
 export const AMBIENCE_BY_ZONE: Readonly<Record<string, AudioClip>> = {
@@ -82,6 +86,8 @@ export class AudioBus {
   private decoding = new Set<string>();
   /** Voice clips requested while still decoding: played once the buffer is ready (#139). */
   private pendingVoice = new Set<string>();
+  /** Subscribers to the subtitle channel (T6); scenes render the caption. */
+  private subtitleListeners = new Set<SubtitleListener>();
   private volumes: Pick<SettingsData, 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume'> = {
     masterVolume: DEFAULT_SETTINGS.masterVolume,
     musicVolume: DEFAULT_SETTINGS.musicVolume,
@@ -123,6 +129,31 @@ export class AudioBus {
   /** True when a clip is loaded and can be played after unlock. */
   has(name: string): boolean {
     return this.raw.has(name) || this.buffers.has(name);
+  }
+
+  /**
+   * Subscribe to subtitled clips (T6, `docs/SUBTITLES.md`). Returns an
+   * unsubscribe function so a scene can drop the listener on shutdown.
+   */
+  onSubtitle(listener: SubtitleListener): () => void {
+    this.subtitleListeners.add(listener);
+    return () => {
+      this.subtitleListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Announces a subtitled clip. Subtitles are the visual channel, so the
+   * announcement ignores mute and gain (a muted or 0% player still sees them);
+   * a clip that is absent or failed to decode has no sound to caption and is
+   * skipped (#129 failed-gate).
+   */
+  private announce(name: string): void {
+    if (this.subtitleListeners.size === 0) return;
+    if (this.failed.has(name) || !this.has(name)) return;
+    const key = subtitleKeyFor(name);
+    if (!key) return;
+    for (const listener of this.subtitleListeners) listener(name, key);
   }
 
   /** Names whose file was actually loaded (useful for diagnostics/tests). */
@@ -193,6 +224,7 @@ export class AudioBus {
   }
 
   play(name: Clip | string): void {
+    this.announce(name);
     if (this.muted || this.gainFor(name) <= 0) return;
     const buffer = this.buffer(name);
     if (!buffer || !this.ctx) return;

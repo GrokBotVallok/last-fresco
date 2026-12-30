@@ -473,7 +473,7 @@ export const PAUSE_LAYOUT = {
   hint: { x: SCREEN_W / 2, y: SCREEN_H - px(14), size: px(8) },
 } as const;
 
-/** Settings screen: 16 rows of label/value pairs (base 480×270 ×4). */
+/** Settings screen: 17 rows of label/value pairs (base 480×270 ×4). */
 export const SETTINGS_LAYOUT = {
   backdropAlpha: 1,
   panel: {

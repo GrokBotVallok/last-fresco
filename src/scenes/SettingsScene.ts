@@ -34,7 +34,7 @@ interface SettingsSceneData {
 type RowKind =
   | { type: 'volume'; key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume'; label: string }
   | { type: 'speed'; label: string }
-  | { type: 'toggle'; key: 'showHints' | 'qteWindowPlus' | 'reduceFlashes' | 'reduceAnimations' | 'screenShake' | 'contrastFocus' | 'showWarning'; label: string }
+  | { type: 'toggle'; key: 'showHints' | 'qteWindowPlus' | 'reduceFlashes' | 'reduceAnimations' | 'screenShake' | 'contrastFocus' | 'showSubtitles' | 'showWarning'; label: string }
   | { type: 'action'; action: 'hintsReset' | 'reset' | 'back'; label: string }
   | { type: 'static'; label: string; valueKey: string };
 
@@ -52,6 +52,7 @@ function rows(): RowKind[] {
     { type: 'toggle', key: 'reduceAnimations', label: 'settings.reduce_animations' },
     { type: 'toggle', key: 'screenShake', label: 'settings.screen_shake' },
     { type: 'toggle', key: 'contrastFocus', label: 'settings.contrast_focus' },
+    { type: 'toggle', key: 'showSubtitles', label: 'settings.subtitles' },
     { type: 'toggle', key: 'showWarning', label: 'settings.show_warning' },
     { type: 'static', label: 'settings.language', valueKey: 'settings.language_value' },
     { type: 'action', action: 'reset', label: 'settings.reset' },

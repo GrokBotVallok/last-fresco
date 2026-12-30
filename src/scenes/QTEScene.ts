@@ -201,8 +201,18 @@ export class QTEScene extends Phaser.Scene {
       });
       this.captionText.setOrigin(0.5, 0);
     }
-    this.captionText.setText(session.text(this.captionKey));
+    this.captionText.setText(this.captionValue());
     if (!paused && left <= 0 && this.clock.startedAt >= 0) this.finish(false);
+  }
+
+  /**
+   * Caption text for the current QTE state. Subtitles off hides the sound cues
+   * (T6, SUBTITLES.md §2) but keeps the paused-state notice, which is not a sound.
+   */
+  private captionValue(): string {
+    const session = sessionOf(this);
+    if (!session.settings.showSubtitles && this.captionKey !== QTE_CAPTION_PAUSED) return '';
+    return session.text(this.captionKey);
   }
 
   private finish(ok: boolean): void {
@@ -218,7 +228,7 @@ export class QTEScene extends Phaser.Scene {
       color: ok ? GOLD : DANGER,
     });
     this.banner.setOrigin(0.5, 0);
-    if (this.captionText) this.captionText.setText(session.text(this.captionKey));
+    if (this.captionText) this.captionText.setText(this.captionValue());
     this.time.delayedCall(L.completionDelayMs, () => {
       if (generation !== this.generation) return;
       session.completeQte(ok);

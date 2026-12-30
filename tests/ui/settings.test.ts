@@ -55,6 +55,7 @@ describe('settings model (03 §8.1)', () => {
       reduceAnimations: false,
       screenShake: true,
       contrastFocus: true,
+      showSubtitles: true,
       showWarning: true,
       language: 'ru',
     });
@@ -131,6 +132,16 @@ describe('settings model (03 §8.1)', () => {
     expect(formatSettingRow('Громкость: общая', '80%')).toBe('Громкость: общая — 80%');
     expect(formatSettingRow('Скорость текста', 'Обычно')).toBe('Скорость текста: Обычно');
     expect(formatSettingRow('Увеличенное окно QTE', '+50%')).toBe('Увеличенное окно QTE: +50%');
+  });
+
+  it('keeps sound subtitles on by default and honours an explicit off (T6)', () => {
+    const storage = memoryStorage();
+    expect(DEFAULT_SETTINGS.showSubtitles).toBe(true);
+    expect(loadSettings(storage).showSubtitles).toBe(true);
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ showSubtitles: false }));
+    expect(loadSettings(storage).showSubtitles).toBe(false);
+    resetSettings(storage);
+    expect(loadSettings(storage).showSubtitles).toBe(true);
   });
 
   it('stretches QTE windows by 50% only when enabled (2250/1800)', () => {

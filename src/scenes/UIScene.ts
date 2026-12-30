@@ -1,15 +1,24 @@
 import Phaser from 'phaser';
 import type { Session } from '../core/Session';
 import { activeGroup, heroById } from '../core/state';
-import { inputOf, sessionMaybe, sessionOf } from '../ui/registry';
+import { SCREEN_W } from '../core/constants';
+import { audioOf, inputOf, sessionMaybe, sessionOf } from '../ui/registry';
 import { isLowHp, lowHpWarningVisible } from '../ui/hud';
 import { heroPortraitFrame, portraitScaredFromMode } from '../ui/portraits';
 import { revealText, textSpeedCps } from '../ui/settings';
 import { HUD_LAYOUT, UI_TIMINGS } from '../ui/hudLayout';
 import {
+  SUBTITLE_LAYOUT,
+  SUBTITLE_TEXT_WIDTH,
+  SUBTITLE_TIMING,
+  subtitleAlpha,
+  subtitleDeduped,
+} from '../ui/subtitleConfig';
+import {
   DANGER,
   GOLD,
   GOLD_FILL,
+  GOLD_LINE_FILL,
   HINT_FILL,
   HP_FILL,
   HP_LOW_FILL,
@@ -50,6 +59,12 @@ export class UIScene extends Phaser.Scene {
   private dialogDoneLine: Session['line'] = null;
   private bindings: { offRefresh: () => void; offEnding: () => void } | null = null;
   private hover = new HoverCursor();
+  /** Sound subtitle shown by the explore widget (T6, `docs/SUBTITLES.md`). */
+  private subtitleKey: string | null = null;
+  private subtitleStartedAt = 0;
+  private lastSubtitleKey = '';
+  private lastSubtitleAt = 0;
+  private offSubtitle: (() => void) | null = null;
 
   constructor() {
     super('UI');
@@ -61,9 +76,15 @@ export class UIScene extends Phaser.Scene {
     this.lowHpVisible = true;
     this.dialogDoneLine = null;
     this.hover.reset();
+    this.subtitleKey = null;
+    this.subtitleStartedAt = 0;
+    this.lastSubtitleKey = '';
+    this.lastSubtitleAt = 0;
     this.bindings?.offRefresh();
     this.bindings?.offEnding();
     this.bindings = null;
+    this.offSubtitle?.();
+    this.offSubtitle = audioOf(this).onSubtitle?.((_clip, key) => this.onSubtitle(key)) ?? null;
     this.cameras.main.transparent = true;
     const session = sessionOf(this);
     const offRefresh = session.bus.on('ui:refresh', () => this.redraw());
@@ -75,6 +96,8 @@ export class UIScene extends Phaser.Scene {
       this.bindings?.offRefresh();
       this.bindings?.offEnding();
       this.bindings = null;
+      this.offSubtitle?.();
+      this.offSubtitle = null;
       this.hover.reset();
       this.draw.clear();
     });
@@ -122,6 +145,38 @@ export class UIScene extends Phaser.Scene {
         }
       }
     }
+    this.syncSubtitle(session);
+  }
+
+  /** Records a subtitle event from the audio bus (T6). */
+  private onSubtitle(key: string): void {
+    const now = Date.now();
+    if (subtitleDeduped(key, this.lastSubtitleKey, now - this.lastSubtitleAt)) return;
+    this.subtitleKey = key;
+    this.subtitleStartedAt = now;
+    this.lastSubtitleKey = key;
+    this.lastSubtitleAt = now;
+    this.redraw();
+  }
+
+  /**
+   * Drops the subtitle outside `explore` (the slot is taken by the dialog, QTE
+   * panel, long-action hint or a modal) and repaints while it fades or expires.
+   */
+  private syncSubtitle(session: Session): void {
+    if (session.mode !== 'explore') {
+      this.subtitleKey = null;
+      return;
+    }
+    if (this.subtitleKey === null) return;
+    const elapsed = Date.now() - this.subtitleStartedAt;
+    if (elapsed >= SUBTITLE_TIMING.holdMs) {
+      this.subtitleKey = null;
+      this.redraw();
+      return;
+    }
+    const fade = session.settings.reduceAnimations ? 0 : SUBTITLE_TIMING.fadeMs;
+    if (fade > 0 && (elapsed < fade || SUBTITLE_TIMING.holdMs - elapsed < fade)) this.redraw();
   }
 
   private redraw(): void {
@@ -142,6 +197,32 @@ export class UIScene extends Phaser.Scene {
       });
       toast.setOrigin(0.5, 0);
     }
+    if (session.mode === 'explore') this.drawSubtitle(session);
+  }
+
+  /**
+   * Draws the non-interactive subtitle plate above the HUD (T6, SUBTITLES.md §2):
+   * one centred line, `HINT_FILL` fill, `GOLD_LINE_FILL` accent, `INK` text. It
+   * carries no `Zone` and never takes focus or keys.
+   */
+  private drawSubtitle(session: Session): void {
+    const key = this.subtitleKey;
+    if (!session.settings.showSubtitles || key === null) return;
+    const layout = SUBTITLE_LAYOUT;
+    const alpha = subtitleAlpha(Date.now() - this.subtitleStartedAt, session.settings.reduceAnimations);
+    const x = (SCREEN_W - layout.maxWidth) / 2;
+    const g = this.draw.gfx();
+    g.fillStyle(HINT_FILL, layout.alpha * alpha);
+    g.fillRect(x, layout.y, layout.maxWidth, layout.height);
+    g.fillStyle(GOLD_LINE_FILL, alpha);
+    g.fillRect(x, layout.y, layout.accentW, layout.height);
+    const line = this.draw.text(
+      x + layout.accentW + layout.padX,
+      layout.y + (layout.height - layout.size) / 2,
+      session.text(key),
+      { size: layout.size, color: INK, width: SUBTITLE_TEXT_WIDTH },
+    );
+    line.setDepth(10);
   }
 
   private livingGroups(session: Session): string[] {

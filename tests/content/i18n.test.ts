@@ -252,6 +252,9 @@ const SCENE_KEYS = [
   'ev.intro_vestibule.1',
   'ev.box_equipment.remains',
   'ui.map_added',
+  'settings.subtitles',
+  'sub.caption.camera',
+  'sub.caption.cassette',
 ];
 
 const CANONICAL_TEXTS: Record<string, string> = {

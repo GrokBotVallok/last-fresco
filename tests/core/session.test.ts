@@ -350,6 +350,37 @@ describe('Session owns GameState', () => {
     }
   });
 
+  it('wires hybrid voice clips and role kinds into dialogue lines (#139)', async () => {
+    const db = await content();
+    const voiceEvent: ContentDB['events'][number] = {
+      id: 'ev_voice_probe',
+      trigger: 'interact',
+      then: [{ say: { speaker: 'narrator', text: 'ev.intro_vestibule.1' } }],
+    };
+    const playVoice = vi.fn(() => true);
+    const audio = {
+      muted: false,
+      unlock: vi.fn(),
+      loopPlay: vi.fn(),
+      play: vi.fn(),
+      playVoice,
+      stop: vi.fn(),
+    } as unknown as AudioBus;
+    const game = fakeGame();
+    const modified = withInteractEvent(db, voiceEvent);
+    const session = new Session(game.game, modified, modified.i18n, audio, new InputAdapter());
+    try {
+      session.newGame(5);
+      session.handleKey('KeyE');
+      await vi.waitFor(() => expect(session.mode).toBe('dialog'));
+      expect(session.line?.voiceKind).toBe('narrator');
+      expect(session.line?.voiceClip).toBe('voice_narrator_ev_intro_vestibule_1');
+      expect(playVoice).toHaveBeenCalledWith('voice_narrator_ev_intro_vestibule_1');
+    } finally {
+      session.destroy();
+    }
+  });
+
   it('picks up floor items on interaction and reports locked exits', async () => {
     const db = await content();
     const lockedDb: ContentDB = {

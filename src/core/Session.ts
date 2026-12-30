@@ -9,6 +9,7 @@ import { Rng } from './Rng';
 import type { Dir, GameState, I18nTree, NoteKind } from './schemas';
 import { activeGroup, survivors } from './state';
 import { ambienceForRoom, type AudioBus } from '../ui/audio';
+import { voiceClipName, voiceSpeakerKind, type VoiceSpeakerKind } from './voiceConfig';
 import type { InputAdapter } from '../ui/InputAdapter';
 import {
   applyAudioSettings,
@@ -141,6 +142,10 @@ export interface DialogueLine {
   speaker: string;
   text: string;
   portraitId?: string;
+  /** Voice role kind for the caption style (hybrid voice, #139). */
+  voiceKind?: VoiceSpeakerKind;
+  /** Canonical voice clip name `voice_<speaker>_<key>`; played when the file exists. */
+  voiceClip?: string;
 }
 
 export interface LongActionRuntime {
@@ -1386,11 +1391,17 @@ export class Session {
   }
 
   private say(speaker: string, textKey: string, opts?: SayOptions): Promise<void> {
+    const activeHeroId = leaderId(this.state) ?? undefined;
+    const voiceClip = voiceClipName(speaker, textKey, activeHeroId);
     this.audio.play('sfx_ui_move');
+    // Hybrid voice (#139): play the clip when present; a missing file is a no-op.
+    this.audio.playVoice?.(voiceClip);
     this.line = {
       speaker: this.speakerName(speaker),
       text: this.text(textKey),
       portraitId: this.speakerHeroId(speaker),
+      voiceKind: voiceSpeakerKind(speaker),
+      voiceClip,
     };
     this.lineStartedAt = Date.now();
     this.mode = 'dialog';

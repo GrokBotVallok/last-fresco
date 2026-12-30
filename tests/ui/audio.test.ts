@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AMBIENCE_BY_ZONE, AUDIO_NAMES, AudioBus, ambienceForRoom } from '../../src/ui/audio';
+import { VOICE_CLIPS } from '../../src/core/voiceConfig';
 import { ASSETS } from '../../src/systems/PrototypeSpec';
 
 class FakeSource {
@@ -188,6 +189,44 @@ describe('AudioBus prototype set', () => {
     expect(bus.muted).toBe(true);
     expect(context()?.sources[0]?.stopped).toBe(1);
     bus.play('sfx_hit');
+    expect(context()?.sources).toHaveLength(2);
+  });
+});
+
+describe('AudioBus voice lines (#139)', () => {
+  const [narratorClip, npcClip] = VOICE_CLIPS;
+
+  it('preloads registered voice clips alongside the canonical set', async () => {
+    stubAudio([narratorClip]);
+    const bus = new AudioBus();
+    await bus.load('./');
+    expect(bus.has(narratorClip)).toBe(true);
+    expect(bus.has(npcClip)).toBe(false);
+    expect(bus.missing()).toContain(npcClip);
+  });
+
+  it('plays an available clip, is a no-op when the file is absent and respects mute', async () => {
+    stubAudio([narratorClip]);
+    const bus = new AudioBus();
+    await bus.load('./');
+    bus.unlock();
+
+    // Absent file: safe fallback, nothing is played and nothing throws.
+    expect(bus.playVoice('voice_narrator_missing_key')).toBe(false);
+    expect(context()?.sources).toHaveLength(0);
+
+    // Present file: decodes on first request, then starts playback.
+    expect(bus.playVoice(narratorClip)).toBe(true);
+    await vi.waitFor(() => expect(context()?.sources).toHaveLength(1));
+    expect(context()?.sources[0]?.started).toBe(1);
+
+    // Mute silences voice lines too.
+    bus.setMuted(true);
+    expect(bus.playVoice(narratorClip)).toBe(false);
+    bus.setMuted(false);
+
+    // Buffer is cached now: a second request plays immediately.
+    expect(bus.playVoice(narratorClip)).toBe(true);
     expect(context()?.sources).toHaveLength(2);
   });
 });

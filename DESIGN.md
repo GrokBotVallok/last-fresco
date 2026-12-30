@@ -241,11 +241,12 @@
 | **T4** (#141 → #130) | `docs/DESIGN-T4-epilogues.md` — стена пятерых шагом 2 в `EndingScene`: сетка 3+2, карточка 528×348, портрет 192×192 (`normal`/`hurt`), имя + до 2 строк судьбы; показывается и при `ending_0` | `ENDING_LAYOUT.epilogue` (`title`/`lead`/`grid`/`card`), `EPILOGUE_LINE_H`, `EPILOGUE_MAX_LINES = 2`, `MUTED_FILL`, `ENDING_KEY_SEGMENT`, чистые `epilogueCards`/`epilogueLeadKey`/`endingRows` в `endingView.ts` | **approved 30.12.2026** |
 | **T5** (#131, дизайн #143) | `DESIGN.md` §2.3 «Карта врёт» — visit-driven искажение карты (`verdict` `lie`/`revealed`/`normal`), детерминированный `hash(roomId)`, без новых ключей `ru.json`; спека-файл не заведён (канон в §2.3) | `LIE_LINE_FILL`, `TRUTH_LINE_FILL`, `LIE_MARKER`, `LIE_DASH`, `MapRoomView.verdict`, `lieOffset`/`lieLinks` в `views.ts`, `MAP_LAYOUT.lie/truth` | дизайн-спека влита в `main` (30.12.2026) |
 | **T6** (#132, дизайн #142) | `docs/SUBTITLES.md` — субтитры звука: виджет `HUD` (`explore`), подписи QTE, `showSubtitles`; см. §2.1 `SettingsScene`, §3.3, §3.5 | ключи `sub.caption.*`, `qte.caption.*`, константы `src/ui/subtitleConfig.ts` | дизайн-спека влита в `main` (30.12.2026) |
-| T1–T3, T7 (#127–#129, #133) | спеки не подготовлены | — | ожидают решения |
+| **T1–T3** (#127–#129, голоса) | контракт голосов ролей влит в `main` 30.12.2026 (#139): `VOICE_HERO_COLOR`/`VOICE_NPC_COLOR`/`VOICE_MONSTER_COLOR` (§1.1), гибридная подача реплик (§3.1), канал `ui` (§3.3), `src/core/voiceConfig.ts`; спеки зонных проходов (#127 Z6–Z7, #128 Z8, #129 добор Z1–Z5) не написаны | `VOICE_*_COLOR`, `voice_<speaker>_<key>.wav`, `AudioBus` | ожидают решения (зонные спеки) |
+| T7 (#133) | спека не подготовлена (визуальная дорожка ритм-загадки Z5) | — | ожидает решения |
 
 **Ключи T4 (approved 30.12.2026, вариант A):** `ending.epilogue.<heroId>.<state>.pN`,
 `heroId` ∈ `gleb|lera|timur|sonya|mark` (`hero.<id>.*`), `state` ∈ `alive|dead`, `pN` = `p1` (при необходимости `p2`);
 итог шага — `ending.epilogue.lead.<zero|e1..e5>`, строка входа — `ending.epilogue.open`; всего **27 ключей**
 (карта — `docs/DESIGN-T4-epilogues.md` §3). Альтернативы B/C/D отклонены. Бюджет контента: ≤ 2 строки × ~29 символов
-на абзац. Кегли — только §1.2 (8/9/10), цвета — только §1.1, состояния — §2.2 (`default`/`empty`/`error`; другие N/A),
+на абзац. Кегли — только §1.2 (8/9/10/12), цвета — только §1.1, состояния — §2.2 (`default`/`empty`/`error`; другие N/A),
 a11y — §3 (не только цветом, `revealText`/`textSpeed`, `Esc` на шаге эпилога возвращает к тексту, а не закрывает экран).

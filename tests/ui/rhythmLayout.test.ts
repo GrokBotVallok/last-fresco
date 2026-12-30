@@ -1,12 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RHYTHM_PUMP_PATTERN_MS, RHYTHM_PUMP_TOLERANCE_MS } from '../../src/core/rhythmConfig';
 import { SCREEN_H, SCREEN_SCALE, SCREEN_W } from '../../src/core/constants';
+import { RhythmScene } from '../../src/scenes/RhythmScene';
 import {
   RHYTHM_LAYOUT as L,
   TRACK_HIT_MARK,
   TRACK_MISS_MARK,
   TRACK_OVERFLOW_MARK,
 } from '../../src/ui/rhythmLayout';
+import { GOLD_LINE_FILL, LINE_FILL } from '../../src/ui/theme';
+import { rhythmMarkerX } from '../../src/ui/rhythmUi';
+
+vi.mock('phaser', () => {
+  class Scene {
+    constructor(_config?: unknown) {}
+  }
+  return { default: { Scene } };
+});
 
 const px = (base: number): number => base * SCREEN_SCALE;
 
@@ -98,7 +108,9 @@ describe('rhythm layout ×4 (#133, docs/DESIGN-T7-rhythm.md §3)', () => {
     expect(t.legend.y).toBe(404);
     expect(t.legend.y + t.legend.size).toBeLessThanOrEqual(firstRow);
 
-    // Sample marks 760/760/1160 with ±80 ms tolerance bands inside the rail.
+    // Gold target ticks at railX + targetMs with tolerance bands inside the rail.
+    expect(t.target.tickWidth).toBe(px(1));
+    expect(t.target.tickWidth).toBe(t.originTick.width);
     const marks = RHYTHM_PUMP_PATTERN_MS.map((ms) => t.railX + ms);
     expect(marks).toEqual([760, 760, 1160]);
     RHYTHM_PUMP_PATTERN_MS.forEach((ms) => {
@@ -106,6 +118,35 @@ describe('rhythm layout ×4 (#133, docs/DESIGN-T7-rhythm.md §3)', () => {
       expect(target - RHYTHM_PUMP_TOLERANCE_MS).toBeGreaterThanOrEqual(t.railX);
       expect(target + RHYTHM_PUMP_TOLERANCE_MS).toBeLessThanOrEqual(t.railX + t.railW);
     });
+  });
+
+  it('keeps the verdict marker clear of the delta column at every valid delta (incl. clamp)', () => {
+    const t = L.track;
+    expect(t.marker.reserve).toBe(px(12));
+    expect(t.marker.gap).toBe(px(1));
+    for (const valueMs of [0, 360, 400, 760, 800, 1040, 1200, 1440, 4000]) {
+      const barRight = t.railX + Math.min(valueMs, t.capacityMs);
+      const markerX = rhythmMarkerX(barRight, t.delta.x, t.marker.reserve, t.marker.gap);
+      expect(markerX).toBeGreaterThanOrEqual(t.railX);
+      expect(markerX + t.marker.reserve).toBeLessThanOrEqual(t.delta.x);
+    }
+    // The clamped edge (bar fill = capacity) sits flush against the reserved width.
+    const clamped = rhythmMarkerX(t.railX + t.capacityMs, t.delta.x, t.marker.reserve, t.marker.gap);
+    expect(clamped).toBe(t.delta.x - t.marker.reserve - t.marker.gap);
+  });
+
+  it('keeps the target caption above the row, clear of the marker and the delta column', () => {
+    const t = L.track;
+    const rowY = t.y + t.rowOffsetY;
+    const captionBottom = rowY - t.target.offsetY;
+    const markerTop = rowY + t.bandHeight / 2 - t.target.size / 2;
+    // Vertical separation: the caption is fully above the marker's band.
+    expect(captionBottom).toBeLessThanOrEqual(markerTop);
+    for (const ms of RHYTHM_PUMP_PATTERN_MS) {
+      const center = t.railX + ms;
+      expect(center - t.target.width / 2).toBeGreaterThanOrEqual(t.label.x + t.label.width);
+      expect(center + t.target.width / 2).toBeLessThanOrEqual(t.delta.x);
+    }
   });
 
   it('puts the three actions on one row inside the panel (P1 removed)', () => {
@@ -132,5 +173,210 @@ describe('rhythm layout ×4 (#133, docs/DESIGN-T7-rhythm.md §3)', () => {
     expect(TRACK_HIT_MARK).toBe('✓');
     expect(TRACK_MISS_MARK).toBe('✗');
     expect(TRACK_OVERFLOW_MARK).toBe('»');
+  });
+});
+
+interface MockFill {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: number | null;
+  alpha: number;
+}
+interface MockStroke {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: number | null;
+  width: number;
+  alpha: number;
+}
+interface MockText {
+  x: number;
+  y: number;
+  text: string;
+  size: number;
+  color: string;
+  originX: number | null;
+  originY: number | null;
+}
+
+function makeSession(overrides: Record<string, unknown> = {}) {
+  const refreshers: Array<() => void> = [];
+  const session = {
+    rhythmKey: null as ((code: string) => void) | null,
+    rhythmAttempt: { attemptsUsed: 0, solved: false },
+    rhythmTaps: [] as number[],
+    rhythmLastMatched: null as boolean | null,
+    mode: 'rhythm',
+    state: { activeGroupId: 'group_a', storyBag: [] as string[], heroes: [] as unknown[], groups: [] as unknown[] },
+    text: (key: string) => key,
+    peekHint: () => null,
+    tapRhythm: () => undefined,
+    playRecordedRhythm: () => undefined,
+    cancelRhythm: () => undefined,
+    ...overrides,
+    bus: {
+      on: (_event: string, cb: () => void) => {
+        refreshers.push(cb);
+        return () => undefined;
+      },
+    },
+  };
+  return { session, refresh: () => refreshers.forEach((cb) => cb()) };
+}
+
+function renderTrack(session: unknown, refresh: () => void, taps: number[]) {
+  const fills: MockFill[] = [];
+  const strokes: MockStroke[] = [];
+  const texts: MockText[] = [];
+  const scene = new RhythmScene();
+  const host = scene as unknown as {
+    cameras: { main: { setBackgroundColor: (color: string) => void } };
+    registry: { get: (key: string) => unknown };
+    events: { once: (event: string, fn: () => void) => void };
+    scene: { isActive: () => boolean };
+    trackTaps: number[];
+    add: {
+      graphics: () => unknown;
+      text: (x: number, y: number, value: string, style?: { fontSize?: string; color?: string }) => unknown;
+      zone: () => unknown;
+    };
+  };
+  let fill = 0;
+  let alpha = 1;
+  let lineWidth = 0;
+  let lineColor = 0;
+  let lineAlpha = 1;
+  host.cameras = { main: { setBackgroundColor: () => undefined } };
+  host.registry = { get: (key) => (key === 'session' ? session : undefined) };
+  host.events = { once: () => undefined };
+  host.scene = { isActive: () => true };
+  host.add = {
+    graphics: () => {
+      const own: Array<MockFill | MockStroke> = [];
+      const node = {
+        fillStyle: (color: number, a = 1) => {
+          fill = color;
+          alpha = a;
+        },
+        fillRect: (x: number, y: number, w: number, h: number) => {
+          const record: MockFill = { x, y, w, h, color: fill, alpha };
+          own.push(record);
+          fills.push(record);
+        },
+        lineStyle: (width: number, color: number, a = 1) => {
+          lineWidth = width;
+          lineColor = color;
+          lineAlpha = a;
+        },
+        strokeRect: (x: number, y: number, w: number, h: number) => {
+          const record: MockStroke = { x, y, w, h, color: lineColor, width: lineWidth, alpha: lineAlpha };
+          own.push(record);
+          strokes.push(record);
+        },
+        setDepth: () => node,
+        clear: () => undefined,
+        destroy: () => {
+          for (const record of own) {
+            const fi = fills.indexOf(record as MockFill);
+            if (fi >= 0) fills.splice(fi, 1);
+            const si = strokes.indexOf(record as MockStroke);
+            if (si >= 0) strokes.splice(si, 1);
+          }
+        },
+      };
+      return node;
+    },
+    text: (x, y, value, style) => {
+      const record: MockText = {
+        x,
+        y,
+        text: value,
+        size: Number.parseInt(style?.fontSize ?? '0', 10),
+        color: style?.color ?? '',
+        originX: null,
+        originY: null,
+      };
+      texts.push(record);
+      const node = {
+        setOrigin: (ox: number, oy: number) => {
+          record.originX = ox;
+          record.originY = oy;
+          return node;
+        },
+        setDepth: () => node,
+        destroy: () => {
+          const index = texts.indexOf(record);
+          if (index >= 0) texts.splice(index, 1);
+        },
+      };
+      return node;
+    },
+    zone: () => {
+      const node = { setOrigin: () => node, setInteractive: () => node, on: () => node, destroy: () => undefined };
+      return node;
+    },
+  };
+  scene.create();
+  host.trackTaps = taps;
+  refresh();
+  return { fills, strokes, texts };
+}
+
+describe('RhythmScene track rendering (#133 review)', () => {
+  const bandWidth = 2 * RHYTHM_PUMP_TOLERANCE_MS;
+
+  it('draws an empty track before the first reveal (Q3): no tick, band, target, Δ or legend', () => {
+    const { session, refresh } = makeSession();
+    const view = renderTrack(session, refresh, []);
+    expect(view.fills.filter((f) => f.color === GOLD_LINE_FILL)).toEqual([]);
+    expect(view.strokes.filter((s) => s.w === bandWidth)).toEqual([]);
+    expect(view.texts.some((t) => t.text === 'rhythm.track.legend')).toBe(false);
+    expect(view.texts.some((t) => t.text === 'rhythm.track.target')).toBe(false);
+    expect(view.texts.some((t) => t.text === 'rhythm.track.delta')).toBe(false);
+    // Row labels are the only track text before the reveal.
+    expect(view.texts.filter((t) => t.text === 'rhythm.track.interval')).toHaveLength(3);
+  });
+
+  it('strokes the band, gold-ticks each target and shows Δ after the reveal', () => {
+    const { session, refresh } = makeSession({
+      rhythmAttempt: { attemptsUsed: 1, solved: false },
+      rhythmLastMatched: false,
+    });
+    const view = renderTrack(session, refresh, [0, 360, 800, 1280]); // intervals 360 / 440 / 480 (−40/+40/−320)
+    const bands = view.strokes.filter((s) => s.w === bandWidth);
+    expect(bands).toHaveLength(3);
+    for (const band of bands) expect(band).toMatchObject({ color: LINE_FILL, alpha: 0.35 });
+    // The band is an outline, never a translucent fill.
+    expect(view.fills.some((f) => f.w === bandWidth && f.color === LINE_FILL)).toBe(false);
+    // One gold 1 px tick per target at railX + targetMs (origin ticks are excluded).
+    const ticks = view.fills.filter(
+      (f) => f.color === GOLD_LINE_FILL && f.w === L.track.target.tickWidth && f.h === L.track.bandHeight && f.x !== L.track.originTick.x,
+    );
+    expect(ticks.map((tick) => tick.x)).toEqual([760, 760, 1160]);
+    // Target captions sit above the row (origin 0.5 / 1) so they miss the verdict marker.
+    const captions = view.texts.filter((t) => t.text === 'rhythm.track.target');
+    expect(captions.map((caption) => caption.x)).toEqual([760, 760, 1160]);
+    expect(captions.every((caption) => caption.originX === 0.5 && caption.originY === 1)).toBe(true);
+    expect(view.texts.filter((t) => t.text === 'rhythm.track.delta')).toHaveLength(3);
+    expect(view.texts.filter((t) => t.text === TRACK_HIT_MARK)).toHaveLength(2);
+    expect(view.texts.filter((t) => t.text === TRACK_MISS_MARK)).toHaveLength(1);
+    expect(view.texts.some((t) => t.text === 'rhythm.track.legend')).toBe(true);
+  });
+
+  it('clamps the verdict marker left of the delta column at the rail edge', () => {
+    const { session, refresh } = makeSession({
+      rhythmAttempt: { attemptsUsed: 1, solved: false },
+      rhythmLastMatched: false,
+    });
+    const view = renderTrack(session, refresh, [0, 5000, 5400, 6200]); // row 0 clamps to capacity
+    const marker = view.texts.find((t) => t.text === `${TRACK_OVERFLOW_MARK}${TRACK_MISS_MARK}`);
+    expect(marker).toBeDefined();
+    const reserve = L.track.marker.reserve;
+    expect(marker!.x + reserve).toBeLessThanOrEqual(L.track.delta.x);
+    expect(marker!.x).toBe(L.track.delta.x - reserve - L.track.marker.gap);
   });
 });

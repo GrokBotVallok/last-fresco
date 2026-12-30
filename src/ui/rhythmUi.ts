@@ -34,7 +34,7 @@ export function intervalsFromTaps(taps: readonly number[]): number[] {
   return intervals;
 }
 
-/** Minimal rhythm HUD: tap count, remaining attempts, recorded playback. No T7 track. */
+/** Minimal rhythm HUD: tap count, remaining attempts, recorded playback. */
 export function rhythmHudModel(input: RhythmHudInput): RhythmHudModel {
   const attemptsLeft = Math.max(0, RHYTHM_PUMP_MAX_ATTEMPTS - input.attempt.attemptsUsed);
   let statusKey = 'rhythm.tap';
@@ -101,4 +101,17 @@ export function rhythmTrackModel(input: RhythmTrackInput): RhythmTrackModel {
     };
   });
   return { originLit: input.taps.length > 0, rows };
+}
+
+/**
+ * Left x of a row's verdict marker (§3.2): it sits just past the input bar but is
+ * clamped so it never reaches the delta column (marker + reserve + gap ≤ deltaColumnX).
+ */
+export function rhythmMarkerX(
+  barRightX: number,
+  deltaColumnX: number,
+  reserveWidth: number,
+  gap: number,
+): number {
+  return Math.min(barRightX + gap, deltaColumnX - reserveWidth - gap);
 }

@@ -12,6 +12,7 @@ import { sessionOf } from '../ui/registry';
 import {
   RHYTHM_BEAT_COUNT,
   rhythmHudModel,
+  rhythmMarkerX,
   rhythmTrackModel,
   type RhythmTrackModel,
 } from '../ui/rhythmUi';
@@ -197,8 +198,12 @@ export class RhythmScene extends Phaser.Scene {
         g.fillRect(t.originTick.x, rowY, t.originTick.width, t.originTick.height);
       }
       if (revealed) {
-        g.fillStyle(LINE_FILL, 0.35);
-        g.fillRect(t.railX + row.targetMs - toleranceMs, rowY, toleranceMs * 2, t.bandHeight);
+        // Tolerance band: outline only, never a translucent fill (§3.2).
+        g.lineStyle(t.originTick.width, LINE_FILL, 0.35);
+        g.strokeRect(t.railX + row.targetMs - toleranceMs, rowY, toleranceMs * 2, t.bandHeight);
+        // Target mark: gold tick at railX + targetMs (§3.2).
+        g.fillStyle(GOLD_LINE_FILL, 1);
+        g.fillRect(t.railX + row.targetMs, rowY, t.target.tickWidth, t.bandHeight);
       }
       if (width <= 0) return;
       const fillColor = locked
@@ -229,17 +234,19 @@ export class RhythmScene extends Phaser.Scene {
         })
         .setOrigin(0, 0.5);
       if (!revealed) return;
+      // Target caption sits above the row so it never meets the verdict marker.
       this.draw
-        .text(t.railX + row.targetMs, centerY, session.text('rhythm.track.target', { ms: row.targetMs }), {
-          size: t.delta.size,
+        .text(t.railX + row.targetMs, rowY - t.target.offsetY, session.text('rhythm.track.target', { ms: row.targetMs }), {
+          size: t.target.size,
           color: GOLD,
         })
-        .setOrigin(0.5, 0.5);
-      const width = Math.min(row.valueMs ?? 0, t.capacityMs);
+        .setOrigin(0.5, 1);
       if (row.verdict === 'pending') return;
+      const width = Math.min(row.valueMs ?? 0, t.capacityMs);
       const mark = row.verdict === 'hit' ? TRACK_HIT_MARK : TRACK_MISS_MARK;
+      const markX = rhythmMarkerX(t.railX + width, t.delta.x, t.marker.reserve, t.marker.gap);
       this.draw
-        .text(t.railX + width + t.originTick.width, centerY, row.clamped ? `${TRACK_OVERFLOW_MARK}${mark}` : mark, {
+        .text(markX, centerY, row.clamped ? `${TRACK_OVERFLOW_MARK}${mark}` : mark, {
           size: t.delta.size,
           color: INK,
         })
@@ -256,6 +263,8 @@ export class RhythmScene extends Phaser.Scene {
       }
     });
 
+    // Empty track before the first reveal (Q3): the tolerance legend shows only after it.
+    if (!revealed) return;
     this.draw
       .text(t.legend.x, t.legend.y, session.text('rhythm.track.legend', { tolerance: toleranceMs }), {
         size: t.legend.size,

@@ -53,6 +53,10 @@ export const RHYTHM_LAYOUT = {
     delta: { x: TRACK_DELTA_X, width: px(60), size: px(8) },
     legend: { x: TRACK_DELTA_X, y: px(101), width: px(60), size: px(8) },
     originTick: { x: TRACK_RAIL_X, width: px(1), height: TRACK_BAND_H },
+    /** Target ("норма") gold tick drawn at railX + targetMs (§3.2). */
+    target: { tickWidth: px(1), offsetY: px(2), size: px(8), width: px(30) },
+    /** Reserved width of the verdict marker so it never crosses the delta column (§3.2). */
+    marker: { reserve: px(12), gap: px(1) },
   },
   status: { x: SCREEN_W / 2, y: px(162), size: px(10), width: SCREEN_W - px(160) },
   taps: { x: SCREEN_W / 2, y: px(179), size: px(9) },

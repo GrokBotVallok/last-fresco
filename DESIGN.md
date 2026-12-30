@@ -112,7 +112,7 @@
 | `PauseScene` | `pause` | `PAUSE_LAYOUT` | меню, справка по управлению, подтверждение выхода |
 | `SettingsScene` | `settings` | `SETTINGS_LAYOUT` | 17 строк: звук, скорость текста, доступность (в т. ч. «Субтитры звука», T6) |
 | `PrototypeEndScene` | `prototypeEnd` | `prototypeEndLayout.ts` | статистика (время, правда, записки, живые), «В меню»/«Загрузить» |
-| `EndingScene` | `ending` | `endingLayout.ts` | `ending_0..ending_5` и три ветви `ending_3`, загрузка сохранения; **стена пятерых (T4, proposal #141 — awaiting user approval, см. §5)** |
+| `EndingScene` | `ending` | `endingLayout.ts` | `ending_0..ending_5` и три ветви `ending_3`, загрузка сохранения; **стена пятерых (T4, approved 30.12.2026 — см. §5)** |
 | `FinalChoiceScene` | `finalChoice` | `finalChoiceLayout.ts` | «закончить фреску» / «уйти» после Северского при `truth_count >= 5` |
 | `RhythmScene` | `rhythm` | `rhythmLayout.ts` | ритм-загадка насоса Z5, ручной ввод и запись диктофона |
 | DOM | — | `styles.css` | тач-панель 156 px, портретная заглушка, `#error-overlay` |
@@ -231,18 +231,19 @@
 
 `#32` (анимация гибели 5–6 кадров, трупы героев, декали крови) реализован и в список not planned не входит: `src/core/deathConfig.ts` и `src/systems/DeathSystem.ts` задают 6 кадров по 90 мс и детерминированный выбор декали 0..2 (`Rng`, без изменения `rngState`); `state.deaths` хранит записи о гибели; `ExploreScene` рисует декали 256×256 и трупы `hero_<id>_corpse` 384×256 с 6-кадровой анимацией по событию `death`; `BattleScene` показывает портрет павшего героя серым с трещиной. Живописные файлы `public/art/world/hero_*_corpse.webp` и `blood_decal_*.webp` (#58) загружаются в `BootScene`.
 
-## 5. Прикладные спеки тикетов T1–T7 (proposal, awaiting user approval — не канон)
+## 5. Прикладные спеки тикетов T1–T7 (T4 approved 30.12.2026)
 
-Решение 26.12.2026 (`docs/PLAN-NEXT.md` §9.3): обновления T1–T7 ведутся отдельными тикетами и **канон не расширяют**.
-Правки этого раздела не действуют, пока пользователь не одобрит их в соответствующем issue.
+Решение 26.12.2026 (`docs/PLAN-NEXT.md` §9.3): обновления T1–T7 ведутся отдельными тикетами и **канон не расширяют**
+до явного решения пользователя. Тикеты без решения помечены в таблице.
 
 | Тикет | Спека | Ключевые токены/константы | Статус |
 |---|---|---|---|
-| **T4** (#141 → #130) | `docs/DESIGN-T4-epilogues.md` — стена пятерых в `EndingScene`: сетка 3+2, карточка 528×360, портрет 192×192 (`normal`/`hurt`), имя + до 2 строк судьбы | `ENDING_LAYOUT.epilogue` (title/lead/grid/card), `EPILOGUE_MAX_LINES = 2`, `MUTED_FILL`, чистые `epilogueCards`/`epilogueLeadKey` в `endingView.ts` | proposal, awaiting user approval |
+| **T4** (#141 → #130) | `docs/DESIGN-T4-epilogues.md` — стена пятерых шагом 2 в `EndingScene`: сетка 3+2, карточка 528×360, портрет 192×192 (`normal`/`hurt`), имя + до 2 строк судьбы; показывается и при `ending_0` | `ENDING_LAYOUT.epilogue` (`lead`/`hint`/`grid`/`card`), `EPILOGUE_MAX_LINES = 2`, `MUTED_FILL`, `ENDING_KEY_SEGMENT`, чистые `epilogueCards`/`epilogueLeadKey` в `endingView.ts` | **approved 30.12.2026** |
+| T1–T3, T5–T7 (#127–#129, #131–#133) | спеки не подготовлены | — | ожидают решения |
 
-**Схема ключей T4 (предложение, issue #141):** `ending.epilogue.<heroId>.<state>.pN`,
-`heroId` ∈ `gleb|lera|timur|sonya|mark` (`hero.<id>.*`), `state` ∈ `alive|dead`, `pN` = `p1..p2`;
-альтернативы — `ending.<endingId>.epilogue.<heroId>.pN` (`endingId` ∈ `zero|e1..e5`) или только существующие
-ключи `ending.living|fallen|stats.*`. Бюджет контента: ≤ 2 строки × ~29 символов на абзац. Кегли — только §1.2
-(8/10/12), цвета — только §1.1, состояния — §2.2 (`default`/`empty`/`error`; другие N/A), a11y — §3 (не только
-цветом, `revealText`/`textSpeed`, `Esc` на шаге эпилога возвращает к тексту, а не закрывает экран).
+**Ключи T4 (approved 30.12.2026, вариант A):** `ending.epilogue.<heroId>.<state>.pN`,
+`heroId` ∈ `gleb|lera|timur|sonya|mark` (`hero.<id>.*`), `state` ∈ `alive|dead`, `pN` = `p1` (при необходимости `p2`);
+итог шага — `ending.epilogue.lead.<zero|e1..e5>`, подсказка — `ending.epilogue.more`; всего **27 ключей**
+(карта — `docs/DESIGN-T4-epilogues.md` §3). Альтернативы B/C/D отклонены. Бюджет контента: ≤ 2 строки × ~29 символов
+на абзац. Кегли — только §1.2 (8/10/12), цвета — только §1.1, состояния — §2.2 (`default`/`empty`/`error`; другие N/A),
+a11y — §3 (не только цветом, `revealText`/`textSpeed`, `Esc` на шаге эпилога возвращает к тексту, а не закрывает экран).

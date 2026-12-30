@@ -11,6 +11,17 @@ import {
   VOICE_MONSTER_PREFIX,
   VOICE_NARRATOR,
   VOICE_NPC_PREFIX,
+  VOICE_Z1_CLIPS,
+  VOICE_Z1_LINES,
+  VOICE_Z1_Z5_CLIPS,
+  VOICE_Z2_CLIPS,
+  VOICE_Z2_LINES,
+  VOICE_Z3_CLIPS,
+  VOICE_Z3_LINES,
+  VOICE_Z4_CLIPS,
+  VOICE_Z4_LINES,
+  VOICE_Z5_CLIPS,
+  VOICE_Z5_LINES,
   VOICE_Z8_BOSS,
   VOICE_Z8_CLIPS,
   VOICE_Z8_HERO,
@@ -121,7 +132,14 @@ describe('zone Z8 role voices (#128)', () => {
       'voice_narrator_ev_intro_vestibule_1',
       'voice_npc_figure_ev_intro_vestibule_4',
     ]);
-    expect(VOICE_CLIPS.slice(2)).toEqual([...VOICE_Z8_CLIPS, ...VOICE_Z6_Z7_CLIPS]);
+    expect(VOICE_CLIPS.slice(2)).toEqual([
+      ...VOICE_Z8_CLIPS,
+      ...VOICE_Z6_Z7_CLIPS,
+      ...VOICE_Z1_Z5_CLIPS,
+    ]);
+    expect(VOICE_CLIPS.length).toBe(
+      2 + VOICE_Z8_CLIPS.length + VOICE_Z6_Z7_CLIPS.length + VOICE_Z1_Z5_CLIPS.length,
+    );
   });
 
   it('keeps every Z8 line key non-empty and its clip inside the registry', () => {
@@ -162,7 +180,9 @@ describe('voice zone pass Z6–Z7 (#127)', () => {
 
   it('appends the zone clips to VOICE_CLIPS without duplicates or stray tokens', () => {
     expect(VOICE_Z6_Z7_CLIPS.length).toBe(8);
-    expect(VOICE_CLIPS.length).toBe(VOICE_Z6_Z7_CLIPS.length + 2 + VOICE_Z8_CLIPS.length);
+    expect(VOICE_CLIPS.length).toBe(
+      2 + VOICE_Z8_CLIPS.length + VOICE_Z6_Z7_CLIPS.length + VOICE_Z1_Z5_CLIPS.length,
+    );
     expect(new Set(VOICE_CLIPS).size).toBe(VOICE_CLIPS.length);
     const schema = new RegExp(`^${VOICE_CLIP_PREFIX}[a-z0-9]+_[a-z0-9_]+$`);
     for (const name of VOICE_Z6_Z7_CLIPS) {
@@ -177,5 +197,49 @@ describe('voice zone pass Z6–Z7 (#127)', () => {
     expect(voiceSpeakerToken(VOICE_Z6_HERO_GLEB)).toBe('gleb');
     expect(voiceSpeakerKind(VOICE_Z7_MONSTER_KEEPER)).toBe('monster');
     expect(voiceSpeakerToken(VOICE_Z7_MONSTER_KEEPER)).toBe('monster_boss_keeper');
+  });
+});
+
+const ZONE_LINE_GROUPS = [
+  ['Z1', VOICE_Z1_LINES, VOICE_Z1_CLIPS],
+  ['Z2', VOICE_Z2_LINES, VOICE_Z2_CLIPS],
+  ['Z3', VOICE_Z3_LINES, VOICE_Z3_CLIPS],
+  ['Z4', VOICE_Z4_LINES, VOICE_Z4_CLIPS],
+  ['Z5', VOICE_Z5_LINES, VOICE_Z5_CLIPS],
+] as const;
+
+describe('zone Z1–Z5 role voices (#129)', () => {
+  it('registers unique clips for every zone line and appends them after Z8', () => {
+    const schema = new RegExp(`^${VOICE_CLIP_PREFIX}[a-z0-9]+_[a-z0-9_]+$`);
+    for (const [zone, lines, clips] of ZONE_LINE_GROUPS) {
+      expect(lines.length, zone).toBeGreaterThan(0);
+      expect(clips.length, zone).toBe(lines.length);
+      for (const line of lines) {
+        expect(line.key.length, zone).toBeGreaterThan(0);
+        expect(clips, zone).toContain(voiceClipName(line.speaker, line.key));
+      }
+      for (const name of clips) {
+        expect(name, zone).toMatch(schema);
+        expect(VOICE_CLIPS, zone).toContain(name);
+      }
+    }
+    expect(VOICE_Z1_Z5_CLIPS).toEqual(ZONE_LINE_GROUPS.flatMap(([, , clips]) => [...clips]));
+    expect(new Set(VOICE_CLIPS).size).toBe(VOICE_CLIPS.length);
+  });
+
+  it('covers the speaking roles of each zone without extending the canon', () => {
+    const speakersOf = (lines: readonly { speaker: string }[]) => new Set(lines.map((line) => line.speaker));
+    expect(speakersOf(VOICE_Z1_LINES)).toEqual(new Set(['narrator', 'gleb', 'lera', 'sonya', 'mark']));
+    expect(speakersOf(VOICE_Z2_LINES)).toEqual(new Set(['narrator', 'timur', 'gleb', 'lera', 'mark']));
+    expect(speakersOf(VOICE_Z3_LINES)).toEqual(
+      new Set(['narrator', 'lera', 'timur', 'gleb', 'sonya', `${VOICE_MONSTER_PREFIX}boss_butler`]),
+    );
+    expect(speakersOf(VOICE_Z4_LINES)).toEqual(new Set(['narrator', 'gleb', 'mark', 'lera', 'timur']));
+    expect(speakersOf(VOICE_Z5_LINES)).toEqual(
+      new Set(['narrator', 'lera', 'gleb', `${VOICE_MONSTER_PREFIX}boss_damp`]),
+    );
+    for (const [, lines] of ZONE_LINE_GROUPS) {
+      for (const line of lines) expect(voiceSpeakerKind(line.speaker)).not.toBe('active');
+    }
   });
 });

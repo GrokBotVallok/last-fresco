@@ -209,7 +209,7 @@ export class AudioBus {
    * it as soon as the buffer is ready.
    */
   playVoice(name: string): boolean {
-    if (!this.has(name) || this.muted || this.gainFor(name) <= 0) return false;
+    if (this.failed.has(name) || !this.has(name) || this.muted || this.gainFor(name) <= 0) return false;
     if (this.buffers.has(name)) {
       this.play(name);
       return true;
@@ -253,7 +253,7 @@ export class AudioBus {
   }
 
   private buffer(name: string): AudioBuffer | null {
-    if (!this.has(name)) return null;
+    if (!this.has(name) || this.failed.has(name)) return null;
     const cached = this.buffers.get(name);
     if (cached) return cached;
     const raw = this.raw.get(name);
@@ -271,6 +271,7 @@ export class AudioBus {
       })
       .catch(() => {
         this.decoding.delete(name);
+        this.pendingVoice.delete(name);
         this.failed.add(name);
       });
     return null;
